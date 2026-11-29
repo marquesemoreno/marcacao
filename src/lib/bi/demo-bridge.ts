@@ -2,7 +2,7 @@
  * Faturamento, Financeiro e Estoque recebem números FICTÍCIOS daqui — no mesmo formato da ponte.
  * Determinístico (semente = data), para o vídeo mostrar o mesmo número toda vez. Puro. */
 import { isNationalHolidayYMD } from "@/lib/holidays";
-import type { BridgeBiBilling, BridgeFinanceSummary, BridgeStockSummary } from "@/lib/hospital-bridge";
+import type { BridgeBiBilling, BridgeFinanceSummary, BridgeOpenItems, BridgeStockSummary } from "@/lib/hospital-bridge";
 
 const DAY = 86_400_000;
 const parse = (ymd: string) => new Date(`${ymd}T12:00:00Z`);
@@ -138,6 +138,23 @@ function finance(inicio: string, fim: string, today: string): BridgeFinanceSumma
   };
 }
 
+/** Títulos em aberto: um pouco vencido (a receber mais que a pagar, como numa clínica com
+ * convênio atrasando) e a vencer em dias úteis até `ate`. Determinístico pela data de hoje. */
+function openItems(desde: string, ate: string, today: string): BridgeOpenItems {
+  const r = rng(`abertos:${today}`);
+  const abertos: [string, string, number, number][] = [];
+  const start = Math.max(parse(desde).getTime(), parse(today).getTime() - 200 * DAY);
+  for (let t = start; fmt(new Date(t)) <= ate; t += DAY) {
+    const d = new Date(t);
+    if (!isBusinessDay(d)) continue;
+    const ymd = fmt(d);
+    const vencido = ymd < today;
+    if (!vencido || r() < 0.12) abertos.push([ymd, "R", round2((vencido ? 900 : 4200) + r() * 3800), 1 + Math.floor(r() * 6)]);
+    if (!vencido ? r() < 0.55 : r() < 0.03) abertos.push([ymd, "P", round2((vencido ? 400 : 2600) + r() * 5200), 1 + Math.floor(r() * 3)]);
+  }
+  return { desde, ate, abertos, ultimaBaixa: fmt(new Date(parse(today).getTime() - DAY)) };
+}
+
 function stock(today: string): BridgeStockSummary {
   const mes = (k: number) => {
     const t = parse(today);
@@ -171,6 +188,7 @@ export function demoBridgeResponse(path: string, today: string): unknown | null 
   if (url.pathname === "/api/bi/faturamento" && ymd.test(q("inicio")) && ymd.test(q("fim")))
     return billing(q("inicio"), q("fim"), ymd.test(q("tendenciaDesde")) ? q("tendenciaDesde") : q("inicio"), today);
   if (url.pathname === "/api/financeiro/resumo" && ymd.test(q("inicio")) && ymd.test(q("fim"))) return finance(q("inicio"), q("fim"), today);
+  if (url.pathname === "/api/financeiro/abertos" && ymd.test(q("desde")) && ymd.test(q("ate"))) return openItems(q("desde"), q("ate"), today);
   if (url.pathname === "/api/estoque/resumo") return stock(today);
   return null;
 }

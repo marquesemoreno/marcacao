@@ -1,5 +1,6 @@
 import { getOwnerFinance } from "@/actions/owner-panel";
 import { formatCurrency } from "@/lib/format";
+import { CashOutlook } from "./cash-outlook";
 import { BridgeProblem, MonthPicker, biCard as card, brDate, monthLabel } from "./shared";
 
 /** Relatórios › Financeiro: contas a receber e a pagar lidas do sistema da clínica (só leitura). */
@@ -68,6 +69,7 @@ export async function FinanceTab({ month }: { month?: string }) {
       <p className="text-xs text-slate-400">
         Lançado = títulos emitidos no mês. Recebido/pago = baixas feitas no mês, de títulos de qualquer mês. Por isso os dois não precisam bater.
       </p>
+      <CashOutlook />
       {f.planoDeContas.length > 0 && (
         <section className={card}>
           <h3 className="font-semibold">Por plano de contas — {monthLabel(m)}</h3>

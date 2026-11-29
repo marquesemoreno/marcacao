@@ -613,6 +613,16 @@ export function fetchBridgeFinanceSummary(clinicId: string, inicio: string, fim:
   );
 }
 
+/** Módulo financeiro (29/11/2026): saldo em aberto por vencimento, para idade dos vencidos e
+ * projeção de caixa. Linhas [vencimento, "R"|"P", saldo em reais, títulos]; quem converte e
+ * valida é src/lib/fin/open-items.ts. */
+export type BridgeOpenItems = { desde: string; ate: string; abertos: unknown[]; ultimaBaixa: string | null };
+
+export function fetchBridgeOpenItems(clinicId: string, desde: string, ate: string) {
+  const q = new URLSearchParams({ desde, ate });
+  return fetchOwnerEndpoint<BridgeOpenItems>(clinicId, `/api/financeiro/abertos?${q}`);
+}
+
 export function fetchBridgeStockSummary(clinicId: string) {
   return fetchOwnerEndpoint<BridgeStockSummary>(clinicId, "/api/estoque/resumo");
 }
