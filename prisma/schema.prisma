@@ -17,6 +17,8 @@ enum UserRole {
   ADMIN
   CLINIC
   PATIENT
+  /// Usuário do escritório de BPO financeiro (sem clínica): acessa entidades por fin_membros.
+  BPO
 
   @@map("user_role")
 }
@@ -186,6 +188,8 @@ model User {
   assignedConversations Conversation[]            @relation("ConversationAssignee")
   stageChanges          ConversationStageChange[]
   sentMessages          Message[]
+  finMembros            FinMembro[]
+  finAcessos            FinEntidadeAcesso[]
 
   @@map("users")
 }
@@ -264,6 +268,8 @@ model Clinic {
   knowledgeEntries     ClinicKnowledgeEntry[]
   acquisitionRules     AcquisitionRule[]
   instagramAccount     InstagramAccount?
+  /// Entidade financeira da clínica (módulo financeiro/BPO), se houver.
+  finEntidade          FinEntidade?
 
   /// Vaga aberta (cancelou/faltou) é oferecida sozinha pelo WhatsApp à lista de espera.
   autoWaitlistOffer Boolean @default(false) @map("auto_waitlist_offer")
@@ -1982,4 +1988,114 @@ model PhoneCall {
   @@index([recoveryStatus, startedAt])
   @@index([clinicId, phone, recoveredAt])
   @@map("phone_calls")
+}
+
+// ── Módulo financeiro / BPO (docs/PLANO_MODULO_FINANCEIRO.md §3) ─────────────────
+// Tabelas em português com prefixo fin_. Dinheiro em centavos (BigInt), percentual em
+// pontos-base (1% = 100). O tenant é a entidade financeira, não a clínica.
+// Regras de acesso: src/lib/fin/fin-permissions.ts. CHECKs e RLS ficam na migration.
+
+/// Escritório de BPO (ex.: Sinergia).
+model FinEscritorio {
+  id        String   @id @default(cuid())
+  nome      String
+  cnpj      String?  @unique
+  createdAt DateTime @default(now()) @map("created_at")
+
+  membros   FinMembro[]
+  entidades FinEntidade[]
+
+  @@map("fin_escritorios")
+}
+
+/// Pessoa do escritório. papel: SOCIO | ANALISTA | CONTADOR_LEITURA.
+model FinMembro {
+  id           String  @id @default(cuid())
+  escritorioId String  @map("escritorio_id")
+  userId       String  @map("user_id")
+  papel        String
+  ativo        Boolean @default(true)
+
+  escritorio FinEscritorio @relation(fields: [escritorioId], references: [id])
+  user       User          @relation(fields: [userId], references: [id])
+
+  @@unique([escritorioId, userId])
+  @@index([userId])
+  @@map("fin_membros")
+}
+
+/// A empresa cujo financeiro é gerido: clínica (PJ) ou profissional (PF/PJ).
+/// fonteLancamentos: CONECTA | NIBO | ERP — uma fonte só por entidade (evita duplicidade).
+model FinEntidade {
+  id                    String    @id @default(cuid())
+  /// Null = gerida pela própria clínica, sem escritório.
+  escritorioId          String?   @map("escritorio_id")
+  /// Null = profissional sem clínica no CRM.
+  clinicId              String?   @unique @map("clinic_id")
+  /// CLINICA_PJ | PROFISSIONAL_PF | PROFISSIONAL_PJ
+  tipo                  String
+  nome                  String
+  /// CNPJ, ou CPF cifrado (token-crypto) quando PF.
+  documento             String?
+  /// SIMPLES | PRESUMIDO | REAL | PF_CARNE_LEAO
+  regimeTributario      String?   @map("regime_tributario")
+  fonteLancamentos      String    @default("CONECTA") @map("fonte_lancamentos")
+  fonteDesde            DateTime? @map("fonte_desde") @db.Date
+  /// Variação material no fechamento: 10% (pontos-base) ou R$ 1.000.
+  materialidadeBp       Int       @default(1000) @map("materialidade_bp")
+  materialidadeCentavos BigInt    @default(100000) @map("materialidade_centavos")
+  /// Alerta das 13 semanas quando o saldo projetado fica abaixo disto.
+  saldoMinimoCentavos   BigInt?   @map("saldo_minimo_centavos")
+  ativo                 Boolean   @default(true)
+  createdAt             DateTime  @default(now()) @map("created_at")
+
+  escritorio  FinEscritorio?      @relation(fields: [escritorioId], references: [id])
+  clinic      Clinic?             @relation(fields: [clinicId], references: [id])
+  acessos     FinEntidadeAcesso[]
+  planoContas FinPlanoConta[]
+
+  @@index([escritorioId])
+  @@map("fin_entidades")
+}
+
+/// Acesso direto de um usuário a uma entidade. papel: GESTOR | PROFISSIONAL.
+model FinEntidadeAcesso {
+  entidadeId     String  @map("entidade_id")
+  userId         String  @map("user_id")
+  papel          String
+  /// PROFISSIONAL vê só o próprio repasse (a tabela de profissionais vem depois).
+  profissionalId String? @map("profissional_id")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id])
+  user     User        @relation(fields: [userId], references: [id])
+
+  @@id([entidadeId, userId])
+  @@index([userId])
+  @@map("fin_entidade_acessos")
+}
+
+/// Plano de contas em árvore. entidadeId null = MODELO PADRÃO (copiado para cada entidade).
+/// grupoDre: ver src/lib/fin/chart-of-accounts.ts. TRANSFERENCIA e NAO_OPERACIONAL ficam fora da DRE.
+model FinPlanoConta {
+  id               String  @id @default(cuid())
+  entidadeId       String? @map("entidade_id")
+  paiId            String? @map("pai_id")
+  /// "3.1", "4.2"…
+  codigo           String
+  nome             String
+  grupoDre         String  @map("grupo_dre")
+  /// false = conta sintética (só agrupa).
+  aceitaLancamento Boolean @default(true) @map("aceita_lancamento")
+  origem           String  @default("CONECTA")
+  origemId         String? @map("origem_id")
+  ativo            Boolean @default(true)
+
+  /// Restrict: apagar a entidade nunca pode transformar as contas dela em modelo padrão.
+  entidade FinEntidade?    @relation(fields: [entidadeId], references: [id], onDelete: Restrict)
+  pai      FinPlanoConta?  @relation("FinPlanoContaArvore", fields: [paiId], references: [id])
+  filhas   FinPlanoConta[] @relation("FinPlanoContaArvore")
+
+  @@unique([entidadeId, codigo])
+  @@index([paiId])
+  @@map("fin_plano_contas")
 }
