@@ -18,6 +18,7 @@ import {
   Megaphone,
   Wrench,
   PlugZap,
+  Landmark,
   type LucideIcon,
 } from "lucide-react";
 
@@ -34,6 +35,7 @@ const navItems: { href: string; label: string; icon: LucideIcon; exact?: boolean
   { href: "/admin/leads-msp", label: "Leads MSP", icon: Wrench },
   { href: "/admin/afiliados", label: "Marcadores", icon: Share2 },
   { href: "/admin/relatorio", label: "Relatórios", icon: BarChart3 },
+  { href: "/admin/bpo", label: "BPO financeiro", icon: Landmark },
   { href: "/admin/lgpd", label: "Exclusão de dados", icon: ShieldX },
   { href: "/admin/conta", label: "Minha conta", icon: KeyRound },
 ];

@@ -59,6 +59,8 @@ function LoginForm() {
       router.push(callbackUrl);
     } else if (session?.user.role === "ADMIN") {
       router.push("/admin");
+    } else if (session?.user.role === "BPO") {
+      router.push("/bpo");
     } else if (session?.user.role === "CLINIC") {
       router.push("/clinic/inbox");
     } else {

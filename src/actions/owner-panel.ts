@@ -1,6 +1,7 @@
 "use server";
 
 import { requireClinicManager } from "@/lib/session";
+import { resolveFinClinic } from "@/lib/fin/fin-access";
 import { recordAudit } from "@/lib/audit-server";
 import { fetchBridgeFinanceSummary, fetchBridgeOpenItems, fetchBridgeStockSummary } from "@/lib/hospital-bridge";
 import { agingBuckets } from "@/lib/fin/aging";
@@ -15,8 +16,8 @@ function monthRange(month: string) {
 }
 
 /** Relatórios › Financeiro: contas a receber/pagar do sistema da clínica. Só gestão; auditado. */
-export async function getOwnerFinance(month: string) {
-  const { clinicId, userId } = await requireClinicManager();
+export async function getOwnerFinance(month: string, entidadeId?: string) {
+  const { clinicId, userId } = await resolveFinClinic(entidadeId, "fin.ver");
   const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7);
   const { inicio, fim } = monthRange(safeMonth);
   const finance = await fetchBridgeFinanceSummary(clinicId, inicio, fim);
@@ -29,8 +30,8 @@ const SEMANAS = 13;
 /** Relatórios › Financeiro, parte "daqui para a frente" (módulo financeiro, Fase 1b):
  * idade dos vencidos e projeção semanal das próximas 13 semanas, a partir dos títulos em
  * aberto do sistema da clínica. Só leitura; só gestão; auditado junto com a aba. */
-export async function getOwnerCashOutlook() {
-  const { clinicId } = await requireClinicManager();
+export async function getOwnerCashOutlook(entidadeId?: string) {
+  const { clinicId } = await resolveFinClinic(entidadeId, "fin.ver");
   const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
   // Títulos emitidos nos últimos 24 meses; vencimentos até o fim da 13ª semana.
   const desde = addDays(hoje, -730);

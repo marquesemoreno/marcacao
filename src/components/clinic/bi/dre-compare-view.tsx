@@ -1,7 +1,7 @@
 import { getOwnerDreComparison } from "@/actions/fin-dre";
 import { formatCurrency } from "@/lib/format";
 import type { CompareRow } from "@/lib/fin/dre-compare";
-import { BridgeProblem, biCard as card, lastMonths, monthLabel } from "./shared";
+import { BridgeProblem, basePathOf, biCard as card, lastMonths, monthLabel, type FinScope } from "./shared";
 
 const brl = (centavos: number) => formatCurrency(centavos / 100);
 const pctText = (v: number) => `${(v * 100).toFixed(1).replace(".", ",")}%`;
@@ -21,9 +21,9 @@ function Variacao({ v }: { v: number | null }) {
 
 const field = "mt-1 block h-9 rounded-md border border-slate-200 bg-white px-2 text-sm dark:border-slate-700 dark:bg-slate-950";
 
-function ComparePicker({ month, meses }: { month: string; meses: number }) {
+function ComparePicker({ month, meses, basePath }: { month: string; meses: number; basePath: string }) {
   return (
-    <form action="/clinic/relatorio" className="flex flex-wrap items-end gap-2">
+    <form action={basePath} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="aba" value="dre" />
       <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
         Até
@@ -52,8 +52,8 @@ function ComparePicker({ month, meses }: { month: string; meses: number }) {
 
 /** Relatórios › DRE › Comparar meses: análise horizontal (mês a mês, variação do último) e
  * vertical (% da receita bruta de cada mês, ao passar o mouse e no total). */
-export async function DreCompareView({ month, meses, modeSwitch }: { month?: string; meses?: string; modeSwitch: React.ReactNode }) {
-  const data = await getOwnerDreComparison(month ?? "", Number(meses));
+export async function DreCompareView({ month, meses, modeSwitch, scope }: { month?: string; meses?: string; modeSwitch: React.ReactNode; scope?: FinScope }) {
+  const data = await getOwnerDreComparison(month ?? "", Number(meses), scope?.entidadeId);
   const head = (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="space-y-1">
@@ -61,7 +61,7 @@ export async function DreCompareView({ month, meses, modeSwitch }: { month?: str
         <p className="text-xs text-slate-500 dark:text-slate-400">Cada mês lado a lado. A última coluna compara o último mês com o anterior.</p>
         {modeSwitch}
       </div>
-      <ComparePicker month={data.month} meses={data.meses} />
+      <ComparePicker month={data.month} meses={data.meses} basePath={basePathOf(scope)} />
     </div>
   );
 

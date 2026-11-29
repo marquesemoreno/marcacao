@@ -9,8 +9,8 @@ const tone = (centavos: number) => (centavos < 0 ? "text-rose-700 dark:text-rose
 
 /** Relatórios › Financeiro: o que vem pela frente (próximas 13 semanas) e o que já venceu,
  * a partir dos títulos em aberto do sistema da clínica. */
-export async function CashOutlook() {
-  const outlook = await getOwnerCashOutlook();
+export async function CashOutlook({ entidadeId }: { entidadeId?: string } = {}) {
+  const outlook = await getOwnerCashOutlook(entidadeId);
   if (!outlook.ok) {
     return (
       <p className="text-xs text-slate-500 dark:text-slate-400">

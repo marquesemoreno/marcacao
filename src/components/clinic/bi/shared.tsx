@@ -1,5 +1,9 @@
 /** Peças comuns das abas de BI do Relatório. */
 export const biCard = "glass-surface p-5";
+
+/** Mesma aba aberta fora do painel da clínica: a carteira do BPO lendo um cliente. */
+export type FinScope = { entidadeId: string; basePath: string };
+export const basePathOf = (scope?: FinScope) => scope?.basePath ?? "/clinic/relatorio";
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 /** "202610" ou "2026-10" → "out/26" */
 export const monthLabel = (ym: string) => {
@@ -14,9 +18,9 @@ export function lastMonths(n: number) {
 }
 
 /** Seletor de mês (GET) que mantém a aba. */
-export function MonthPicker({ aba, month, count = 13 }: { aba: string; month: string; count?: number }) {
+export function MonthPicker({ aba, month, count = 13, basePath = "/clinic/relatorio" }: { aba: string; month: string; count?: number; basePath?: string }) {
   return (
-    <form action="/clinic/relatorio" className="flex items-end gap-2">
+    <form action={basePath} className="flex items-end gap-2">
       <input type="hidden" name="aba" value={aba} />
       <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
         Mês

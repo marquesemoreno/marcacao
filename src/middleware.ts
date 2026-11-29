@@ -9,6 +9,15 @@ export default withAuth(
 
     const isAdminRoute = pathname.startsWith("/admin");
     const isClinicRoute = (pathname === "/clinic" || pathname.startsWith("/clinic/")) && !pathname.startsWith("/clinicas");
+    const isBpoRoute = pathname === "/bpo" || pathname.startsWith("/bpo/");
+
+    // Escritório de BPO financeiro: só a carteira (/bpo).
+    if (role === "BPO" && (isAdminRoute || isClinicRoute)) {
+      return NextResponse.redirect(new URL("/bpo", req.url));
+    }
+    if (isBpoRoute && role !== "BPO" && role !== "ADMIN") {
+      return NextResponse.redirect(new URL(role === "CLINIC" ? "/clinic/inbox" : "/entrar", req.url));
+    }
 
     if (isAdminRoute && role !== "ADMIN") {
       return NextResponse.redirect(new URL("/clinic/inbox", req.url));
@@ -32,6 +41,9 @@ export default withAuth(
     // direto pro inbox (é a rotina de trabalho dele, não faz sentido ver a
     // landing page do marketplace nem o formulário de login de novo).
     const isEntryRoute = pathname === "/" || pathname === "/entrar";
+    if (isEntryRoute && role === "BPO") {
+      return NextResponse.redirect(new URL("/bpo", req.url));
+    }
     if (isEntryRoute && role === "CLINIC") {
       return NextResponse.redirect(new URL(isDoctor ? "/clinic/medico" : "/clinic/inbox", req.url));
     }
@@ -64,8 +76,9 @@ export default withAuth(
         const { pathname } = req.nextUrl;
         const isAdminRoute = pathname.startsWith("/admin");
         const isClinicRoute = (pathname === "/clinic" || pathname.startsWith("/clinic/")) && !pathname.startsWith("/clinicas");
+        const isBpoRoute = pathname === "/bpo" || pathname.startsWith("/bpo/");
 
-        if (isAdminRoute || isClinicRoute) {
+        if (isAdminRoute || isClinicRoute || isBpoRoute) {
           return !!token;
         }
         return true;

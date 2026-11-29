@@ -3,7 +3,7 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireClinicManager } from "@/lib/session";
+import { resolveFinClinic } from "@/lib/fin/fin-access";
 import { recordAudit } from "@/lib/audit-server";
 import { fetchBridgeDreLines } from "@/lib/hospital-bridge";
 import { buildDre, parseBridgeDreLines } from "@/lib/fin/dre";
@@ -30,8 +30,8 @@ async function loadSavedMapping(clinicId: string): Promise<Record<string, string
 
 /** Relatórios › DRE: o plano de contas da clínica (ERP) classificado no plano padrão.
  * Só a classificação SALVA entra na DRE; a sugestão automática só pré-preenche a tela. */
-export async function getOwnerDre(month: string) {
-  const { clinicId, userId } = await requireClinicManager();
+export async function getOwnerDre(month: string, entidadeId?: string) {
+  const { clinicId, userId } = await resolveFinClinic(entidadeId, "fin.ver");
   const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7);
   const { inicio, fim } = monthRange(safeMonth);
 
@@ -59,8 +59,8 @@ export async function getOwnerDre(month: string) {
 
 /** Relatórios › DRE › Comparar: `meses` meses terminando em `month`, lado a lado.
  * Uma chamada à ponte por mês (o total por conta é do período pedido). */
-export async function getOwnerDreComparison(month: string, meses: number) {
-  const { clinicId, userId } = await requireClinicManager();
+export async function getOwnerDreComparison(month: string, meses: number, entidadeId?: string) {
+  const { clinicId, userId } = await resolveFinClinic(entidadeId, "fin.ver");
   const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7);
   const n = [3, 6, 12].includes(meses) ? meses : 6;
   const lista = monthsEnding(safeMonth, n);
@@ -95,8 +95,9 @@ export type MappingInput ={ contaId: string; contaNome: string; planoCodigo: str
 
 /** Salva a classificação das contas do ERP. planoCodigo null = tirar a classificação.
  * Cria a entidade financeira da clínica na primeira vez (fonte ERP). */
-export async function saveAccountMapping(entries: MappingInput[]) {
-  const { clinicId, userId } = await requireClinicManager();
+export async function saveAccountMapping(entries: MappingInput[], entidadeId?: string) {
+  // Classificar é trabalho do BPO (sócio/analista) ou da gestão da clínica.
+  const { clinicId, userId } = await resolveFinClinic(entidadeId, "fin.lancar");
   if (!Array.isArray(entries) || entries.length === 0 || entries.length > 500) return { ok: false as const, error: "Nada para salvar." };
   for (const e of entries) {
     if (typeof e?.contaId !== "string" || !e.contaId || typeof e.contaNome !== "string") return { ok: false as const, error: "Conta inválida." };
@@ -128,5 +129,6 @@ export async function saveAccountMapping(entries: MappingInput[]) {
   const after = await loadSavedMapping(clinicId);
   await recordAudit({ clinicId, userId, action: "fin.mapping.save", entity: "FinMapeamentoConta", entityId: clinicId, before, after }).catch(() => {});
   revalidatePath("/clinic/relatorio");
+  revalidatePath("/bpo", "layout");
   return { ok: true as const, saved: entries.length };
 }

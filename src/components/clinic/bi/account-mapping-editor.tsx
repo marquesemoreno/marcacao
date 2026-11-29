@@ -21,7 +21,7 @@ const NAME = new Map(DEFAULT_CHART.map((c) => [c.codigo, c.nome]));
 
 /** Classificação das contas do sistema da clínica no plano padrão. A sugestão só preenche;
  * vale o que a gestão salva. */
-export function AccountMappingEditor({ contas }: { contas: AccountToClassify[] }) {
+export function AccountMappingEditor({ contas, entidadeId }: { contas: AccountToClassify[]; entidadeId?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(contas.map((c) => [c.contaId, c.salvo ?? ""])));
@@ -39,7 +39,7 @@ export function AccountMappingEditor({ contas }: { contas: AccountToClassify[] }
 
   const save = () =>
     start(async () => {
-      const res = await saveAccountMapping(changed.map((c) => ({ contaId: c.contaId, contaNome: c.contaNome, planoCodigo: draft[c.contaId] || null })));
+      const res = await saveAccountMapping(changed.map((c) => ({ contaId: c.contaId, contaNome: c.contaNome, planoCodigo: draft[c.contaId] || null })), entidadeId);
       if (!res.ok) {
         toast.error(res.error);
         return;

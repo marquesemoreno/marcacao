@@ -4,7 +4,7 @@ import type { Dre, DreSection } from "@/lib/fin/dre";
 import Link from "next/link";
 import { AccountMappingEditor } from "./account-mapping-editor";
 import { DreCompareView } from "./dre-compare-view";
-import { BridgeProblem, MonthPicker, biCard as card, monthLabel } from "./shared";
+import { BridgeProblem, MonthPicker, basePathOf, biCard as card, monthLabel, type FinScope } from "./shared";
 
 const brl = (centavos: number) => formatCurrency(centavos / 100);
 const pct = (centavos: number, base: number) => (base > 0 ? `${((centavos / base) * 100).toFixed(1).replace(".", ",")}%` : "—");
@@ -12,9 +12,10 @@ const tone = (centavos: number) => (centavos < 0 ? "text-rose-700 dark:text-rose
 
 /** Relatórios › DRE: resultado do mês pelo plano de contas padrão (modelo Sinergia), a partir
  * do plano de contas do sistema da clínica classificado pela gestão. Só leitura do ERP. */
-export async function DreTab({ month, meses }: { month?: string; meses?: string }) {
-  if (meses) return <DreCompareView month={month} meses={meses} modeSwitch={<ModeSwitch comparar month={month} />} />;
-  const data = await getOwnerDre(month ?? "");
+export async function DreTab({ month, meses, scope }: { month?: string; meses?: string; scope?: FinScope }) {
+  const basePath = basePathOf(scope);
+  if (meses) return <DreCompareView month={month} meses={meses} scope={scope} modeSwitch={<ModeSwitch comparar month={month} basePath={basePath} />} />;
+  const data = await getOwnerDre(month ?? "", scope?.entidadeId);
   const head = (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="space-y-1">
@@ -22,9 +23,9 @@ export async function DreTab({ month, meses }: { month?: string; meses?: string 
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Resultado pelo plano de contas padrão. Fonte: plano de contas do sistema da clínica, títulos emitidos no mês.
         </p>
-        <ModeSwitch comparar={false} month={data.month} />
+        <ModeSwitch comparar={false} month={data.month} basePath={basePath} />
       </div>
-      <MonthPicker aba="dre" month={data.month} />
+      <MonthPicker aba="dre" month={data.month} basePath={basePath} />
     </div>
   );
 
@@ -67,7 +68,7 @@ export async function DreTab({ month, meses }: { month?: string; meses?: string 
           {descartadas > 0 && ` ${descartadas} linha(s) com dado inválido ficaram de fora.`}
         </p>
         <div className="mt-4">
-          {contas.length === 0 ? <p className="text-sm text-slate-500">Nenhum lançamento no mês.</p> : <AccountMappingEditor contas={contas} />}
+          {contas.length === 0 ? <p className="text-sm text-slate-500">Nenhum lançamento no mês.</p> : <AccountMappingEditor contas={contas} entidadeId={scope?.entidadeId} />}
         </div>
       </section>
     </div>
@@ -145,16 +146,16 @@ function DreTable({ dre }: { dre: Dre }) {
 }
 
 /** Alterna entre a DRE de um mês e a comparação de vários meses (mantém o mês escolhido). */
-function ModeSwitch({ comparar, month }: { comparar: boolean; month?: string }) {
+function ModeSwitch({ comparar, month, basePath }: { comparar: boolean; month?: string; basePath: string }) {
   const mes = month ? `&mes=${month}` : "";
   const item = (ativo: boolean) =>
     `rounded-md px-3 py-1 text-xs font-medium ${ativo ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`;
   return (
     <nav aria-label="Modo da DRE" className="flex gap-1 pt-1">
-      <Link href={`/clinic/relatorio?aba=dre${mes}`} className={item(!comparar)} aria-current={!comparar ? "page" : undefined}>
+      <Link href={`${basePath}?aba=dre${mes}`} className={item(!comparar)} aria-current={!comparar ? "page" : undefined}>
         Um mês
       </Link>
-      <Link href={`/clinic/relatorio?aba=dre${mes}&meses=6`} className={item(comparar)} aria-current={comparar ? "page" : undefined}>
+      <Link href={`${basePath}?aba=dre${mes}&meses=6`} className={item(comparar)} aria-current={comparar ? "page" : undefined}>
         Comparar meses
       </Link>
     </nav>

@@ -1,11 +1,11 @@
 import { getOwnerFinance } from "@/actions/owner-panel";
 import { formatCurrency } from "@/lib/format";
 import { CashOutlook } from "./cash-outlook";
-import { BridgeProblem, MonthPicker, biCard as card, brDate, monthLabel } from "./shared";
+import { BridgeProblem, MonthPicker, basePathOf, biCard as card, brDate, monthLabel, type FinScope } from "./shared";
 
 /** Relatórios › Financeiro: contas a receber e a pagar lidas do sistema da clínica (só leitura). */
-export async function FinanceTab({ month }: { month?: string }) {
-  const { month: m, finance } = await getOwnerFinance(month ?? "");
+export async function FinanceTab({ month, scope }: { month?: string; scope?: FinScope }) {
+  const { month: m, finance } = await getOwnerFinance(month ?? "", scope?.entidadeId);
   const head = (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="space-y-1">
@@ -15,7 +15,7 @@ export async function FinanceTab({ month }: { month?: string }) {
           {finance.ok && ` · última baixa ${brDate(finance.data.ultimaBaixa)} · último movimento ${brDate(finance.data.ultimoMovimento)}`}
         </p>
       </div>
-      <MonthPicker aba="financeiro" month={m} />
+      <MonthPicker aba="financeiro" month={m} basePath={basePathOf(scope)} />
     </div>
   );
   if (!finance.ok)
@@ -69,7 +69,7 @@ export async function FinanceTab({ month }: { month?: string }) {
       <p className="text-xs text-slate-400">
         Lançado = títulos emitidos no mês. Recebido/pago = baixas feitas no mês, de títulos de qualquer mês. Por isso os dois não precisam bater.
       </p>
-      <CashOutlook />
+      <CashOutlook entidadeId={scope?.entidadeId} />
       {f.planoDeContas.length > 0 && (
         <section className={card}>
           <h3 className="font-semibold">Por plano de contas — {monthLabel(m)}</h3>
