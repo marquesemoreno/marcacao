@@ -50,8 +50,17 @@ export async function CashOutlook() {
           </div>
           <div>
             <dt className="text-slate-500">Pior momento</dt>
-            <dd className={`text-xl font-semibold tabular-nums ${tone(pior.acumuladoCentavos)}`}>{brl(pior.acumuladoCentavos)}</dd>
-            <dd className="text-xs text-slate-500">semana de {ddmm(pior.inicio)}</dd>
+            {pior.acumuladoCentavos < 0 ? (
+              <>
+                <dd className={`text-xl font-semibold tabular-nums ${tone(pior.acumuladoCentavos)}`}>{brl(pior.acumuladoCentavos)}</dd>
+                <dd className="text-xs text-slate-500">semana de {ddmm(pior.inicio)}</dd>
+              </>
+            ) : (
+              <>
+                <dd className="text-xl font-semibold">Sem aperto</dd>
+                <dd className="text-xs text-slate-500">o acumulado não fica negativo</dd>
+              </>
+            )}
           </div>
         </dl>
 
