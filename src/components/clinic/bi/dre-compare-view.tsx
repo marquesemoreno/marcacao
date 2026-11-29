@@ -99,11 +99,11 @@ export async function DreCompareView({ month, meses, modeSwitch }: { month?: str
             <table className="w-full text-sm" style={{ minWidth: `${280 + comparacao.meses.length * 110 + 300}px` }}>
               <thead>
                 <tr className="text-xs text-slate-500">
-                  <th scope="col" className="sticky left-0 bg-inherit pb-2 text-left font-medium">
+                  <th scope="col" className="pb-2 text-left font-medium">
                     Conta
                   </th>
                   {comparacao.meses.map((m) => (
-                    <th key={m} scope="col" className="pb-2 text-right font-medium">
+                    <th key={m} scope="col" className="whitespace-nowrap pb-2 pl-4 text-right font-medium">
                       {monthLabel(m)}
                     </th>
                   ))}
@@ -145,15 +145,15 @@ function Row({ l, receitaTotal }: { l: CompareRow; receitaTotal: number }) {
   const pad = l.nivel === "secao" ? "pt-3 pb-1" : l.nivel === "subtotal" ? "py-2" : "py-0.5";
   return (
     <tr className={cls}>
-      <th scope="row" className={`${pad} text-left ${l.nivel === "linha" ? "pl-4 font-normal" : ""} ${l.nivel === "secao" ? "font-medium" : ""}`}>
+      <th scope="row" className={`${pad} min-w-[12rem] max-w-[18rem] text-left ${l.nivel === "linha" ? "pl-4 font-normal" : ""} ${l.nivel === "secao" ? "font-medium" : ""}`}>
         {l.nivel === "subtotal" ? `= ${l.label}` : l.label}
       </th>
       {l.valores.map((v, i) => (
-        <td key={i} className={`${pad} text-right tabular-nums ${tone(v)}`} title={l.pesos[i] === null ? undefined : `${pctText(l.pesos[i]!)} da receita do mês`}>
+        <td key={i} className={`${pad} whitespace-nowrap pl-4 text-right tabular-nums ${tone(v)}`} title={l.pesos[i] === null ? undefined : `${pctText(l.pesos[i]!)} da receita do mês`}>
           {brl(v)}
         </td>
       ))}
-      <td className={`${pad} pl-3 text-right tabular-nums ${tone(l.total)}`}>
+      <td className={`${pad} whitespace-nowrap pl-4 text-right tabular-nums ${tone(l.total)}`}>
         {brl(l.total)}
       </td>
       <td className={`${pad} pl-3 text-right tabular-nums text-slate-500`}>{receitaTotal > 0 ? pctText(l.total / receitaTotal) : "—"}</td>
