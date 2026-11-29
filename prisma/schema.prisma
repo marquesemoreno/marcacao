@@ -2053,6 +2053,7 @@ model FinEntidade {
   clinic      Clinic?             @relation(fields: [clinicId], references: [id])
   acessos     FinEntidadeAcesso[]
   planoContas FinPlanoConta[]
+  mapeamentos FinMapeamentoConta[]
 
   @@index([escritorioId])
   @@map("fin_entidades")
@@ -2098,4 +2099,26 @@ model FinPlanoConta {
   @@unique([entidadeId, codigo])
   @@index([paiId])
   @@map("fin_plano_contas")
+}
+
+/// Classificação de uma conta do sistema de origem (plano de contas do ERP ou categoria do
+/// Nibo) numa conta FOLHA do plano padrão — é o que monta a DRE. Confirmada pela gestão.
+model FinMapeamentoConta {
+  id              String   @id @default(cuid())
+  entidadeId      String   @map("entidade_id")
+  /// ERP | NIBO
+  origem          String
+  /// Id da conta na origem (ex.: CUSTOS.CUSTOS do Firebird).
+  contaOrigemId   String   @map("conta_origem_id")
+  contaOrigemNome String   @map("conta_origem_nome")
+  /// Código de uma conta folha do plano padrão ("3.1"). Validado na action.
+  planoCodigo     String   @map("plano_codigo")
+  updatedByUserId String?  @map("updated_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@unique([entidadeId, origem, contaOrigemId])
+  @@map("fin_mapeamento_contas")
 }

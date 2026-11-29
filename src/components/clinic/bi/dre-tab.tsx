@@ -1,0 +1,141 @@
+import { getOwnerDre } from "@/actions/fin-dre";
+import { formatCurrency } from "@/lib/format";
+import type { Dre, DreSection } from "@/lib/fin/dre";
+import { AccountMappingEditor } from "./account-mapping-editor";
+import { BridgeProblem, MonthPicker, biCard as card, monthLabel } from "./shared";
+
+const brl = (centavos: number) => formatCurrency(centavos / 100);
+const pct = (centavos: number, base: number) => (base > 0 ? `${((centavos / base) * 100).toFixed(1).replace(".", ",")}%` : "—");
+const tone = (centavos: number) => (centavos < 0 ? "text-rose-700 dark:text-rose-400" : "");
+
+/** Relatórios › DRE: resultado do mês pelo plano de contas padrão (modelo Sinergia), a partir
+ * do plano de contas do sistema da clínica classificado pela gestão. Só leitura do ERP. */
+export async function DreTab({ month }: { month?: string }) {
+  const data = await getOwnerDre(month ?? "");
+  const head = (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold">DRE — {monthLabel(data.month)}</h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Resultado pelo plano de contas padrão. Fonte: plano de contas do sistema da clínica, títulos emitidos no mês.
+        </p>
+      </div>
+      <MonthPicker aba="dre" month={data.month} />
+    </div>
+  );
+
+  if (!data.ok) {
+    return (
+      <div className="space-y-5">
+        {head}
+        {data.reason === "migration" ? (
+          <section className={card}>
+            <h3 className="font-semibold">DRE</h3>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+              A DRE aparece depois que a atualização do banco do módulo financeiro for aplicada.
+            </p>
+          </section>
+        ) : (
+          <BridgeProblem title="DRE" reason={data.reason} />
+        )}
+      </div>
+    );
+  }
+
+  const { dre, contas, descartadas } = data;
+  const pendentes = dre.naoClassificado.contas;
+  return (
+    <div className="space-y-5">
+      {head}
+      {pendentes.length > 0 && (
+        <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          {pendentes.length} conta(s) do sistema ainda sem classificação, somando {brl(Math.abs(dre.naoClassificado.centavos))}. O resultado abaixo
+          não inclui essas contas. <a href="#classificar" className="font-semibold underline">Classificar agora</a>
+        </p>
+      )}
+      <DreTable dre={dre} />
+      <section className={card} aria-labelledby="classificar">
+        <h3 id="classificar" className="font-semibold">
+          Classificar contas
+        </h3>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          Ligue cada conta do plano de contas da clínica a uma conta do plano padrão. Feito uma vez, vale para todos os meses.
+          {descartadas > 0 && ` ${descartadas} linha(s) com dado inválido ficaram de fora.`}
+        </p>
+        <div className="mt-4">
+          {contas.length === 0 ? <p className="text-sm text-slate-500">Nenhum lançamento no mês.</p> : <AccountMappingEditor contas={contas} />}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function DreTable({ dre }: { dre: Dre }) {
+  const base = dre.subtotais.receitaBruta;
+  const section = (codigo: string) => dre.secoes.find((s) => s.codigo === codigo);
+  const Subtotal = ({ label, centavos }: { label: string; centavos: number }) => (
+    <tr className="border-t-2 border-slate-200 font-semibold dark:border-slate-700">
+      <th scope="row" className="py-2 text-left">
+        = {label}
+      </th>
+      <td className={`py-2 text-right tabular-nums ${tone(centavos)}`}>{brl(centavos)}</td>
+      <td className="py-2 text-right tabular-nums text-slate-500">{pct(centavos, base)}</td>
+    </tr>
+  );
+  const Section = ({ s }: { s?: DreSection }) =>
+    s ? (
+      <>
+        <tr>
+          <th scope="row" className="pt-3 pb-1 text-left font-medium">
+            {s.codigo} {s.nome}
+          </th>
+          <td className={`pt-3 pb-1 text-right font-medium tabular-nums ${tone(s.centavos)}`}>{brl(s.centavos)}</td>
+          <td className="pt-3 pb-1 text-right tabular-nums text-slate-500">{pct(s.centavos, base)}</td>
+        </tr>
+        {s.linhas.length > 1 &&
+          s.linhas
+            .filter((l) => l.centavos !== 0)
+            .map((l) => (
+              <tr key={l.codigo} className="text-slate-600 dark:text-slate-400">
+                <th scope="row" className="py-0.5 pl-4 text-left font-normal">
+                  {l.codigo} {l.nome}
+                </th>
+                <td className={`py-0.5 text-right tabular-nums ${tone(l.centavos)}`}>{brl(l.centavos)}</td>
+                <td className="py-0.5 text-right tabular-nums">{pct(l.centavos, base)}</td>
+              </tr>
+            ))}
+      </>
+    ) : null;
+
+  return (
+    <section className={card} aria-label="Demonstração do resultado">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[480px] text-sm">
+          <thead>
+            <tr className="text-left text-xs text-slate-500">
+              <th scope="col" className="pb-2 font-medium">Conta</th>
+              <th scope="col" className="pb-2 text-right font-medium">Valor</th>
+              <th scope="col" className="pb-2 text-right font-medium">% da receita</th>
+            </tr>
+          </thead>
+          <tbody>
+            <Section s={section("1")} />
+            <Section s={section("2")} />
+            <Subtotal label="Receita líquida" centavos={dre.subtotais.receitaLiquida} />
+            <Section s={section("3")} />
+            <Subtotal label="Margem de contribuição" centavos={dre.subtotais.margemContribuicao} />
+            <Section s={section("4")} />
+            <Subtotal label="EBITDA" centavos={dre.subtotais.ebitda} />
+            <Section s={section("5")} />
+            <Section s={section("6")} />
+            <Subtotal label="Resultado líquido" centavos={dre.subtotais.resultadoLiquido} />
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-xs text-slate-400">
+        Fora do resultado: não operacional {brl(dre.foraDaDre.naoOperacionalCentavos)} (investimentos, empréstimos, lucros, aportes) ·
+        transferências {brl(dre.foraDaDre.transferenciasCentavos)}. O mês vem da emissão do título, que pode não ser a competência exata.
+      </p>
+    </section>
+  );
+}

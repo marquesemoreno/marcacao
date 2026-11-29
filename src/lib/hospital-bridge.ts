@@ -623,6 +623,15 @@ export function fetchBridgeOpenItems(clinicId: string, desde: string, ate: strin
   return fetchOwnerEndpoint<BridgeOpenItems>(clinicId, `/api/financeiro/abertos?${q}`);
 }
 
+/** DRE (29/11/2026): total do período por conta do plano de contas da clínica.
+ * Linhas [id, nome, "R"|"P", total em reais]; quem valida é src/lib/fin/dre.ts. */
+export type BridgeDreLines = { inicio: string; fim: string; criterio: string; linhas: unknown[] };
+
+export function fetchBridgeDreLines(clinicId: string, inicio: string, fim: string) {
+  const q = new URLSearchParams({ inicio, fim });
+  return fetchOwnerEndpoint<BridgeDreLines>(clinicId, `/api/financeiro/dre?${q}`);
+}
+
 export function fetchBridgeStockSummary(clinicId: string) {
   return fetchOwnerEndpoint<BridgeStockSummary>(clinicId, "/api/estoque/resumo");
 }

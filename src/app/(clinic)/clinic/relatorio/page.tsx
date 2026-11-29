@@ -42,6 +42,7 @@ import { WeekForecastSection } from "@/components/clinic/week-forecast-card";
 import { ReportTabs } from "@/components/clinic/bi/report-tabs";
 import { BillingTab } from "@/components/clinic/bi/billing-tab";
 import { FinanceTab } from "@/components/clinic/bi/finance-tab";
+import { DreTab } from "@/components/clinic/bi/dre-tab";
 import { StockTab } from "@/components/clinic/bi/stock-tab";
 import { MarcadoresTab } from "@/components/clinic/bi/marcadores-tab";
 import { OccupancyTab, parseOccupancyPeriod } from "@/components/clinic/bi/occupancy-tab";
@@ -173,7 +174,7 @@ export default async function ClinicReportPage({
   const params = await searchParams;
   if (!(await currentUserCan("relatorios"))) return <ManagerOnly />;
   const isManager = await currentUserIsManager();
-  const biTab = params.aba === "faturamento" || params.aba === "financeiro" || params.aba === "estoque" ? params.aba : null;
+  const biTab = params.aba === "faturamento" || params.aba === "financeiro" || params.aba === "dre" || params.aba === "estoque" ? params.aba : null;
   if (params.aba === "marcadores") {
     return (
       <ReportCanvas gap="space-y-6">
@@ -205,7 +206,15 @@ export default async function ClinicReportPage({
         <PageHeader title="Relatórios" subtitle="Lido do sistema da clínica (só leitura). Só a gestão vê esta aba." />
         <ReportTabs active={biTab} isManager />
         <Suspense key={`${biTab}-${params.mes ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo o sistema da clínica…</p>}>
-          {biTab === "faturamento" ? <BillingTab month={params.mes} /> : biTab === "financeiro" ? <FinanceTab month={params.mes} /> : <StockTab />}
+          {biTab === "faturamento" ? (
+            <BillingTab month={params.mes} />
+          ) : biTab === "financeiro" ? (
+            <FinanceTab month={params.mes} />
+          ) : biTab === "dre" ? (
+            <DreTab month={params.mes} />
+          ) : (
+            <StockTab />
+          )}
         </Suspense>
       </ReportCanvas>
     );

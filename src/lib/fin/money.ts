@@ -42,3 +42,8 @@ export function splitInstallments(totalCentavos: number, count: number): number[
 export function assertCentavos(value: number): void {
   if (!Number.isSafeInteger(value)) throw new Error(`Centavos precisam ser inteiros: ${value}`);
 }
+
+/** Reais vindos de outro sistema (número com ruído de float) → centavos inteiros. */
+export function reaisToCentavos(reais: number): number {
+  return Math.round(Number((reais * 100).toFixed(6)));
+}

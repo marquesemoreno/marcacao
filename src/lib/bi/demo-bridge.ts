@@ -2,7 +2,7 @@
  * Faturamento, Financeiro e Estoque recebem números FICTÍCIOS daqui — no mesmo formato da ponte.
  * Determinístico (semente = data), para o vídeo mostrar o mesmo número toda vez. Puro. */
 import { isNationalHolidayYMD } from "@/lib/holidays";
-import type { BridgeBiBilling, BridgeFinanceSummary, BridgeOpenItems, BridgeStockSummary } from "@/lib/hospital-bridge";
+import type { BridgeBiBilling, BridgeDreLines, BridgeFinanceSummary, BridgeOpenItems, BridgeStockSummary } from "@/lib/hospital-bridge";
 
 const DAY = 86_400_000;
 const parse = (ymd: string) => new Date(`${ymd}T12:00:00Z`);
@@ -155,6 +155,40 @@ function openItems(desde: string, ate: string, today: string): BridgeOpenItems {
   return { desde, ate, abertos, ultimaBaixa: fmt(new Date(parse(today).getTime() - DAY)) };
 }
 
+/** DRE: plano de contas no estilo de um hospital/clínica (nomes como os do ERP), com uma
+ * conta de nome genérico ("Diversos") que fica para a gestão classificar. */
+function dreLines(inicio: string, fim: string, today: string): BridgeDreLines {
+  const total = days(inicio, fim).flatMap((d) => guiasDoDia(d, today)).reduce((s, g) => s + g[2], 0);
+  const r = rng(`dre:${inicio}`);
+  const contas: [string, string, "R" | "P", number][] = [
+    ["101", "Convênio Particular", "R", 0.38],
+    ["102", "Convênio Unimed", "R", 0.27],
+    ["103", "Convênio Bradesco", "R", 0.21],
+    ["104", "Exames de imagem", "R", 0.14],
+    ["201", "ISS", "P", 0.05],
+    ["202", "PIS/COFINS", "P", 0.036],
+    ["301", "Honorários Médicos Particular", "P", 0.18],
+    ["302", "Honorários Médicos Convênio", "P", 0.12],
+    ["303", "Material/medicamento", "P", 0.07],
+    ["304", "Taxa de cartão", "P", 0.012],
+    ["401", "Salários", "P", 0.17],
+    ["402", "Previdência", "P", 0.04],
+    ["403", "Aluguel", "P", 0.045],
+    ["404", "Energia elétrica", "P", 0.015],
+    ["405", "Honorários contábeis", "P", 0.008],
+    ["406", "Publicidade", "P", 0.01],
+    ["501", "Tarifas bancárias", "P", 0.003],
+    ["601", "IRPJ", "P", 0.02],
+    ["901", "Diversos", "P", 0.006],
+  ];
+  return {
+    inicio,
+    fim,
+    criterio: "emissao",
+    linhas: contas.map(([id, nome, tipo, share]) => [id, nome, tipo, round2(total * share * (0.92 + r() * 0.16))]),
+  };
+}
+
 function stock(today: string): BridgeStockSummary {
   const mes = (k: number) => {
     const t = parse(today);
@@ -189,6 +223,7 @@ export function demoBridgeResponse(path: string, today: string): unknown | null 
     return billing(q("inicio"), q("fim"), ymd.test(q("tendenciaDesde")) ? q("tendenciaDesde") : q("inicio"), today);
   if (url.pathname === "/api/financeiro/resumo" && ymd.test(q("inicio")) && ymd.test(q("fim"))) return finance(q("inicio"), q("fim"), today);
   if (url.pathname === "/api/financeiro/abertos" && ymd.test(q("desde")) && ymd.test(q("ate"))) return openItems(q("desde"), q("ate"), today);
+  if (url.pathname === "/api/financeiro/dre" && ymd.test(q("inicio")) && ymd.test(q("fim"))) return dreLines(q("inicio"), q("fim"), today);
   if (url.pathname === "/api/estoque/resumo") return stock(today);
   return null;
 }

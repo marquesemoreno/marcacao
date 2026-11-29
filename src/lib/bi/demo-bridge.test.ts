@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { demoBridgeResponse } from "./demo-bridge";
 import { flagAtypicalConvenios } from "./billing";
 import { parseBridgeOpenItems } from "@/lib/fin/open-items";
-import type { BridgeBiBilling, BridgeFinanceSummary, BridgeOpenItems, BridgeStockSummary } from "@/lib/hospital-bridge";
+import { parseBridgeDreLines } from "@/lib/fin/dre";
+import type { BridgeBiBilling, BridgeDreLines, BridgeFinanceSummary, BridgeOpenItems, BridgeStockSummary } from "@/lib/hospital-bridge";
 
 const TODAY = "2026-11-09";
 const billing = (q: string) => demoBridgeResponse(`/api/bi/faturamento?${q}`, TODAY) as BridgeBiBilling;
@@ -59,5 +60,13 @@ describe("modo demo da ponte (clínica de demonstração)", () => {
     expect(itens.some((i) => i.vencimento >= TODAY && i.tipo === "P")).toBe(true);
     expect(itens.every((i) => i.vencimento <= "2027-02-15")).toBe(true);
     expect(demoBridgeResponse("/api/financeiro/abertos?desde=2025-11-09&ate=2027-02-15", TODAY)).toEqual(r);
+  });
+
+  it("DRE: contas com nome real de clínica, receita e despesa, todas linhas válidas", () => {
+    const r = demoBridgeResponse("/api/financeiro/dre?inicio=2026-10-01&fim=2026-10-31", TODAY) as BridgeDreLines;
+    const { linhas, descartadas } = parseBridgeDreLines(r.linhas);
+    expect(descartadas).toBe(0);
+    expect(linhas.some((l) => l.tipo === "R")).toBe(true);
+    expect(linhas.filter((l) => l.tipo === "P").length).toBeGreaterThan(5);
   });
 });

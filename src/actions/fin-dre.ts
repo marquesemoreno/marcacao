@@ -1,0 +1,97 @@
+"use server";
+
+import { Prisma } from "@prisma/client";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { requireClinicManager } from "@/lib/session";
+import { recordAudit } from "@/lib/audit-server";
+import { fetchBridgeDreLines } from "@/lib/hospital-bridge";
+import { buildDre, parseBridgeDreLines } from "@/lib/fin/dre";
+import { accountsToClassify, validateMappingCode } from "@/lib/fin/account-mapping";
+
+/** Mês AAAA-MM → primeiro e último dia. */
+function monthRange(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { inicio: `${month}-01`, fim: `${month}-${String(last).padStart(2, "0")}` };
+}
+
+/** Tabela ainda não criada (migration do financeiro não aplicada). */
+const isMissingTable = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2021";
+
+async function loadSavedMapping(clinicId: string): Promise<Record<string, string>> {
+  const entidade = await prisma.finEntidade.findUnique({
+    where: { clinicId },
+    select: { mapeamentos: { where: { origem: "ERP" }, select: { contaOrigemId: true, planoCodigo: true } } },
+  });
+  return Object.fromEntries((entidade?.mapeamentos ?? []).map((m) => [m.contaOrigemId, m.planoCodigo]));
+}
+
+/** Relatórios › DRE: o plano de contas da clínica (ERP) classificado no plano padrão.
+ * Só a classificação SALVA entra na DRE; a sugestão automática só pré-preenche a tela. */
+export async function getOwnerDre(month: string) {
+  const { clinicId, userId } = await requireClinicManager();
+  const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7);
+  const { inicio, fim } = monthRange(safeMonth);
+
+  const raw = await fetchBridgeDreLines(clinicId, inicio, fim);
+  if (!raw.ok) return { month: safeMonth, ok: false as const, reason: raw.reason };
+
+  let salvos: Record<string, string>;
+  try {
+    salvos = await loadSavedMapping(clinicId);
+  } catch (e) {
+    if (isMissingTable(e)) return { month: safeMonth, ok: false as const, reason: "migration" as const };
+    throw e;
+  }
+
+  const { linhas, descartadas } = parseBridgeDreLines(raw.data.linhas ?? []);
+  await recordAudit({ clinicId, userId, action: "owner_panel.view", entity: "Clinic", entityId: clinicId, before: null, after: { month: safeMonth, aba: "dre" } }).catch(() => {});
+  return {
+    month: safeMonth,
+    ok: true as const,
+    descartadas,
+    dre: buildDre(linhas, salvos),
+    contas: accountsToClassify(linhas, salvos),
+  };
+}
+
+export type MappingInput = { contaId: string; contaNome: string; planoCodigo: string | null };
+
+/** Salva a classificação das contas do ERP. planoCodigo null = tirar a classificação.
+ * Cria a entidade financeira da clínica na primeira vez (fonte ERP). */
+export async function saveAccountMapping(entries: MappingInput[]) {
+  const { clinicId, userId } = await requireClinicManager();
+  if (!Array.isArray(entries) || entries.length === 0 || entries.length > 500) return { ok: false as const, error: "Nada para salvar." };
+  for (const e of entries) {
+    if (typeof e?.contaId !== "string" || !e.contaId || typeof e.contaNome !== "string") return { ok: false as const, error: "Conta inválida." };
+    if (e.planoCodigo !== null && !validateMappingCode(e.planoCodigo)) return { ok: false as const, error: `Conta do plano padrão inválida: ${e.planoCodigo}` };
+  }
+
+  const clinic = await prisma.clinic.findUniqueOrThrow({ where: { id: clinicId }, select: { name: true } });
+  const before = await loadSavedMapping(clinicId);
+  await prisma.$transaction(async (tx) => {
+    const entidade = await tx.finEntidade.upsert({
+      where: { clinicId },
+      create: { clinicId, tipo: "CLINICA_PJ", nome: clinic.name, fonteLancamentos: "ERP" },
+      update: {},
+      select: { id: true },
+    });
+    for (const e of entries) {
+      const key = { entidadeId_origem_contaOrigemId: { entidadeId: entidade.id, origem: "ERP", contaOrigemId: e.contaId } };
+      if (e.planoCodigo === null) {
+        await tx.finMapeamentoConta.deleteMany({ where: { entidadeId: entidade.id, origem: "ERP", contaOrigemId: e.contaId } });
+      } else {
+        await tx.finMapeamentoConta.upsert({
+          where: key,
+          create: { entidadeId: entidade.id, origem: "ERP", contaOrigemId: e.contaId, contaOrigemNome: e.contaNome.slice(0, 200), planoCodigo: e.planoCodigo, updatedByUserId: userId },
+          update: { contaOrigemNome: e.contaNome.slice(0, 200), planoCodigo: e.planoCodigo, updatedByUserId: userId },
+        });
+      }
+    }
+  });
+  const after = await loadSavedMapping(clinicId);
+  await recordAudit({ clinicId, userId, action: "fin.mapping.save", entity: "FinMapeamentoConta", entityId: clinicId, before, after }).catch(() => {});
+  revalidatePath("/clinic/relatorio");
+  return { ok: true as const, saved: entries.length };
+}

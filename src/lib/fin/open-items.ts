@@ -1,3 +1,4 @@
+import { reaisToCentavos } from "./money";
 /** Saldo em aberto por vencimento (títulos a receber "R" e a pagar "P"), a matéria-prima
  * do aging e da projeção de caixa. Vem da ponte do ERP (só leitura) e, na Fase 2, das
  * parcelas do próprio Conecta. Datas "AAAA-MM-DD"; dinheiro em centavos. */
@@ -27,11 +28,6 @@ export function mondayOf(ymd: string): string {
 }
 
 const YMD = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-
-/** Reais (número da ponte, com o ruído de float) → centavos inteiros. */
-function reaisToCentavos(reais: number): number {
-  return Math.round(Number((reais * 100).toFixed(6)));
-}
 
 /** Linhas da ponte [vencimento, "R"|"P", saldo em reais, títulos] → OpenItem.
  * Linha quebrada é descartada e contada (a tela avisa), nunca somada. */
