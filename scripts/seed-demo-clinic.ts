@@ -31,6 +31,7 @@ import { formatDuration, uploadWhatsAppMedia } from "../src/lib/whatsapp-media";
 import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "../src/lib/supabase-server";
 import { formatFileSize } from "../src/lib/format";
 import { queueReturnNote } from "../src/lib/queue-return";
+import { AUTO_CLOSE_HOURS, AUTO_CLOSE_NOTES, AUTO_CLOSE_NOTICE, AUTO_CLOSE_REASON } from "../src/lib/conversation-auto-close";
 
 const prisma = new PrismaClient();
 const CNPJ = DEMO_CLINIC_CNPJ;
@@ -83,7 +84,7 @@ const SCRIPTS: Script[] = [
   { reason: "AGENDAMENTO_CONCLUIDO", stage: "AGENDADO", value: 350, sentiment: "POSITIVO", msgs: [["in", "Vocês fazem ultrassom de abdome?"], ["out", "Fazemos sim! O valor particular é R$ 350 e atendemos Unimed e Bradesco. Quer agendar?"], ["in", "Quero, tenho Unimed"], ["out", "Ótimo, agendado para segunda às 8h30. Precisa de jejum de 8 horas."], ["in", "Combinado"]] },
   { reason: "DUVIDA_ESCLARECIDA", stage: "TRIAGEM", sentiment: "NEUTRO", msgs: [["in", "Qual o horário de funcionamento de vocês?"], ["out", "Atendemos de segunda a sexta das 7h às 19h e sábado das 7h às 12h."], ["in", "Obrigado"]] },
   { reason: "PERDA_PRECO", stage: "ORCAMENTO", value: 900, sentiment: "NEUTRO", msgs: [["in", "Quanto custa a cirurgia de vasectomia?"], ["out", "O pacote particular fica em R$ 900, incluindo consulta e retorno."], ["in", "Achei caro, vou pesquisar mais"]] },
-  { reason: "PERDA_CONVENIO", stage: "TRIAGEM", sentiment: "NEUTRO", msgs: [["in", "Aceitam SulAmérica?"], ["out", "No momento não atendemos SulAmérica, só particular, Unimed e Bradesco."], ["in", "Ah, que pena"]] },
+  { reason: "PERDA_CONVENIO", stage: "TRIAGEM", sentiment: "NEUTRO", msgs: [["in", "Aceitam Amil?"], ["out", "No momento não atendemos Amil. Aceitamos Unimed, Bradesco Saúde, Cassi, Planserv, SulAmérica e particular."], ["in", "Ah, que pena"]] },
   { reason: "AGENDAMENTO_CONCLUIDO", stage: "AGENDADO", value: 250, sentiment: "POSITIVO", msgs: [["in", "Preciso de um retorno com o Dr. Henrique"], ["out", "Claro! Tenho terça às 10h. Pode ser?"], ["in", "Pode sim"], ["out", "Retorno confirmado terça às 10h com o Dr. Henrique."]] },
   { reason: "INATIVIDADE", stage: "NOVOS", sentiment: "NEUTRO", msgs: [["in", "Boa tarde"], ["out", "Boa tarde! Como posso ajudar?"]] },
   { reason: "PERDA_HORARIO", stage: "ORCAMENTO", value: 280, sentiment: "NEUTRO", msgs: [["in", "Tem horário com ginecologista no sábado?"], ["out", "No sábado a agenda da Dra. Paula está completa este mês. Tenho quarta à noite."], ["in", "Só consigo sábado, obrigada"]] },
@@ -321,6 +322,23 @@ async function main() {
       data: { clinicId: clinic.id, contactId: c.id, channel: "INSTAGRAM", status: "OPEN", funnelStage: "NOVOS", acquisitionChannel: "Instagram", createdAt: at, lastMessageAt: at },
     });
     await prisma.message.create({ data: { conversationId: conv.id, direction: "INBOUND", content: "Oi! Vi o post do check-up. Vocês atendem Unimed?", status: "DELIVERED", createdAt: at } });
+  }
+  // Conversa encerrada sozinha por inatividade (vídeo 1, cena 9): mesmas mensagens que o cron grava.
+  {
+    const p = 37;
+    const asked = new Date(now.getTime() - minutes(60 * 26));
+    const closed = new Date(asked.getTime() + minutes(60 * 6));
+    const conv = await prisma.conversation.create({
+      data: { clinicId: clinic.id, contactId: contacts[p].id, status: "RESOLVED", funnelStage: "TRIAGEM", resolutionReason: AUTO_CLOSE_REASON, resolutionNotes: AUTO_CLOSE_NOTES, resolvedAt: closed, acquisitionChannel: "Google", createdAt: new Date(asked.getTime() - minutes(5)), lastMessageAt: closed },
+    });
+    await prisma.message.createMany({
+      data: [
+        { conversationId: conv.id, direction: "INBOUND", content: "Boa tarde, vocês fazem exame de vista?", status: "READ", createdAt: new Date(asked.getTime() - minutes(5)) },
+        { conversationId: conv.id, direction: "OUTBOUND", content: "Boa tarde! Fazemos sim, com a Dra. Lívia Andrade. Quer que eu veja um horário para você?", status: "READ", senderUserId: attendants[2].id, createdAt: asked },
+        { conversationId: conv.id, direction: "OUTBOUND", content: AUTO_CLOSE_NOTICE, status: "READ", createdAt: closed },
+        { conversationId: conv.id, direction: "OUTBOUND", type: "INTERNAL_NOTE", content: `🏁 Atendimento finalizado automaticamente • Motivo: ⌛ Inatividade (sem resposta do paciente há mais de ${AUTO_CLOSE_HOURS}h úteis)`, status: "SENT", createdAt: new Date(closed.getTime() + 1000) },
+      ],
+    });
   }
   // Áudio + pedido de exame em PDF recebidos (vídeo 1, cena 6). Arquivos fictícios em
   // scripts/demo-assets (voz sintética, documento marcado "fictício"), no Storage da conversa.
@@ -676,6 +694,14 @@ async function main() {
   // ---------- Convênios aceitos, automações e tarefas (11/11/2026) ----------
   await prisma.clinicInsuranceSettings.create({
     data: { clinicId: clinic.id, enabled: true, accepted: ["Unimed", "Bradesco Saúde", "Cassi", "Planserv", "SulAmérica"], note: "Também atendemos particular." },
+  });
+  // Respostas rápidas (vídeo 1, cena 4).
+  await prisma.cannedResponse.createMany({
+    data: [
+      { clinicId: clinic.id, shortcut: "boas-vindas", content: "Olá, {{nome}}! Aqui é da Clínica Vida 😊 Como posso te ajudar?" },
+      { clinicId: clinic.id, shortcut: "endereco", content: "Estamos na Av. Central, 1000, Centro. Atendemos de segunda a sexta, das 7h às 19h, e sábado das 7h às 12h." },
+      { clinicId: clinic.id, shortcut: "preparo-ultrassom", content: "{{nome}}, para o ultrassom de abdome: jejum de 8 horas e beber 4 copos de água 1 hora antes. Qualquer dúvida, é só chamar!" },
+    ],
   });
 
   const tplOf = (name: string) => {
