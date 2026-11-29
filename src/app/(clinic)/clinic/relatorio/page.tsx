@@ -119,6 +119,7 @@ type RelatorioPageProps = {
     channel?: string;
     aba?: string;
     mes?: string;
+    meses?: string;
   }>;
 };
 
@@ -205,13 +206,13 @@ export default async function ClinicReportPage({
       <ReportCanvas gap="space-y-6">
         <PageHeader title="Relatórios" subtitle="Lido do sistema da clínica (só leitura). Só a gestão vê esta aba." />
         <ReportTabs active={biTab} isManager />
-        <Suspense key={`${biTab}-${params.mes ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo o sistema da clínica…</p>}>
+        <Suspense key={`${biTab}-${params.mes ?? ""}-${params.meses ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo o sistema da clínica…</p>}>
           {biTab === "faturamento" ? (
             <BillingTab month={params.mes} />
           ) : biTab === "financeiro" ? (
             <FinanceTab month={params.mes} />
           ) : biTab === "dre" ? (
-            <DreTab month={params.mes} />
+            <DreTab month={params.mes} meses={params.meses} />
           ) : (
             <StockTab />
           )}

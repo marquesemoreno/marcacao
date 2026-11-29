@@ -8,6 +8,7 @@ import { recordAudit } from "@/lib/audit-server";
 import { fetchBridgeDreLines } from "@/lib/hospital-bridge";
 import { buildDre, parseBridgeDreLines } from "@/lib/fin/dre";
 import { accountsToClassify, validateMappingCode } from "@/lib/fin/account-mapping";
+import { compareDre, monthsEnding } from "@/lib/fin/dre-compare";
 
 /** Mês AAAA-MM → primeiro e último dia. */
 function monthRange(month: string) {
@@ -56,7 +57,41 @@ export async function getOwnerDre(month: string) {
   };
 }
 
-export type MappingInput = { contaId: string; contaNome: string; planoCodigo: string | null };
+/** Relatórios › DRE › Comparar: `meses` meses terminando em `month`, lado a lado.
+ * Uma chamada à ponte por mês (o total por conta é do período pedido). */
+export async function getOwnerDreComparison(month: string, meses: number) {
+  const { clinicId, userId } = await requireClinicManager();
+  const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7);
+  const n = [3, 6, 12].includes(meses) ? meses : 6;
+  const lista = monthsEnding(safeMonth, n);
+
+  let salvos: Record<string, string>;
+  try {
+    salvos = await loadSavedMapping(clinicId);
+  } catch (e) {
+    if (isMissingTable(e)) return { month: safeMonth, meses: n, ok: false as const, reason: "migration" as const };
+    throw e;
+  }
+
+  const respostas = await Promise.all(lista.map((m) => fetchBridgeDreLines(clinicId, monthRange(m).inicio, monthRange(m).fim)));
+  const falha = respostas.find((r) => !r.ok);
+  if (falha && !falha.ok) return { month: safeMonth, meses: n, ok: false as const, reason: falha.reason };
+
+  let descartadas = 0;
+  const pendentes = new Set<string>();
+  const colunas = respostas.map((r, i) => {
+    const parsed = parseBridgeDreLines(r.ok ? (r.data.linhas ?? []) : []);
+    descartadas += parsed.descartadas;
+    const dre = buildDre(parsed.linhas, salvos);
+    for (const c of dre.naoClassificado.contas) pendentes.add(c.contaId);
+    return { month: lista[i], dre };
+  });
+
+  await recordAudit({ clinicId, userId, action: "owner_panel.view", entity: "Clinic", entityId: clinicId, before: null, after: { month: safeMonth, aba: "dre", meses: n } }).catch(() => {});
+  return { month: safeMonth, meses: n, ok: true as const, descartadas, contasSemClassificacao: pendentes.size, comparacao: compareDre(colunas) };
+}
+
+export type MappingInput ={ contaId: string; contaNome: string; planoCodigo: string | null };
 
 /** Salva a classificação das contas do ERP. planoCodigo null = tirar a classificação.
  * Cria a entidade financeira da clínica na primeira vez (fonte ERP). */

@@ -1,7 +1,9 @@
 import { getOwnerDre } from "@/actions/fin-dre";
 import { formatCurrency } from "@/lib/format";
 import type { Dre, DreSection } from "@/lib/fin/dre";
+import Link from "next/link";
 import { AccountMappingEditor } from "./account-mapping-editor";
+import { DreCompareView } from "./dre-compare-view";
 import { BridgeProblem, MonthPicker, biCard as card, monthLabel } from "./shared";
 
 const brl = (centavos: number) => formatCurrency(centavos / 100);
@@ -10,7 +12,8 @@ const tone = (centavos: number) => (centavos < 0 ? "text-rose-700 dark:text-rose
 
 /** Relatórios › DRE: resultado do mês pelo plano de contas padrão (modelo Sinergia), a partir
  * do plano de contas do sistema da clínica classificado pela gestão. Só leitura do ERP. */
-export async function DreTab({ month }: { month?: string }) {
+export async function DreTab({ month, meses }: { month?: string; meses?: string }) {
+  if (meses) return <DreCompareView month={month} meses={meses} modeSwitch={<ModeSwitch comparar month={month} />} />;
   const data = await getOwnerDre(month ?? "");
   const head = (
     <div className="flex flex-wrap items-end justify-between gap-3">
@@ -19,6 +22,7 @@ export async function DreTab({ month }: { month?: string }) {
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Resultado pelo plano de contas padrão. Fonte: plano de contas do sistema da clínica, títulos emitidos no mês.
         </p>
+        <ModeSwitch comparar={false} month={data.month} />
       </div>
       <MonthPicker aba="dre" month={data.month} />
     </div>
@@ -137,5 +141,22 @@ function DreTable({ dre }: { dre: Dre }) {
         transferências {brl(dre.foraDaDre.transferenciasCentavos)}. O mês vem da emissão do título, que pode não ser a competência exata.
       </p>
     </section>
+  );
+}
+
+/** Alterna entre a DRE de um mês e a comparação de vários meses (mantém o mês escolhido). */
+function ModeSwitch({ comparar, month }: { comparar: boolean; month?: string }) {
+  const mes = month ? `&mes=${month}` : "";
+  const item = (ativo: boolean) =>
+    `rounded-md px-3 py-1 text-xs font-medium ${ativo ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`;
+  return (
+    <nav aria-label="Modo da DRE" className="flex gap-1 pt-1">
+      <Link href={`/clinic/relatorio?aba=dre${mes}`} className={item(!comparar)} aria-current={!comparar ? "page" : undefined}>
+        Um mês
+      </Link>
+      <Link href={`/clinic/relatorio?aba=dre${mes}&meses=6`} className={item(comparar)} aria-current={comparar ? "page" : undefined}>
+        Comparar meses
+      </Link>
+    </nav>
   );
 }
