@@ -16,7 +16,8 @@ const RULES: Rule[] = [
   { tipo: "R", re: /emprest|financiam/, codigo: "7.2" },
 
   { tipo: "P", re: /honorar\w* (medic|profission)|repasse/, codigo: "3.1" },
-  { tipo: "P", re: /material|medicament|opme|insumo/, codigo: "3.2" },
+  { tipo: "P", re: /limpeza|higieniz/, codigo: "4.2" }, // antes de "material": material de limpeza é ocupação
+  { tipo: "P", re: /material|medicament|opme|insumo|gases? medicin|oxigen/, codigo: "3.2" },
   { tipo: "P", re: /taxa\w* (de )?cart|cartao|\bmdr\b|adquirent/, codigo: "3.3" },
   { tipo: "P", re: /laborat|terceiriz/, codigo: "3.4" },
   { tipo: "P", re: /glosa/, codigo: "2.2" },

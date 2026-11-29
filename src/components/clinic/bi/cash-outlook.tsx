@@ -35,6 +35,12 @@ export async function CashOutlook() {
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           O que vence a receber e a pagar de hoje até {ddmm(semanas[semanas.length - 1].fim)}, pelo sistema da clínica.
         </p>
+        {receber === 0 && pagar === 0 ? (
+          <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
+            Nenhum título a vencer neste período no sistema da clínica. Se a clínica lança as contas só quando paga, elas não aparecem aqui.
+          </p>
+        ) : (
+        <>
         <dl className="mt-4 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
           <div>
             <dt className="text-slate-500">A receber</dt>
@@ -91,6 +97,8 @@ export async function CashOutlook() {
             </tbody>
           </table>
         </div>
+        </>
+        )}
         <p className="mt-3 text-xs text-slate-400">
           Não entra o saldo do banco nem o que já venceu (está abaixo). Título parcelado entra inteiro no vencimento da próxima parcela em
           aberto.{descartadas > 0 && ` ${descartadas} linha(s) com dado inválido ficaram de fora.`}

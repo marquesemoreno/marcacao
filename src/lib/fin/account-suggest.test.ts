@@ -22,6 +22,12 @@ describe("suggestChartCode", () => {
       ["Honorários contábeis", "P", "4.3"],
       ["Publicidade", "P", "4.4"],
       ["Transferência entre contas", "P", "8"],
+      // Nomes reais da ponte da Santa Clara (29/11/2026)
+      ["Medicamento e material Hospitalar", "P", "3.2"],
+      ["Honorários Médicos - Particular", "P", "3.1"],
+      ["Gases medicinais", "P", "3.2"],
+      ["Oxigênio", "P", "3.2"],
+      ["Material de limpeza", "P", "4.2"],
     ];
     for (const [nome, tipo, esperado] of casos) expect(suggestChartCode(nome, tipo), nome).toBe(esperado);
   });
