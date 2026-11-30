@@ -9,6 +9,7 @@ import { AGENDA_STATUS_META, toTitleCase } from "@/lib/agenda-ui";
 import { doctorKey } from "@/lib/tv-call";
 import type { AgendaItem } from "@/lib/agenda";
 import { FormResponseSection } from "@/components/clinic/agenda/form-response-section";
+import { ScribeSection } from "@/components/doctor/scribe-section";
 
 type Data = Awaited<ReturnType<typeof getMyPatientsToday>>;
 
@@ -16,7 +17,7 @@ const ORDER: Record<string, number> = { IN_ROOM: 0, IN_SERVICE: 1, CONFIRMED: 2,
 
 /** Lista do médico: quem chegou primeiro em cima, "Chamar" anuncia na TV com a sala fixa
  * (ou a escolhida na hora). Atualiza sozinho quando a recepção/paciente muda algo. */
-export function DoctorPanel({ initial, rooms }: { initial: Data; rooms: { doctor: string; room: string }[] }) {
+export function DoctorPanel({ initial, rooms, scribe = false }: { initial: Data; rooms: { doctor: string; room: string }[]; scribe?: boolean }) {
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const fixedRoom = initial.doctorName ? rooms.find((r) => doctorKey(r.doctor) === doctorKey(initial.doctorName!))?.room ?? "" : "";
@@ -148,6 +149,12 @@ export function DoctorPanel({ initial, rooms }: { initial: Data; rooms: { doctor
               {item.formDone && (
                 <div className="basis-full">
                   <FormResponseSection item={item} load={doctorFormResponse} />
+                </div>
+              )}
+              {/* Também em "Atendido": marcar atendido antes de copiar não apaga o rascunho. */}
+              {scribe && (item.status === "IN_ROOM" || item.status === "COMPLETED") && (
+                <div className="basis-full">
+                  <ScribeSection item={item} />
                 </div>
               )}
             </li>

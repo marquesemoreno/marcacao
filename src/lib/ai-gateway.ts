@@ -36,7 +36,8 @@ export type AiFeature =
   | "resumo-relatorio"
   | "processos"
   | "prospeccao"
-  | "intencao";
+  | "intencao"
+  | "escriba";
 
 export interface AiCallContext {
   feature: AiFeature;

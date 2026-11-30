@@ -2122,3 +2122,14 @@ model FinMapeamentoConta {
   @@unique([entidadeId, origem, contaOrigemId])
   @@map("fin_mapeamento_contas")
 }
+
+/// Rascunho da consulta (escriba, src/lib/consult-scribe.ts): gestão liga por clínica.
+/// Tabela própria (e não coluna em clinics) para que um deploy antes da migration só
+/// derrube o rascunho, não toda leitura de Clinic. Conteúdo da consulta nunca é gravado.
+model ClinicScribeSettings {
+  clinicId  String   @id @map("clinic_id")
+  enabled   Boolean  @default(false)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("clinic_scribe_settings")
+}

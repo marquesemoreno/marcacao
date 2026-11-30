@@ -13,6 +13,8 @@ import { getInsuranceSettings } from "@/actions/insurance-settings";
 import type { AiActionGroup } from "@/lib/ai-actions";
 import { getAiQuality } from "@/actions/ai-quality";
 import { AiQualityCard } from "@/components/clinic/ai-quality-card";
+import { getScribeSetting } from "@/actions/scribe";
+import { ScribeToggle } from "@/components/clinic/scribe-toggle";
 
 export const metadata = { title: "Ações da IA" };
 export const dynamic = "force-dynamic";
@@ -43,9 +45,10 @@ export default async function AiActionsPage({ searchParams }: { searchParams: Pr
   const days = [7, 30, 90].includes(Number(params.days)) ? Number(params.days) : 30;
   const group = params.grupo === "decisao" || params.grupo === "atendimento" ? params.grupo : undefined;
   const query = params.q?.trim() || undefined;
-  const [rows, quality, urgency, afterHours, closing, welcome, insurance] = await Promise.all([
+  const [rows, quality, scribe, urgency, afterHours, closing, welcome, insurance] = await Promise.all([
     listAiActions(days, { group, query }),
     getAiQuality(days),
+    getScribeSetting(),
     getUrgencyTagSetting(),
     getAfterHoursBookingSetting(),
     getClosingMessageSetting(),
@@ -82,6 +85,7 @@ export default async function AiActionsPage({ searchParams }: { searchParams: Pr
         <InsuranceSettings {...insurance} />
         <ClosingMessageSetting enabled={closing.enabled} text={closing.text} canEdit={closing.canEdit} />
         <UrgencyTagToggle enabled={urgency.enabled} canToggle={urgency.canToggle} />
+        <ScribeToggle {...scribe} />
 
         <h2 className="pt-4 text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100">O que a IA fez</h2>
         <div className="flex flex-wrap items-center gap-2">

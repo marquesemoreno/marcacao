@@ -3,12 +3,15 @@ import { authOptions } from "@/lib/auth";
 import { DoctorPanel } from "@/components/doctor/doctor-panel";
 import { getMyPatientsToday } from "@/actions/agenda";
 import { getDoctorRooms } from "@/actions/tv-call";
+import { getScribeAvailable } from "@/actions/scribe";
 import { UserMenu } from "@/components/clinic/user-menu";
 import { QueuePanel } from "@/components/clinic/queue-panel";
 import { doctorKey } from "@/lib/tv-call";
 
 export const metadata = { title: "Meus pacientes" };
 export const dynamic = "force-dynamic";
+// Ações do rascunho da consulta (transcrever 3 min de áudio, gerar o rascunho) rodam aqui.
+export const maxDuration = 120;
 
 /** Tela do login Médico (e de quem tem "chamar"): pacientes de hoje do médico ligado ao
  * login, com Chamar (TV) / Chamar de novo / Atendido. Layout próprio: o painel da equipe
@@ -17,8 +20,9 @@ export default async function MedicoPage() {
   const session = await getServerSession(authOptions);
   let initial: Awaited<ReturnType<typeof getMyPatientsToday>> | null = null;
   let rooms: Awaited<ReturnType<typeof getDoctorRooms>> = [];
+  let scribe = false;
   try {
-    [initial, rooms] = await Promise.all([getMyPatientsToday(), getDoctorRooms()]);
+    [initial, rooms, scribe] = await Promise.all([getMyPatientsToday(), getDoctorRooms(), getScribeAvailable().catch(() => false)]);
   } catch {
     initial = null;
   }
@@ -31,7 +35,7 @@ export default async function MedicoPage() {
       <main className="mx-auto max-w-2xl p-4">
         {initial ? (
           <>
-            <DoctorPanel initial={initial} rooms={rooms} />
+            <DoctorPanel initial={initial} rooms={rooms} scribe={scribe} />
             <details className="mt-6">
               <summary className="cursor-pointer text-sm font-semibold">Senhas do totem</summary>
               <div className="mt-3">

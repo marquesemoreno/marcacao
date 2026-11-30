@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { startSlotOfferForItem } from "@/lib/slot-offer-server";
 import { recordPatientAccess } from "@/lib/access-log-server";
 import { prisma } from "@/lib/prisma";
-import { requireClinicPermission, requireClinicSession } from "@/lib/session";
+import { requireClinicSession } from "@/lib/session";
 import { createPatientCall } from "@/lib/tv-call-server";
 import { readAppointmentFormResponse } from "@/lib/patient-form-view-server";
 import { doctorKey, type TvCall } from "@/lib/tv-call";
@@ -16,6 +16,7 @@ import { recordAudit } from "@/lib/audit-server";
 import { formatToWhatsAppNumber, toggleNinthDigit } from "@/lib/whatsapp";
 import { missedTagUpdate } from "@/lib/clinic-automation-templates";
 import { errorSummary } from "@/lib/safe-error";
+import { myItem, requireDoctor } from "@/lib/doctor-session-server";
 import {
   MANUAL_AGENDA_STATUSES,
   type AgendaItem,
@@ -182,12 +183,6 @@ export type AgendaPatient = NonNullable<Awaited<ReturnType<typeof getAgendaPatie
 
 // ── Tela do médico (/clinic/medico): só os pacientes dele, hoje ─────────────────
 
-async function requireDoctor() {
-  const s = await requireClinicPermission("chamar");
-  const user = await prisma.user.findUnique({ where: { id: s.userId }, select: { doctorName: true, clinicRole: true } });
-  return { ...s, doctorName: user?.doctorName?.trim() || null, isDoctor: user?.clinicRole === "MEDICO" };
-}
-
 /** Pacientes de hoje do médico logado. Sem nome de médico ligado ao login → lista vazia
  * com aviso (o admin liga em Admin › Clínica › Atendentes). */
 export async function getMyPatientsToday(): Promise<{ doctorName: string | null; date: string; items: AgendaItem[] }> {
@@ -197,22 +192,6 @@ export async function getMyPatientsToday(): Promise<{ doctorName: string | null;
   const key = doctorKey(doctorName);
   const { items } = await loadAgenda(clinicId, date, date);
   return { doctorName, date, items: items.filter((i) => i.doctor && doctorKey(i.doctor) === key) };
-}
-
-/** Acha a consulta de hoje do médico logado pelo id — o nome do paciente vem do servidor. */
-async function myItem(ref: { source: "BRIDGE" | "LOCAL"; externalId: string }) {
-  const me = await requireDoctor();
-  const { items } = await getMyPatientsTodayFor(me.clinicId, me.doctorName);
-  const item = items.find((i) => i.source === ref.source && i.externalId === ref.externalId);
-  if (!item) throw new Error("Paciente não está na sua agenda de hoje.");
-  return { me, item };
-}
-
-async function getMyPatientsTodayFor(clinicId: string, doctorName: string | null) {
-  if (!doctorName) return { items: [] as AgendaItem[] };
-  const key = doctorKey(doctorName);
-  const { items } = await loadAgenda(clinicId, todayInBahia(), todayInBahia());
-  return { items: items.filter((i) => i.doctor && doctorKey(i.doctor) === key) };
 }
 
 /** Médico chama: marca "Em atendimento" e anuncia na TV. */
