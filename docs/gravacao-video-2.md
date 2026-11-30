@@ -20,7 +20,7 @@ O paciente responde do jeito dele. "Confirmo", "tô indo", "ok"… o sistema ent
 Quando ele quer remarcar, ou a resposta não é clara, a conversa vai direto para a recepção, já sinalizada. A inteligência artificial só age sozinha quando tem certeza.
 
 **v2-c5**
-Número errado? Fica marcado, e a clínica corrige o cadastro.
+E quando o paciente avisa que o número está errado, o contato fica marcado, e a clínica corrige o cadastro.
 
 **v2-c6**
 Se alguém cancela, a vaga pode ser oferecida automaticamente para quem estava na lista de espera.
