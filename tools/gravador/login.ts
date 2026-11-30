@@ -3,11 +3,13 @@
  * e o gravador passa a usá-la. A sessão dura 12 h: repita no dia de cada gravação.
  *
  * Uso (em tools/gravador): npm run login            → recepção (ana@clinicavida.demo)
- *                           npm run login -- gestao  → gestão (demo@clinicavida.demo) */
+ *                           npm run login -- gestao  → gestão (demo@clinicavida.demo)
+ *                           npm run login -- medico  → médico (livia@clinicavida.demo) */
 import { dirname } from "path";
 import { BASE_URL, EMAIL_PERFIL, abrirNavegador, garantirPasta, novoContexto, sessaoDe, type Perfil } from "./comum";
 
-const perfil: Perfil = process.argv[2] === "gestao" ? "gestao" : "recepcao";
+const arg = process.argv[2];
+const perfil: Exclude<Perfil, "celular"> = arg === "gestao" || arg === "medico" ? arg : "recepcao";
 const SESSAO = sessaoDe(perfil);
 
 const browser = await abrirNavegador({ visivel: true });

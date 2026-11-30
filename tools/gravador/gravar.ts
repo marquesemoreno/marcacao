@@ -176,7 +176,7 @@ function montarCena(quadros: Quadro[], inicio: number, total: number, audio: str
   lista.push(`file '${quadros[quadros.length - 1].arquivo.replace(/\\/g, "/")}'`);
   const listaPath = join(pasta, "lista.txt");
   writeFileSync(listaPath, lista.join("\n"));
-  const vf = `scale=${SAIDA.width}:${SAIDA.height}:force_original_aspect_ratio=decrease,pad=${SAIDA.width}:${SAIDA.height}:(ow-iw)/2:(oh-ih)/2:white,fps=30,format=yuv420p`;
+  const vf = `scale=${SAIDA.width}:${SAIDA.height}:force_original_aspect_ratio=decrease,pad=${SAIDA.width}:${SAIDA.height}:(ow-iw)/2:(oh-ih)/2:0x0b1220,fps=30,format=yuv420p`;
   const args = ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", listaPath];
   if (audio) args.push("-itsoffset", String(ATRASO_FALA), "-i", audio);
   else args.push("-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo");

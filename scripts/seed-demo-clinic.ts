@@ -14,7 +14,7 @@ import "dotenv/config";
 import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
-import { appendFileSync, readFileSync } from "fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { DEMO_CLINIC_CNPJ } from "../src/lib/demo-clinic";
 import { DEFAULT_ANAMNESE_TEMPLATE } from "../src/lib/patient-journey";
@@ -454,6 +454,13 @@ async function main() {
       });
     }
   }
+  // Link da ficha prévia + "Cheguei" de um paciente de hoje SEM ficha (vídeo 3, cenas no celular).
+  // O token é de verdade (só o hash vai pro banco); o link sai no fim e em narracao/.auth/demo-links.json.
+  const fichaAppt = todayAppts.find((a) => a.p === 6)!;
+  const fichaRaw = randomBytes(24).toString("base64url");
+  await prisma.patientToken.create({
+    data: { clinicId: clinic.id, kind: "ANAMNESE", tokenHash: hashPatientToken(fichaRaw), phone: phone(6), contactId: contacts[6].id, appointmentSource: "LOCAL", appointmentExternalId: fichaAppt.id, appointmentDate: today, expiresAt: new Date(now.getTime() + 3 * 24 * 3600_000) },
+  });
   // Amanhã: lembretes em todos os estados (casam com as conversas acima).
   const TOMORROW: { time: string; p: number; doc: number; proc: number; reminder: string }[] = [
     { time: "08:00", p: 32, doc: 0, proc: 0, reminder: "CONFIRMED" },
@@ -768,6 +775,13 @@ async function main() {
   console.log(`TV:          ${base}/tv/${tvRaw}`);
   console.log(`Totem:       ${base}/totem/${totemRaw}`);
   console.log(`QR chegada:  ${base}/chegada/${qrRaw}`);
+  console.log(`Ficha (${PATIENTS[6]}): ${base}/p/${fichaRaw}`);
+  // Para o gravador dos vídeos (tools/gravador): narracao/ fica fora do git.
+  const links = { tv: `/tv/${tvRaw}`, totem: `/totem/${totemRaw}`, qr: `/chegada/${qrRaw}`, ficha: `/p/${fichaRaw}`, fichaPaciente: PATIENTS[6], geradoEm: now.toISOString() };
+  const linksDir = join(process.cwd(), "narracao", ".auth");
+  mkdirSync(linksDir, { recursive: true });
+  writeFileSync(join(linksDir, "demo-links.json"), JSON.stringify(links, null, 2));
+  console.log("Links salvos em narracao/.auth/demo-links.json (gravador dos vídeos).");
 }
 
 main()
