@@ -759,7 +759,7 @@ export async function sendMediaMessage(conversationId: string, formData: FormDat
   const waPhone = requireWhatsAppPhone(conversation);
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const uploaded = await uploadWhatsAppMedia(conversationId, buffer, file.type);
+  const uploaded = await uploadWhatsAppMedia(conversationId, buffer, file.type, { strict: true });
   if (!uploaded) {
     throw new Error("Não foi possível processar o arquivo. Tente novamente.");
   }
@@ -830,7 +830,7 @@ export async function sendAudioMessage(conversationId: string, formData: FormDat
   const waPhone = requireWhatsAppPhone(conversation);
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const uploaded = await uploadWhatsAppMedia(conversationId, buffer, file.type);
+  const uploaded = await uploadWhatsAppMedia(conversationId, buffer, file.type, { strict: true });
   if (!uploaded) {
     throw new Error("Não foi possível processar o áudio. Tente novamente.");
   }

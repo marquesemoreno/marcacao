@@ -1,5 +1,6 @@
 import "server-only";
 import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-server";
+import { checkFileContent, storedContentType } from "@/lib/file-content";
 
 type EvolutionConfig = { apiUrl?: string; apiKey?: string; instanceName?: string };
 
@@ -73,6 +74,7 @@ function extensionFromMimeType(mimeType: string): string {
     "audio/mpeg": "mp3",
     "audio/mp4": "m4a",
     "audio/aac": "aac",
+    "application/octet-stream": "bin",
   };
   const base = stripMimeParams(mimeType);
   return map[base] ?? base.split("/")[1] ?? "bin";
@@ -96,16 +98,29 @@ export function formatDuration(totalSeconds: number): string {
 export async function uploadWhatsAppMedia(
   conversationId: string,
   buffer: Buffer,
-  mimeType: string
+  mimeType: string,
+  /** strict: arquivo da equipe — recusa (lança erro com a mensagem pra tela) quando o conteúdo
+   * não bate com o tipo. Sem strict (o que chega do paciente): nunca recusa, mas HTML/SVG/
+   * programa vira download. Ver file-content.ts. */
+  options: { strict?: boolean } = {}
 ): Promise<{ path: string; sizeBytes: number } | null> {
+  let contentType: string;
+  if (options.strict) {
+    const check = checkFileContent(mimeType, buffer);
+    if (!check.ok) throw new Error(check.error);
+    contentType = check.contentType;
+  } else {
+    contentType = storedContentType(mimeType, buffer);
+  }
+
   const supabase = getSupabaseServerClient();
   if (!supabase) return null;
 
-  const ext = extensionFromMimeType(mimeType);
+  const ext = extensionFromMimeType(contentType);
   const path = `${conversationId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
 
   const { error } = await supabase.storage.from(WHATSAPP_MEDIA_BUCKET).upload(path, buffer, {
-    contentType: stripMimeParams(mimeType),
+    contentType,
     upsert: false,
   });
 

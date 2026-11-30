@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminSession } from "@/lib/session";
 import { formatToWhatsAppNumber } from "@/lib/whatsapp";
 import { uploadWhatsAppMedia } from "@/lib/whatsapp-media";
+import { checkFileContent } from "@/lib/file-content";
 import { type ParsedBroadcastRecipient } from "@/lib/broadcast-csv";
 
 const ALLOWED_IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -71,6 +72,8 @@ export async function createBroadcastCampaign(
       throw new Error("Imagem muito grande. O limite é 15 MB.");
     }
     imageBuffer = Buffer.from(await imageFile.arrayBuffer());
+    const content = checkFileContent(imageFile.type, imageBuffer);
+    if (!content.ok) throw new Error(content.error);
     imageMimeType = imageFile.type;
   }
 
@@ -112,7 +115,7 @@ export async function createBroadcastCampaign(
   // Upload depois de criar a campanha: o caminho no Storage usa o id dela pra
   // namespacing (mesmo padrão de uploadWhatsAppMedia com conversationId no inbox).
   if (imageBuffer && imageMimeType) {
-    const uploaded = await uploadWhatsAppMedia(campaign.id, imageBuffer, imageMimeType);
+    const uploaded = await uploadWhatsAppMedia(campaign.id, imageBuffer, imageMimeType, { strict: true });
     if (!uploaded) {
       throw new Error("Campanha criada, mas não foi possível subir a imagem. Tente editar e reenviar.");
     }

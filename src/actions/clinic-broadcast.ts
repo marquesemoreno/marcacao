@@ -39,6 +39,7 @@ import { reminderPauseUntil, remindersPausedNow } from "@/lib/reminder-pause";
 import { getWhatsappChannelStatus } from "@/actions/inbox";
 import { isDemoClinicCnpj } from "@/lib/demo-clinic";
 import { demoCloudTemplates } from "@/lib/demo-cloud";
+import { checkFileContent } from "@/lib/file-content";
 
 /** Clínica demo (vídeos): Disparos como se estivesse na API oficial, sem enviar nada. */
 async function isDemoClinic(clinicId: string): Promise<boolean> {
@@ -472,6 +473,9 @@ export async function createClinicBroadcastCampaign(
     const checked = checkBroadcastAttachment({ name: attachmentFile.name, type: attachmentFile.type, size: attachmentFile.size });
     if (!checked.ok) throw new Error(checked.error);
     attachmentBuffer = Buffer.from(await attachmentFile.arrayBuffer());
+    // Conteúdo confere com o tipo? Antes de criar a campanha (senão sobra rascunho sem anexo).
+    const content = checkFileContent(checked.mimeType, attachmentBuffer);
+    if (!content.ok) throw new Error(content.error);
     attachment = { mimeType: checked.mimeType, fileName: checked.fileName };
   }
 
@@ -510,7 +514,7 @@ export async function createClinicBroadcastCampaign(
   });
 
   if (attachmentBuffer && attachment) {
-    const uploaded = await uploadWhatsAppMedia(campaign.id, attachmentBuffer, attachment.mimeType);
+    const uploaded = await uploadWhatsAppMedia(campaign.id, attachmentBuffer, attachment.mimeType, { strict: true });
     if (!uploaded) {
       throw new Error("Campanha criada, mas não foi possível subir o anexo. Duplique a campanha, anexe o arquivo de novo e exclua o rascunho antigo.");
     }

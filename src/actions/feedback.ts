@@ -58,7 +58,7 @@ async function sendFeedbackReport(
     let uploaded: { path: string; sizeBytes: number } | null;
     try {
       const buffer = Buffer.from(await imageFile.arrayBuffer());
-      uploaded = await uploadWhatsAppMedia(`feedback-${Date.now()}`, buffer, imageFile.type);
+      uploaded = await uploadWhatsAppMedia(`feedback-${Date.now()}`, buffer, imageFile.type, { strict: true });
     } catch (error) {
       console.error("Falha ao ler/subir a imagem do relato de feedback:", errorSummary(error));
       uploaded = null;
