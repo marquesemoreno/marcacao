@@ -10,6 +10,7 @@ import { updateAppointmentStatus } from "@/actions/clinic";
 import { createClinicBroadcastCampaign } from "@/actions/clinic-broadcast";
 import { ASSISTANT_TOOL_DEFINITIONS, executeAssistantTool, type PendingAssistantAction } from "@/lib/assistant-tools";
 import type { ParsedBroadcastRecipient } from "@/lib/broadcast-csv";
+import { copilotDateContext } from "@/lib/copilot-date-context";
 
 /**
  * Copiloto Interno da Recepção — Server Action (não API route: este projeto não
@@ -46,7 +47,7 @@ export async function runCopilotCommand(history: CopilotChatMessage[]): Promise<
 
   try {
     const conversationMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: `${SYSTEM_PROMPT}\n\n${copilotDateContext()}` },
       ...history.slice(-20).map((m) => ({ role: m.role, content: m.content })),
     ];
 
