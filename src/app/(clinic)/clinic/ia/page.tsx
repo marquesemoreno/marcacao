@@ -11,6 +11,8 @@ import { getWelcomeSettings } from "@/actions/welcome-message";
 import { InsuranceSettings } from "@/components/clinic/insurance-settings";
 import { getInsuranceSettings } from "@/actions/insurance-settings";
 import type { AiActionGroup } from "@/lib/ai-actions";
+import { getAiQuality } from "@/actions/ai-quality";
+import { AiQualityCard } from "@/components/clinic/ai-quality-card";
 
 export const metadata = { title: "Ações da IA" };
 export const dynamic = "force-dynamic";
@@ -41,8 +43,9 @@ export default async function AiActionsPage({ searchParams }: { searchParams: Pr
   const days = [7, 30, 90].includes(Number(params.days)) ? Number(params.days) : 30;
   const group = params.grupo === "decisao" || params.grupo === "atendimento" ? params.grupo : undefined;
   const query = params.q?.trim() || undefined;
-  const [rows, urgency, afterHours, closing, welcome, insurance] = await Promise.all([
+  const [rows, quality, urgency, afterHours, closing, welcome, insurance] = await Promise.all([
     listAiActions(days, { group, query }),
+    getAiQuality(days),
     getUrgencyTagSetting(),
     getAfterHoursBookingSetting(),
     getClosingMessageSetting(),
@@ -73,6 +76,7 @@ export default async function AiActionsPage({ searchParams }: { searchParams: Pr
           title="Ações da IA"
           subtitle="O que a IA decidiu ou respondeu sozinha, com a mensagem do paciente que motivou. Abra a conversa para conferir ou corrigir."
         />
+        {quality && <AiQualityCard data={quality} />}
         <AfterHoursBookingToggle enabled={afterHours.enabled} duringHours={afterHours.duringHours} canToggle={afterHours.canToggle} />
         <WelcomeSettings {...welcome} />
         <InsuranceSettings {...insurance} />
