@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireClinicManager, requireClinicSession, requireClinicPermission } from "@/lib/session";
-import { parseFormTemplate, type FormQuestion } from "@/lib/patient-form";
+import { checkTemplateLogic, parseFormTemplate, type FormQuestion } from "@/lib/patient-form";
 import { DEFAULT_ANAMNESE_TEMPLATE } from "@/lib/patient-journey";
 import { decryptFormAnswers, ensureConsentTerm } from "@/lib/patient-form-server";
 import { recordAudit } from "@/lib/audit-server";
@@ -31,6 +31,8 @@ export async function getFormSettings() {
 export async function saveFormTemplate(input: { questions: FormQuestion[]; active: boolean }) {
   const { clinicId, userId } = await requireClinicManager();
   const body = parseFormTemplate({ questions: input.questions });
+  const problem = checkTemplateLogic(body.questions);
+  if (problem) return { success: false as const, error: problem };
   const latest = await prisma.formTemplate.findFirst({ where: { clinicId, kind: "ANAMNESE" }, orderBy: { version: "desc" } });
   const sameBody = latest && JSON.stringify(latest.body) === JSON.stringify(body);
   if (sameBody) {

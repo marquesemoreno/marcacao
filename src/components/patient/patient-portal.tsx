@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CheckCircle2, ClipboardList, Loader2, MapPin } from "lucide-react";
 import { patientCheckIn, submitPatientForm, type loadPatientPortal } from "@/actions/patient-portal";
-import type { FormQuestion } from "@/lib/patient-form";
+import { visibleQuestions, type FormQuestion } from "@/lib/patient-form";
 
 type Data = Extract<Awaited<ReturnType<typeof loadPatientPortal>>, { state: "VALID" }>;
 
@@ -125,7 +125,7 @@ function FormCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (id: string, v: string) => setAnswers((a) => ({ ...a, [id]: v }));
-  const visible = questions.filter((q) => !q.showIf || answers[q.showIf.id] === q.showIf.equals);
+  const visible = visibleQuestions(questions, answers);
 
   return (
     <form

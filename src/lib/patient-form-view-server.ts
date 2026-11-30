@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { parseFormTemplate } from "@/lib/patient-form";
+import { parseFormTemplate, scoreFormAnswers } from "@/lib/patient-form";
 import { decryptFormAnswers } from "@/lib/patient-form-server";
 import { recordAudit } from "@/lib/audit-server";
 import { recordPatientAccess } from "@/lib/access-log-server";
@@ -24,6 +24,7 @@ export async function readAppointmentFormResponse(clinicId: string, userId: stri
   else await recordAudit({ clinicId, userId, action: "form.view", entity: "patient_form_response", entityId: r.id, before: null, after: { viewed: true } });
   return {
     submittedAt: r.submittedAt.toISOString(),
+    score: scoreFormAnswers(questions, answers),
     items: questions.filter((q) => answers[q.id] !== undefined).map((q) => ({ label: q.label, value: q.type === "yesno" ? (answers[q.id] === "sim" ? "Sim" : "Não") : answers[q.id] })),
   };
 }

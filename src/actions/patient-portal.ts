@@ -57,7 +57,8 @@ export async function loadPatientPortal(raw: string) {
     clinicName,
     firstName: contact?.name ? greetingFirstName(contact.name) : null,
     visit,
-    form: template && !response ? { questions: template.body.questions } : null,
+    // Pontos ficam no servidor: a soma é só para a equipe e o médico.
+    form: template && !response ? { questions: template.body.questions.map((q) => ({ ...q, points: undefined })) } : null,
     formDoneAt: response?.submittedAt.toISOString() ?? null,
     term: { id: term.id, title: term.title, body: term.body.replaceAll("{{clinica}}", clinicName) },
     checkedIn: ["IN_SERVICE", "IN_ROOM", "COMPLETED"].includes(mark?.status ?? ""),

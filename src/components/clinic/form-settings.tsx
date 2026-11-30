@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Loader2, Plus, Trash2 } from "lucide-react";
 import { saveFormTemplate, type getFormSettings } from "@/actions/patient-forms";
-import type { FormQuestion } from "@/lib/patient-form";
+import { checkTemplateLogic, type FormQuestion } from "@/lib/patient-form";
 
 type Settings = Awaited<ReturnType<typeof getFormSettings>>;
 
@@ -13,6 +13,20 @@ const input =
 const iconBtn =
   "inline-flex size-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50";
 const TYPE_LABEL: Record<FormQuestion["type"], string> = { text: "Texto", yesno: "Sim / Não", choice: "Escolha" };
+/** Pergunta nova ganha id provisório (dá para usar como condição antes de salvar); ao salvar
+ * vira o id definitivo a partir do texto. */
+const TMP = "tmp_";
+let tmpSeq = 0;
+
+function valueOptions(q: FormQuestion): [string, string][] {
+  if (q.type === "yesno") return [["sim", "Sim"], ["nao", "Não"]];
+  return (q.options ?? []).filter((o) => o.trim()).map((o) => [o, o]);
+}
+
+function parsePoints(text: string): number[] | undefined {
+  const parts = text.split(",").map((p) => p.trim()).filter(Boolean);
+  return parts.length ? parts.map((p) => Math.max(0, Math.min(100, Math.round(Number(p) || 0)))) : undefined;
+}
 
 function slug(label: string, taken: Set<string>) {
   const base =
@@ -26,6 +40,60 @@ function slug(label: string, taken: Set<string>) {
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
   return id;
+}
+
+/** "Aparece sempre" ou "só se <pergunta anterior de sim/não ou escolha> for <resposta>". */
+function ConditionPicker({
+  question,
+  index,
+  questions,
+  onChange,
+}: {
+  question: FormQuestion;
+  index: number;
+  questions: FormQuestion[];
+  onChange: (showIf: FormQuestion["showIf"]) => void;
+}) {
+  const parents = questions.slice(0, index).filter((p) => p.type !== "text" && p.id && p.label.trim());
+  if (!parents.length && !question.showIf) return null;
+  const parent = questions.find((p) => p.id === question.showIf?.id);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <label className="inline-flex items-center gap-2">
+        Aparece
+        <select
+          aria-label={`Quando a pergunta ${index + 1} aparece`}
+          value={question.showIf?.id ?? ""}
+          onChange={(e) => {
+            const p = questions.find((x) => x.id === e.target.value);
+            onChange(p ? { id: p.id, equals: valueOptions(p)[0]?.[0] ?? "" } : undefined);
+          }}
+          className={`${input} h-8 w-auto max-w-[16rem]`}
+        >
+          <option value="">sempre</option>
+          {parents.map((p) => (
+            <option key={p.id} value={p.id}>
+              só se “{p.label.length > 40 ? `${p.label.slice(0, 40)}…` : p.label}” for
+            </option>
+          ))}
+        </select>
+      </label>
+      {question.showIf && parent && (
+        <select
+          aria-label={`Resposta que faz a pergunta ${index + 1} aparecer`}
+          value={question.showIf.equals}
+          onChange={(e) => onChange({ id: parent.id, equals: e.target.value })}
+          className={`${input} h-8 w-auto`}
+        >
+          {valueOptions(parent).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      )}
+    </span>
+  );
 }
 
 /** Configuração da ficha prévia (gestão): liga/desliga, edita perguntas, mostra o termo. */
@@ -52,13 +120,31 @@ export function FormSettings({ initial }: { initial: Settings }) {
     setSaving(true);
     try {
       // id estável a partir do texto (respostas antigas guardam a versão que o paciente viu).
-      const taken = new Set<string>();
-      const clean = questions.map((q) => {
-        const id = q.id || slug(q.label, taken);
+      const taken = new Set(questions.filter((q) => q.id && !q.id.startsWith(TMP)).map((q) => q.id));
+      const rename = new Map<string, string>();
+      const named = questions.map((q) => {
+        if (q.id && !q.id.startsWith(TMP)) return q;
+        const id = slug(q.label, taken);
         taken.add(id);
-        return { ...q, id, options: q.type === "choice" ? (q.options ?? []).filter((o) => o.trim()) : undefined };
+        if (q.id) rename.set(q.id, id);
+        return { ...q, id };
       });
-      await saveFormTemplate({ questions: clean, active: nextActive });
+      const clean = named.map((q) => ({
+        ...q,
+        options: q.type === "choice" ? (q.options ?? []).filter((o) => o.trim()) : undefined,
+        points: q.type === "text" ? undefined : q.points,
+        showIf: q.showIf ? { ...q.showIf, id: rename.get(q.showIf.id) ?? q.showIf.id } : undefined,
+      }));
+      const problem = checkTemplateLogic(clean);
+      if (problem) {
+        toast.error(problem);
+        return;
+      }
+      const r = await saveFormTemplate({ questions: clean, active: nextActive });
+      if (!r.success) {
+        toast.error(r.error);
+        return;
+      }
       setActive(nextActive);
       setQuestions(clean);
       setDirty(false);
@@ -149,15 +235,23 @@ export function FormSettings({ initial }: { initial: Settings }) {
                   className={`${input} mt-2`}
                 />
               )}
-              <label className="mt-2 inline-flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={q.required} onChange={(e) => update(i, { required: e.target.checked })} className="h-4 w-4 accent-emerald-600" />
-                Obrigatória
-              </label>
-              {q.showIf && (
-                <span className="ml-3 text-xs text-slate-500 dark:text-slate-400">
-                  Só aparece se “{questions.find((x) => x.id === q.showIf!.id)?.label ?? "?"}” = {q.showIf.equals}
-                </span>
+              {q.type !== "text" && (
+                <input
+                  key={q.id}
+                  aria-label={`Pontos de cada opção da pergunta ${i + 1}, separados por vírgula (opcional)`}
+                  placeholder={`Pontos por opção (opcional), ex.: ${valueOptions(q).map((_, k) => k).join(", ") || "0, 1"}`}
+                  defaultValue={(q.points ?? []).join(", ")}
+                  onBlur={(e) => update(i, { points: parsePoints(e.target.value) })}
+                  className={`${input} mt-2`}
+                />
               )}
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                <label className="inline-flex items-center gap-2">
+                  <input type="checkbox" checked={q.required} onChange={(e) => update(i, { required: e.target.checked })} className="h-4 w-4 accent-emerald-600" />
+                  Obrigatória
+                </label>
+                <ConditionPicker question={q} index={i} questions={questions} onChange={(showIf) => update(i, { showIf })} />
+              </div>
             </li>
           ))}
         </ol>
@@ -165,7 +259,7 @@ export function FormSettings({ initial }: { initial: Settings }) {
           <button
             type="button"
             onClick={() => {
-              setQuestions((qs) => [...qs, { id: "", label: "", type: "text", required: false }]);
+              setQuestions((qs) => [...qs, { id: `${TMP}${Date.now().toString(36)}${tmpSeq++}`, label: "", type: "text", required: false }]);
               setDirty(true);
             }}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
@@ -183,6 +277,7 @@ export function FormSettings({ initial }: { initial: Settings }) {
         </div>
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
           Cada salvamento vira uma nova versão — fichas já enviadas continuam com as perguntas que o paciente viu. Não peça CPF nem documentos aqui.
+          Pontos são opcionais: a soma aparece só para a equipe e o médico ao abrir a ficha, nunca para o paciente.
         </p>
       </section>
 

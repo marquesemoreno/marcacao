@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFormTemplate, validateFormAnswers, type FormQuestion } from "./patient-form";
+import { checkTemplateLogic, parseFormTemplate, scoreFormAnswers, validateFormAnswers, visibleQuestions, type FormQuestion } from "./patient-form";
 
 const questions: FormQuestion[] = [
   { id: "queixa", label: "Qual o motivo da consulta?", type: "text", required: true },
@@ -39,5 +39,72 @@ describe("validateFormAnswers", () => {
   it("texto longo é cortado no limite", () => {
     const r = validateFormAnswers(questions, { queixa: "x".repeat(5000), alergia: "nao" });
     expect(r.ok && r.answers.queixa.length).toBe(2000);
+  });
+});
+
+describe("visibleQuestions", () => {
+  const chain: FormQuestion[] = [
+    { id: "fuma", label: "Fuma?", type: "yesno", required: true },
+    { id: "parou", label: "Já tentou parar?", type: "yesno", required: false, showIf: { id: "fuma", equals: "sim" } },
+    { id: "como", label: "Como tentou?", type: "text", required: false, showIf: { id: "parou", equals: "sim" } },
+  ];
+
+  it("mostra a condicional quando a resposta bate", () => {
+    expect(visibleQuestions(chain, { fuma: "sim", parou: "sim" }).map((q) => q.id)).toEqual(["fuma", "parou", "como"]);
+  });
+
+  it("em cadeia: pergunta-mãe escondida esconde a filha, mesmo com resposta antiga guardada", () => {
+    expect(visibleQuestions(chain, { fuma: "nao", parou: "sim" }).map((q) => q.id)).toEqual(["fuma"]);
+  });
+
+  it("validateFormAnswers segue a mesma regra (não grava resposta de pergunta escondida)", () => {
+    const r = validateFormAnswers(chain, { fuma: "nao", parou: "sim", como: "adesivo" });
+    expect(r).toEqual({ ok: true, answers: { fuma: "nao" } });
+  });
+});
+
+describe("checkTemplateLogic (ao salvar)", () => {
+  const base: FormQuestion[] = [
+    { id: "alergia", label: "Alergia?", type: "yesno", required: true },
+    { id: "dor", label: "Dor", type: "choice", options: ["leve", "forte"], required: false },
+  ];
+
+  it("aceita condição em pergunta anterior de sim/não ou escolha, com valor existente", () => {
+    expect(checkTemplateLogic([...base, { id: "q", label: "Quais?", type: "text", required: false, showIf: { id: "alergia", equals: "sim" } }])).toBeNull();
+    expect(checkTemplateLogic([...base, { id: "q", label: "Onde?", type: "text", required: false, showIf: { id: "dor", equals: "forte" } }])).toBeNull();
+  });
+
+  it("recusa condição que aponta para pergunta posterior, de texto, inexistente ou valor fora das opções", () => {
+    const later: FormQuestion[] = [{ id: "q", label: "Quais?", type: "text", required: false, showIf: { id: "alergia", equals: "sim" } }, ...base];
+    expect(checkTemplateLogic(later)).toMatch(/anterior/);
+    expect(checkTemplateLogic([{ id: "t", label: "T", type: "text", required: true }, { id: "q", label: "Q", type: "text", required: false, showIf: { id: "t", equals: "x" } }])).toMatch(/sim\/não ou escolha/);
+    expect(checkTemplateLogic([...base, { id: "q", label: "Q", type: "text", required: false, showIf: { id: "nada", equals: "sim" } }])).toMatch(/anterior/);
+    expect(checkTemplateLogic([...base, { id: "q", label: "Q", type: "text", required: false, showIf: { id: "dor", equals: "média" } }])).toMatch(/opção/);
+  });
+
+  it("recusa pontos em número diferente das opções", () => {
+    expect(checkTemplateLogic([{ id: "d", label: "D", type: "choice", options: ["a", "b"], points: [1], required: true }])).toMatch(/pontos/);
+    expect(checkTemplateLogic([{ id: "s", label: "S", type: "yesno", points: [1, 0, 2], required: true }])).toMatch(/pontos/);
+    expect(checkTemplateLogic([{ id: "s", label: "S", type: "yesno", points: [1, 0], required: true }])).toBeNull();
+  });
+});
+
+describe("scoreFormAnswers", () => {
+  const scored: FormQuestion[] = [
+    { id: "freq", label: "Frequência", type: "choice", options: ["nunca", "às vezes", "sempre"], points: [0, 2, 5], required: true },
+    { id: "noite", label: "Acorda à noite?", type: "yesno", points: [3, 0], required: true },
+    { id: "obs", label: "Observações", type: "text", required: false },
+  ];
+
+  it("soma os pontos das opções escolhidas e informa o máximo possível", () => {
+    expect(scoreFormAnswers(scored, { freq: "às vezes", noite: "sim", obs: "x" })).toEqual({ total: 5, max: 8, answered: 2, scored: 2 });
+  });
+
+  it("pergunta pontuada sem resposta não soma, e aparece em answered", () => {
+    expect(scoreFormAnswers(scored, { noite: "nao" })).toEqual({ total: 0, max: 8, answered: 1, scored: 2 });
+  });
+
+  it("ficha sem nenhuma pergunta pontuada não tem pontuação", () => {
+    expect(scoreFormAnswers(questions, { queixa: "a", alergia: "sim" })).toBeNull();
   });
 });
