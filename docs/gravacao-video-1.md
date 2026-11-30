@@ -18,7 +18,7 @@ Este é o Chat. Toda mensagem do WhatsApp e do Instagram da clínica cai aqui, p
 A clínica usa o WhatsApp oficial da Meta. Isso quer dizer: número verificado, sem risco de bloqueio, e vários atendentes no mesmo número.
 
 **v1-c3**
-Esse paciente viu o anúncio do check-up e quer saber como funciona. A inteligência artificial já conhece os preços, os convênios e os horários da clínica, e sugere a resposta. A atendente confere e envia.
+Esse paciente viu o anúncio do check-up e quer saber como funciona. A inteligência artificial lê a conversa e sugere respostas. A atendente escolhe, confere e envia.
 
 **v1-c4**
 Mensagens que se repetem viram respostas rápidas, já com o nome do paciente.
@@ -27,7 +27,7 @@ Mensagens que se repetem viram respostas rápidas, já com o nome do paciente.
 Mensagem do Instagram? Mesmo lugar, mesma equipe, mesmo histórico.
 
 **v1-c6**
-Áudio, foto do pedido médico, PDF… tudo chega e sai pelo Chat.
+Áudio, foto do pedido médico, PDF… tudo chega e sai pelo Chat. E se a atendente não puder ouvir o áudio, a inteligência artificial transcreve na hora.
 
 **v1-c7**
 E tem o Copiloto. A recepcionista pergunta em português, e ele consulta a agenda, sugere horário e até prepara um cancelamento, sempre pedindo confirmação antes de fazer.

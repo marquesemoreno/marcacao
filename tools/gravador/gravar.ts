@@ -106,7 +106,7 @@ function criarDiretor(page: Page): Diretor {
     texto: (t) => page.getByText(t).first(),
     pausa,
     async ir(rota) {
-      await page.goto(`${BASE_URL}${rota}`, { waitUntil: "domcontentloaded" });
+      await page.goto(`${BASE_URL}${rota}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
       await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
       await page.mouse.move(pos.x, pos.y);
     },
@@ -230,7 +230,12 @@ for (const cena of escolhidas) {
   garantirPasta(pastaQuadros);
 
   process.stdout.write(`🎬 ${cena.id} (fala ${fala.toFixed(1)} s)… `);
-  if (cena.preparar) await cena.preparar(d);
+  try {
+    if (cena.preparar) await cena.preparar(d);
+  } catch (e) {
+    console.error(`\n❌ ${cena.id}: falhou ao preparar (painel lento?): ${(e as Error).message.split("\n")[0]}`);
+    continue;
+  }
   await page.waitForTimeout(400);
   const cdp = await context.newCDPSession(page);
   const cap = await capturar(cdp, pastaQuadros);
