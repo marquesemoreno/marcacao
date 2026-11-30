@@ -36,6 +36,11 @@ const MEDIA_LABEL: Record<string, string> = {
   CONTACT: "[contato]",
 };
 
+/** Links pessoais que ainda funcionam (portal /p, senha, guia, TV…) saem do arquivo: ele vai
+ * para a pasta de Downloads e pode ser repassado (lição C-04 do HCW@Home: token em exportação). */
+const PERSONAL_LINK = /\/(p|senha|chegada|totem|tv|acompanhar|comprovante)\/[A-Za-z0-9_.-]{16,}/g;
+const stripPersonalLinks = (text: string) => text.replace(PERSONAL_LINK, "/$1/[link pessoal removido]");
+
 export function buildPatientExport(input: PatientExportInput) {
   const p = input.profile;
   return {
@@ -74,7 +79,7 @@ export function buildPatientExport(input: PatientExportInput) {
       .map((m) => ({
         em: m.createdAt.toISOString(),
         de: m.direction === "INBOUND" ? "paciente" : "clínica",
-        texto: m.content?.trim() || MEDIA_LABEL[m.type] || `[${m.type.toLowerCase()}]`,
+        texto: stripPersonalLinks(m.content?.trim() || MEDIA_LABEL[m.type] || `[${m.type.toLowerCase()}]`),
       })),
   };
 }

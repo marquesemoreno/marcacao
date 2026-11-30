@@ -55,6 +55,24 @@ describe("buildPatientExport", () => {
     expect(out.mensagens.map((m) => m.de)).toEqual(["paciente", "clínica", "paciente"]);
   });
 
+  it("tira dos textos os links pessoais que ainda funcionam (portal, senha, guia, TV)", () => {
+    const withLinks = buildPatientExport({
+      ...input,
+      messages: [
+        { createdAt: new Date("2026-11-02T12:00:00Z"), direction: "OUTBOUND", type: "TEXT", content: "Sua ficha: https://app.conectasaude.com.br/p/Ab3_x-9QzLmN0pQr1sT2 até amanhã." },
+        { createdAt: new Date("2026-11-02T12:01:00Z"), direction: "OUTBOUND", type: "TEXT", content: "Acompanhe: https://x.vercel.app/acompanhar/cm1abc.Zz9_-aaaaaaaaaaaaaaaaa e comprovante https://x.vercel.app/comprovante/cm1abc.Zz9_-aaaaaaaaaaaaaaaaa" },
+        { createdAt: new Date("2026-11-02T12:02:00Z"), direction: "OUTBOUND", type: "TEXT", content: "Senha: http://localhost:3000/senha/QWERTYUIOPASDFGH1234 /chegada/abcdEFGHijklMNOP /tv/abcdEFGHijklMNOP" },
+        { createdAt: new Date("2026-11-02T12:03:00Z"), direction: "OUTBOUND", type: "TEXT", content: "Veja https://urolaser.com.br/p/sobre e /procedimentos/123" },
+      ],
+    });
+    const texts = withLinks.mensagens.map((m) => m.texto);
+    expect(texts[0]).toBe("Sua ficha: https://app.conectasaude.com.br/p/[link pessoal removido] até amanhã.");
+    expect(texts[1]).toBe("Acompanhe: https://x.vercel.app/acompanhar/[link pessoal removido] e comprovante https://x.vercel.app/comprovante/[link pessoal removido]");
+    expect(texts[2]).toBe("Senha: http://localhost:3000/senha/[link pessoal removido] /chegada/[link pessoal removido] /tv/[link pessoal removido]");
+    // Caminho curto que não é token (página institucional) fica como está.
+    expect(texts[3]).toBe("Veja https://urolaser.com.br/p/sobre e /procedimentos/123");
+  });
+
   it("sem perfil na clínica: campos vazios, sem quebrar", () => {
     const empty = buildPatientExport({ ...input, profile: null });
     expect(empty.titular.cpf).toBeNull();
