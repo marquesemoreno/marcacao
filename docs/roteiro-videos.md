@@ -19,7 +19,14 @@
 Gravar nesta ordem (decidido 19/11): **2 → 1 → 3 → 6 → 5 → 4 → 7 → 0** — começa pelo que mais vende (falta), vitrine
 por último (é recorte dos outros, já com as melhores cenas).
 
-## Voz (decidido 19/11: voz do Lucas clonada por IA)
+## Voz (29/11: voz genérica Thalita; a clonagem no VoiceStudio não funcionou)
+
+**Em uso:** `pt-BR-ThalitaMultilingualNeural` (edge-tts, velocidade +5%). As falas de cada vídeo ficam em
+`docs/gravacao-video-N.md` (blocos **vN-cX**) e são geradas com `python narracao/gerar.py Thalita 1 2` → `narracao/Thalita/video-N/`
+(a pasta fica fora do git, inclusive o `gerar.py`). Para os vídeos públicos, considerar a mesma voz pelo Azure Speech
+(licença comercial clara). O plano antigo, de voz clonada, segue abaixo caso seja retomado.
+
+### Plano antigo (19/11): voz do Lucas clonada por IA
 
 1. **Gravar a amostra** (texto abaixo, ~2 min) uma vez só, com calma:
    - cômodo pequeno e "fofo" (quarto com cortina/guarda-roupa aberto), janela fechada, ventilador e ar desligados;
