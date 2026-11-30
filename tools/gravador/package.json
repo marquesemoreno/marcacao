@@ -1,0 +1,14 @@
+{
+  "name": "gravador-videos",
+  "private": true,
+  "type": "module",
+  "description": "Grava os vídeos de apresentação na clínica demo (docs/roteiro-videos.md). Fora do app: tem node_modules próprio.",
+  "scripts": {
+    "login": "tsx login.ts",
+    "gravar": "tsx gravar.ts"
+  },
+  "devDependencies": {
+    "playwright": "^1.56.0",
+    "tsx": "^4.23.12"
+  }
+}
