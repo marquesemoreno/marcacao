@@ -59,6 +59,7 @@ import {
   generateAiReply,
 } from "@/lib/ai-attendant";
 import { CLINICAL_CLAIM_LABELS } from "@/lib/clinical-claim-guard";
+import { lateDeliveryHours, lateDeliveryNote } from "@/lib/late-delivery";
 
 type IncomingMedia =
   | { kind: "image" | "document"; mimeType: string; fileName: string; sizeBytes: number; key: Record<string, unknown> }
@@ -1070,6 +1071,22 @@ async function processWhatsappWebhook(body: Prisma.InputJsonValue, forcedClinicI
         where: { id: conversation.id },
         data: { tags: conversation.tags.filter((t) => t !== NO_RESPONSE_TAG) },
       });
+    }
+
+    // =========================================================================
+    // 2.08 MENSAGEM ATRASADA (src/lib/late-delivery.ts): o número estava desconectado e a
+    // fila chegou de uma vez, horas depois. Gravada e etiquetada como qualquer outra, mas
+    // nada automático daqui pra baixo (boas-vindas, endereço, convênio, IA, confirmação de
+    // lembrete) — fica uma nota pra equipe responder.
+    // =========================================================================
+    const lateHours = lateDeliveryHours(dataPayload?.messageTimestamp, new Date());
+    if (lateHours !== null) {
+      await prisma.message.create({
+        data: { conversationId: conversation.id, direction: "OUTBOUND", type: "INTERNAL_NOTE", content: lateDeliveryNote(lateHours), status: "SENT" },
+      });
+      notifyInboxRealtime(conversation.clinicId).catch(() => {});
+      await logInbound({ kind: "late_delivery", conversationId: conversation.id, clinicId: conversation.clinicId, lateHours }, "SUCCESS");
+      return NextResponse.json({ ok: true, status: "late_delivery" }, { status: 200 });
     }
 
     // =========================================================================
