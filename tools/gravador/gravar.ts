@@ -12,7 +12,8 @@ import type { CDPSession, Locator, Page } from "playwright";
 import { execFileSync } from "child_process";
 import { existsSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
-import { BASE_URL, NARRACAO, SAIDA, VIEWPORT, VOZ, abrirNavegador, garantirPasta, novoContexto } from "./comum";
+import type { BrowserContext } from "playwright";
+import { BASE_URL, NARRACAO, SAIDA, VIEWPORT, VOZ, abrirNavegador, garantirPasta, novoContexto, type Perfil } from "./comum";
 
 export type Alvo = Locator | string;
 
@@ -32,6 +33,8 @@ export interface Diretor {
 
 export interface Cena {
   id: string;
+  /** Quem está logado na cena (padrão: recepção). Relatório, IA e Disparos pedem gestão. */
+  perfil?: Perfil;
   /** Antes de gravar (não aparece no vídeo): abrir a página certa, esperar carregar. */
   preparar?: (d: Diretor) => Promise<void>;
   /** Gravado. A fala começa 0,4 s depois do início. */
@@ -72,17 +75,20 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) /
 
 function criarDiretor(page: Page): Diretor {
   let pos = { x: VIEWPORT.width / 2, y: VIEWPORT.height / 2 };
-  const alvo = (a: Alvo) => (typeof a === "string" ? page.locator(a).first() : a.first());
+  const alvo = (a: Alvo) => (typeof a === "string" ? page.locator(a).first() : a);
   const pausa = (ms: number) => page.waitForTimeout(ms);
   const andarAte = async (x: number, y: number) => {
     const dist = Math.hypot(x - pos.x, y - pos.y);
-    const dur = Math.min(1100, 350 + dist * 0.6);
-    const passos = Math.max(8, Math.round(dur / 16));
+    const dur = Math.min(900, 300 + dist * 0.5);
+    // Segue o relógio: se a página demorar a responder, o cursor pula passos em vez de atrasar a cena.
     const de = { ...pos };
-    for (let i = 1; i <= passos; i++) {
-      const t = ease(i / passos);
-      await page.mouse.move(de.x + (x - de.x) * t, de.y + (y - de.y) * t);
-      await pausa(dur / passos);
+    const t0 = Date.now();
+    for (;;) {
+      const t = Math.min(1, (Date.now() - t0) / dur);
+      const e = ease(t);
+      await page.mouse.move(de.x + (x - de.x) * e, de.y + (y - de.y) * e);
+      if (t >= 1) break;
+      await pausa(12);
     }
     pos = { x, y };
   };
@@ -107,7 +113,7 @@ function criarDiretor(page: Page): Diretor {
     async mover(a, opts) {
       const c = await centro(a);
       await andarAte(c.x, c.y);
-      await pausa(opts?.pausa ?? 900);
+      await pausa(opts?.pausa ?? 600);
     },
     async clicar(a, opts) {
       const c = await centro(a);
@@ -116,7 +122,7 @@ function criarDiretor(page: Page): Diretor {
       await page.mouse.down();
       await pausa(90);
       await page.mouse.up();
-      await pausa(opts?.pausa ?? 900);
+      await pausa(opts?.pausa ?? 600);
     },
     async digitar(a, texto) {
       await d.clicar(a, { pausa: 300 });
@@ -200,12 +206,21 @@ const pastaVideo = garantirPasta(join(NARRACAO, "videos", `video-${video}`));
 const pastaFalas = join(NARRACAO, VOZ, `video-${video}`);
 
 const browser = await abrirNavegador({ visivel: ver });
-const context = await novoContexto(browser);
-await context.addInitScript(CURSOR_SCRIPT);
-const page = await context.newPage();
-const d = criarDiretor(page);
+const palcos = new Map<Perfil, { context: BrowserContext; page: Page; d: Diretor }>();
+async function palco(perfil: Perfil) {
+  let p = palcos.get(perfil);
+  if (!p) {
+    const context = await novoContexto(browser, perfil);
+    await context.addInitScript(CURSOR_SCRIPT);
+    const page = await context.newPage();
+    p = { context, page, d: criarDiretor(page) };
+    palcos.set(perfil, p);
+  }
+  return p;
+}
 
 for (const cena of escolhidas) {
+  const { context, page, d } = await palco(cena.perfil ?? "recepcao");
   const mp3 = join(pastaFalas, `${cena.id}.mp3`);
   const audio = existsSync(mp3) ? mp3 : null;
   const fala = audio ? duracaoAudio(audio) : 0;

@@ -28,8 +28,6 @@ Se alguém cancela, a vaga pode ser oferecida automaticamente para quem estava n
 **v2-c7**
 E no relatório, você vê quantos confirmaram, quantos cancelaram e quantos não responderam.
 
-**v2-c8**
-Quem não respondeu ao lembrete pode receber uma segunda mensagem no mesmo dia. A clínica decide.
 
 ## Roteiro de cliques (gravar a tela sem falar)
 
@@ -42,9 +40,9 @@ Deixe cada tela parada uns 6 a 8 segundos. Sobra é melhor que falta: o corte é
 | c3 | **Chat › Finalizadas** → abrir **Carolina Peixoto** ("Confirmo! Obrigada 😊" → "Consulta confirmada!") → voltar para a Agenda de amanhã e parar no horário das 08:00, Dra. Lívia Andrade, já **Confirmado** |
 | c4 | **Chat** → **Fábio Azevedo** de novo → parar na etiqueta **⚠️ Remarcação Pendente** e na mensagem "Preciso remarcar…" |
 | c5 | **Chat** → **Helena Prado** → parar na etiqueta **📵** e em "Número errado…" |
-| c6 | **IA** (ou Agenda › Lista de espera) → mostrar o interruptor da vaga oferecida automaticamente e a lista de espera com os nomes, **sem ligar** |
+| c6 | **Agenda de amanhã** → **Lista de espera** → parar em "Oferecer vagas sozinho pelo WhatsApp" e na lista **Esperando (3)**, **sem ligar** |
 | c7 | **Relatório** → bloco de confirmações (confirmaram / cancelaram / sem resposta) |
-| c8 | **IA** → **2º lembrete do dia** → parar o mouse no interruptor, **sem ligar** |
 
-Atenção: o seed não cria nenhuma vaga sendo oferecida de verdade. Na c6, mostre só a configuração e a lista de espera. Se ficar
-fraco, corte a c6 e a fala v2-c6.
+A cena do 2º lembrete saiu: ele só se liga no /admin, que nunca aparece em vídeo.
+
+**Gravação automática:** `tools/gravador` (cenas em `tools/gravador/cenas/video-2.ts`). A v2-c7 (Relatório) usa o login da gestão.
