@@ -151,6 +151,14 @@ Não entraram: Snowstorm/Hermes (SNOMED; o Conecta não codifica diagnóstico), 
 
 ### Fase 1: ganhos rápidos, baixo risco (1 a 3 dias cada, sem migração pesada)
 
+> **Andamento (30/11/2026):**
+> - 1.1: trava no CI `src/actions/server-actions-auth.guard.test.ts` (`abcf0dd`). Nenhuma brecha encontrada.
+> - 1.2: exportação do titular tira links pessoais ativos (`4d03554`). O CSV do Relatório só tem números.
+> - 1.3: conferido (só troca de texto). Trava `src/lib/no-code-eval.guard.test.ts` (`5f2d0b9`).
+> - 1.4: `src/lib/file-content.ts` (`047c43a`). Recusa os envios da equipe; o que chega do paciente vira download se for HTML/SVG/programa.
+> - 1.5: já coberto. A importação de contatos e marcadores não cria conversa, e o histórico do WhatsApp (`messages.set`) só vai para o log. Ponto aberto: uma mensagem que chega com horas de atraso (a instância caiu e despejou a fila) ainda dispara a IA e as boas-vindas.
+> - 1.6: já era mediana (`report-metrics.ts`).
+
 | # | Ação | Origem | Por que agora |
 |---|---|---|---|
 | 1.1 | **Teste de regressão "sessão da clínica A chamando dado da clínica B"** nas server actions e rotas de API mais sensíveis (ficha, conversa, anexo, exportação), com trava no CI como a do `ai-gateway` | hcw C-01 (JWT de um tenant aceito em outro em 7 rotas) | Defesa mais barata contra o pior incidente possível; a auditoria de 16–17/11 corrigiu pontos, e isso impede que voltem |
