@@ -52,6 +52,11 @@ describe("transições do título a pagar", () => {
     expect(acoesPossiveis("AGUARDANDO_APROVACAO", "GESTOR")).toEqual(["aprovar", "rejeitar"]);
     expect(acoesPossiveis("AGUARDANDO_APROVACAO", "ANALISTA")).toEqual(["cancelar"]);
   });
+
+  it("gestão sem escritório tem o botão em rascunho (o envio já aprova — aoEnviar); com escritório, não", () => {
+    expect(acoesPossiveis("RASCUNHO", "GESTOR", { semEscritorio: true })).toEqual(["enviar_aprovacao", "cancelar"]);
+    expect(acoesPossiveis("RASCUNHO", "GESTOR", { semEscritorio: false })).toEqual([]);
+  });
 });
 
 describe("alçada ao enviar", () => {

@@ -103,6 +103,8 @@ export function acoesPossiveis(etapa: EtapaPagar, papel: PapelFluxo, ctx: CtxFlu
   const manuais: EventoPagar[] = ["enviar_aprovacao", "aprovar", "rejeitar", "corrigir", "agendar", "desagendar", "cancelar"];
   return manuais.filter((ev) => {
     if (etapa === "RASCUNHO" && ev === "aprovar") return false; // aprovar o rascunho é via "enviar" (aoEnviar)
+    // Gestão sem escritório: o "enviar" dela vira aprovação na hora (aoEnviar → GESTOR).
+    if (etapa === "RASCUNHO" && ev === "enviar_aprovacao" && papel === "GESTOR") return !!ctx.semEscritorio;
     return transicao({ etapa, evento: ev, papel, ctx }).ok;
   });
 }

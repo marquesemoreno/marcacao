@@ -113,7 +113,7 @@ export function ContasPagarEditor({ dados, entidadeId }: { dados: Dados; entidad
               </thead>
               <tbody>
                 {lista.map((t) => (
-                  <LinhaTitulo key={t.id} t={t} entidadeId={entidadeId} editar={() => setForm(t)} />
+                  <LinhaTitulo papel={dados.papel} key={t.id} t={t} entidadeId={entidadeId} editar={() => setForm(t)} />
                 ))}
               </tbody>
             </table>
@@ -138,7 +138,7 @@ function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => voi
   );
 }
 
-function LinhaTitulo({ t, entidadeId, editar }: { t: Titulo; entidadeId?: string; editar: () => void }) {
+function LinhaTitulo({ t, entidadeId, editar, papel }: { t: Titulo; entidadeId?: string; editar: () => void; papel: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const rodar = (ev: EventoPagar) =>
@@ -194,7 +194,7 @@ function LinhaTitulo({ t, entidadeId, editar }: { t: Titulo; entidadeId?: string
           .filter((a) => a !== "corrigir")
           .map((a) => (
             <button key={a} type="button" className={`${link} ml-3 ${a === "cancelar" || a === "rejeitar" ? "text-rose-700 dark:text-rose-400" : ""}`} disabled={pending} onClick={() => rodar(a)}>
-              {a === "enviar_aprovacao" ? "Enviar" : ROTULO_EVENTO[a]}
+              {a === "enviar_aprovacao" ? (papel === "GESTOR" ? "Aprovar" : "Enviar") : ROTULO_EVENTO[a]}
             </button>
           ))}
       </td>
