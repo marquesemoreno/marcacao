@@ -210,6 +210,8 @@ export async function dispatchBridgeReminders(options?: { clinicId?: string; dat
           type: "TEXT",
           content: messageText,
           status: result.success ? "SENT" : "FAILED",
+          // wamid: a Meta avisa depois se não entregou (cloud-delivery-failure-server.ts).
+          whatsappKeyId: result.keyId,
         },
       });
       await prisma.conversation.update({
@@ -376,7 +378,7 @@ export async function dispatchSecondReminders(options: { clinicId: string; max?:
 
     if (conversation) {
       await prisma.message.create({
-        data: { conversationId: conversation.id, direction: "OUTBOUND", type: "TEXT", content: messageText, status: result.success ? "SENT" : "FAILED" },
+        data: { conversationId: conversation.id, direction: "OUTBOUND", type: "TEXT", content: messageText, status: result.success ? "SENT" : "FAILED", whatsappKeyId: result.keyId },
       });
       await prisma.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: new Date(), status: "OPEN" } });
     }

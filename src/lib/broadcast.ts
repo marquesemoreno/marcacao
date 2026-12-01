@@ -155,7 +155,7 @@ export async function dispatchNextBatch(): Promise<{ processed: number }> {
             : technicalDirectorLine(campaign.clinic.technicalDirectorName, campaign.clinic.technicalDirectorCrm),
       });
 
-      let result: { success: boolean; skipped: boolean };
+      let result: { success: boolean; skipped: boolean; keyId?: string };
       let templateIndex = 0;
       let failureReason = "Falha ao enviar via WhatsApp";
 
@@ -213,7 +213,13 @@ export async function dispatchNextBatch(): Promise<{ processed: number }> {
         where: { id: recipient.id },
         data:
           result.success || result.skipped
-            ? { status: "SENT", sentAt: new Date(), variantIndex: mode === "TEMPLATE" ? templateIndex : variant.index }
+            ? {
+                status: "SENT",
+                sentAt: new Date(),
+                variantIndex: mode === "TEMPLATE" ? templateIndex : variant.index,
+                // wamid: o status "failed" da Meta chega depois e acha o destinatário por ele.
+                ...(result.keyId ? { providerMessageId: result.keyId } : {}),
+              }
             : { status: "FAILED", errorMessage: failureReason },
       });
 

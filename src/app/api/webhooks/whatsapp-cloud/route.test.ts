@@ -11,6 +11,7 @@ const { prismaMock } = vi.hoisted(() => ({
     conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
   },
 }));
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/supabase-server", () => ({ notifyInboxRealtime: vi.fn().mockResolvedValue(undefined) }));
 

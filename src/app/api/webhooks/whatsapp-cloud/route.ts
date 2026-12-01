@@ -6,6 +6,7 @@ import { notifyInboxRealtime } from "@/lib/supabase-server";
 import { formatToWhatsAppNumber, toggleNinthDigit } from "@/lib/whatsapp";
 import { verifyMetaSignature } from "@/lib/instagram-webhook";
 import { parseCloudWebhook, toEvolutionPayload, type CloudEvent } from "@/lib/whatsapp-cloud-webhook";
+import { applyCloudDeliveryFailure } from "@/lib/cloud-delivery-failure-server";
 
 /** Webhook único da API oficial do WhatsApp (app "chat" da TIVDC na Meta) pra TODAS as
  * clínicas: identifica a clínica pelo phone_number_id (WhatsappCloudAccount). Grava no
@@ -61,6 +62,9 @@ async function handle(event: CloudEvent, clinicId: string): Promise<boolean> {
     const status = STATUS_MAP[event.status];
     if (!status) return false;
     const { count } = await prisma.message.updateMany({ where: { whatsappKeyId: event.keyId }, data: { status } });
+    // Não entregue (pagamento pendente, número sem WhatsApp…): lembrete e disparo voltam pra
+    // fila ou ficam com o motivo; erro da conta pausa a clínica (cloud-delivery-failure.ts).
+    if (status === "FAILED") await applyCloudDeliveryFailure(clinicId, event.keyId, event.error);
     return count > 0;
   }
   // Editou, apagou ou reagiu (paciente, ou a recepção pelo celular): muda a mensagem

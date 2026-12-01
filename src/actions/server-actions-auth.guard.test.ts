@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
  * Ação nova sem guarda quebra o CI: ou põe o guarda, ou justifica na lista. */
 
 // Guardas: sessão (require*, getClinicSessionOrNull…) ou link com token (TV, totem, portal do paciente).
-const GUARD = /\b(require[A-Z]\w*|getClinicSessionOrNull|getAffiliateSession|getServerSession|myItem|resolveFinClinic|resolve\w*Token\w*|resolveTvDisplay)\(/;
+const GUARD = /\b(require[A-Z]\w*|getClinicSessionOrNull|getAffiliateSession|getServerSession|myItem|resolveFinClinic|resolveFinEntidade|resolve\w*Token\w*|resolveTvDisplay)\(/;
 
 /** Ações públicas de propósito (sem login). Cada uma valida o que recebe por conta própria. */
 const PUBLIC: Record<string, string> = {
