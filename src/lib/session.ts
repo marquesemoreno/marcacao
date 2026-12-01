@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { getServerSession } from "next-auth";
 import { headers } from "next/headers";
-import { isTwoFactorEnforced, sessionStillValid, twoFactorSetupRedirect } from "@/lib/auth-security";
+import { isTwoFactorEnforced, requiresTwoFactor, sessionStillValid, twoFactorRequiredFor, twoFactorSetupRedirect } from "@/lib/auth-security";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { can, parseClinicRole, type ClinicPermission, type ClinicRole } from "@/lib/clinic-permissions";
@@ -76,13 +76,23 @@ export async function requireClinicManager() {
   return session;
 }
 
+/** Trava do servidor para quem tem 2FA sempre obrigatório (BPO): sem 2FA ativo, nenhuma
+ * leitura de dado — a tela leva para /bpo/conta, mas a ação não confia só na tela. */
+export async function assertTwoFactorIfRequired(session: { user: { id: string; role?: string } }) {
+  if (!twoFactorRequiredFor(session.user.role, false)) return;
+  const user = await loadUser(session.user.id);
+  if (!user || !requiresTwoFactor(user)) throw new Error("Ative a verificação em duas etapas em Minha conta para continuar.");
+}
+
 /** Para os layouts do painel: admin ou gestão sem verificação em duas etapas é levado à tela
  * Minha conta para ativar (só com TWO_FACTOR_ENFORCE ligado). null = pode seguir. É uma
  * trava de tela: as ações do servidor continuam conferindo sessão e função como antes. */
-export async function twoFactorGate(session: { user: { id: string } } | null): Promise<string | null> {
-  if (!session || !isTwoFactorEnforced(process.env.TWO_FACTOR_ENFORCE)) return null;
+export async function twoFactorGate(session: { user: { id: string; role?: string } } | null): Promise<string | null> {
+  if (!session) return null;
+  const enforce = isTwoFactorEnforced(process.env.TWO_FACTOR_ENFORCE);
+  if (!twoFactorRequiredFor(session.user.role, enforce)) return null;
   const user = await loadUser(session.user.id);
   if (!user) return null;
   const pathname = (await headers()).get("x-pathname");
-  return twoFactorSetupRedirect(user, pathname, true);
+  return twoFactorSetupRedirect(user, pathname, enforce);
 }

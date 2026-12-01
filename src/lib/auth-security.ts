@@ -53,6 +53,12 @@ export function isTwoFactorEnforced(value: string | undefined): boolean {
   return v === "1" || v === "true";
 }
 
+/** Quem a trava do 2FA precisa consultar: BPO financeiro sempre (vê o financeiro de vários
+ * clientes e nasceu exigindo — S0, 01/12/2026); admin e gestão só com TWO_FACTOR_ENFORCE ligado. */
+export function twoFactorRequiredFor(role: string | undefined, enforce: boolean): boolean {
+  return role === "BPO" || (enforce && !!role);
+}
+
 /** 2FA obrigatório para quem enxerga mais (auditoria de segurança 16/11/2026, M10): admin da
  * TIVDC (todas as clínicas) e gestão da clínica (relatórios, configurações, acessos).
  * Devolve para onde mandar quem ainda não ativou — a tela Minha conta, onde ativa sozinho —
@@ -63,8 +69,12 @@ export function twoFactorSetupRedirect(
   pathname: string | null,
   enforce: boolean,
 ): string | null {
-  if (!enforce || !pathname || requiresTwoFactor(user)) return null;
-  const setupPath = user.role === "ADMIN" ? "/admin/conta" : user.role === "CLINIC" && user.clinicRole === "GESTAO" ? "/clinic/perfil" : null;
+  if (!twoFactorRequiredFor(user.role, enforce) || !pathname || requiresTwoFactor(user)) return null;
+  const setupPath =
+    user.role === "BPO" ? "/bpo/conta"
+    : user.role === "ADMIN" ? "/admin/conta"
+    : user.role === "CLINIC" && user.clinicRole === "GESTAO" ? "/clinic/perfil"
+    : null;
   if (!setupPath || pathname === setupPath || pathname.startsWith(`${setupPath}/`)) return null;
   return `${setupPath}?2fa=obrigatorio`;
 }

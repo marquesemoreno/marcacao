@@ -36,7 +36,13 @@ export default async function BpoLayout({ children }: { children: React.ReactNod
             </nav>
           </div>
           <div className="flex items-center gap-2">
-            <span className="hidden text-sm text-slate-500 sm:inline">{session.user.name}</span>
+            <Link
+              href={session.user.role === "ADMIN" ? "/admin/conta" : "/bpo/conta"}
+              className="max-w-[10rem] truncate text-sm text-slate-500 hover:text-slate-950 hover:underline dark:hover:text-white"
+              title="Minha conta: senha e verificação em duas etapas"
+            >
+              {session.user.name}
+            </Link>
             <ThemeToggle />
             <SignOutButton />
           </div>

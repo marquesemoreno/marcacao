@@ -2,13 +2,14 @@ import "server-only";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { isLive, requireClinicManager } from "@/lib/session";
+import { assertTwoFactorIfRequired, isLive, requireClinicManager } from "@/lib/session";
 import { FIN_ENTITY_ROLES, FIN_OFFICE_ROLES, finCan, resolveFinRole, type FinEntityRole, type FinOfficeRole, type FinPermission, type FinRole } from "./fin-permissions";
 
 /** Sessão de quem trabalha na carteira do BPO: usuário BPO, ou o admin da plataforma. */
 export async function requireBpoSession() {
   const session = await getServerSession(authOptions);
   if (!session || (session.user.role !== "BPO" && session.user.role !== "ADMIN") || !(await isLive(session))) throw new Error("Não autorizado");
+  await assertTwoFactorIfRequired(session);
   return { userId: session.user.id, isAdmin: session.user.role === "ADMIN" };
 }
 
@@ -28,6 +29,7 @@ export async function listPortfolioEntities(s: { userId: string; isAdmin: boolea
 export async function requireFinEntityAccess(entidadeId: string, permission: FinPermission) {
   const session = await getServerSession(authOptions);
   if (!session || !(await isLive(session))) throw new Error("Não autorizado");
+  await assertTwoFactorIfRequired(session);
   const entidade = await prisma.finEntidade.findUnique({
     where: { id: entidadeId },
     select: { id: true, nome: true, escritorioId: true, clinicId: true, fonteLancamentos: true, ativo: true },

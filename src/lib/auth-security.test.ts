@@ -55,7 +55,7 @@ describe("sessão", () => {
   });
 });
 
-import { isTwoFactorEnforced, twoFactorSetupRedirect } from "./auth-security";
+import { isTwoFactorEnforced, twoFactorRequiredFor, twoFactorSetupRedirect } from "./auth-security";
 
 describe("2FA obrigatório para admin e gestão (auditoria 16/11/2026, M10)", () => {
   const off = { totpSecret: null, totpEnabledAt: null };
@@ -86,5 +86,39 @@ describe("2FA obrigatório para admin e gestão (auditoria 16/11/2026, M10)", ()
   });
   it("sem saber a página atual, não redireciona (falha aberta, nunca em laço)", () => {
     expect(twoFactorSetupRedirect({ role: "ADMIN", clinicRole: null, ...off }, null, true)).toBeNull();
+  });
+});
+
+describe("2FA do BPO financeiro (S0): sempre obrigatório", () => {
+  const off = { totpSecret: null, totpEnabledAt: null };
+  const on = { totpSecret: "x", totpEnabledAt: new Date() };
+  const bpo = { role: "BPO", clinicRole: null };
+
+  it("BPO sem 2FA vai para Minha conta do BPO, mesmo com TWO_FACTOR_ENFORCE desligado", () => {
+    expect(twoFactorSetupRedirect({ ...bpo, ...off }, "/bpo", false)).toBe("/bpo/conta?2fa=obrigatorio");
+    expect(twoFactorSetupRedirect({ ...bpo, ...off }, "/bpo/abc123", true)).toBe("/bpo/conta?2fa=obrigatorio");
+  });
+  it("na tela de ativar não redireciona", () => {
+    expect(twoFactorSetupRedirect({ ...bpo, ...off }, "/bpo/conta", false)).toBeNull();
+  });
+  it("BPO com 2FA ativo segue", () => {
+    expect(twoFactorSetupRedirect({ ...bpo, ...on }, "/bpo", false)).toBeNull();
+  });
+  it("admin e gestão continuam presos ao TWO_FACTOR_ENFORCE", () => {
+    expect(twoFactorSetupRedirect({ role: "ADMIN", clinicRole: null, ...off }, "/bpo", false)).toBeNull();
+    expect(twoFactorSetupRedirect({ role: "CLINIC", clinicRole: "GESTAO", ...off }, "/clinic", false)).toBeNull();
+  });
+  it("sem saber a página atual, não redireciona", () => {
+    expect(twoFactorSetupRedirect({ ...bpo, ...off }, null, false)).toBeNull();
+  });
+});
+
+describe("twoFactorRequiredFor: quem a trava precisa consultar", () => {
+  it("BPO sempre; os demais só com TWO_FACTOR_ENFORCE ligado", () => {
+    expect(twoFactorRequiredFor("BPO", false)).toBe(true);
+    expect(twoFactorRequiredFor("ADMIN", false)).toBe(false);
+    expect(twoFactorRequiredFor("CLINIC", false)).toBe(false);
+    expect(twoFactorRequiredFor("ADMIN", true)).toBe(true);
+    expect(twoFactorRequiredFor(undefined, false)).toBe(false);
   });
 });
