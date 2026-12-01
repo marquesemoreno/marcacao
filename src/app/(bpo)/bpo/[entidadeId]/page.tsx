@@ -6,6 +6,7 @@ import { DreTab } from "@/components/clinic/bi/dre-tab";
 import { FinanceTab } from "@/components/clinic/bi/finance-tab";
 import { FiscalTab } from "@/components/clinic/bi/fiscal-tab";
 import { FiscalNotas } from "@/components/clinic/bi/fiscal-notas";
+import { CadastrosTab } from "@/components/clinic/bi/cadastros-tab";
 import { biCard as card } from "@/components/clinic/bi/shared";
 
 export const metadata = { title: "Cliente · BPO financeiro" };
@@ -24,7 +25,9 @@ export default async function BpoClientPage({
   const cliente = await getPortfolioClient(entidadeId).catch(() => null);
   if (!cliente) notFound();
 
-  const aba = sp.aba === "financeiro" || sp.aba === "fiscal" || sp.aba === "notas" ? sp.aba : "dre";
+  // Sem fonte de dados (ex.: filial com CNPJ próprio), só os Cadastros fazem sentido.
+  const abas = cliente.temSistema ? ["dre", "financeiro", "notas", "fiscal", "cadastros"] : ["cadastros"];
+  const aba = sp.aba && abas.includes(sp.aba) ? sp.aba : abas[0];
   const basePath = `/bpo/${cliente.id}`;
   const scope = { entidadeId: cliente.id, basePath };
   const tab = (key: string, label: string) => (
@@ -45,31 +48,35 @@ export default async function BpoClientPage({
         </Link>
         <h1 className="text-xl font-semibold">{cliente.nome}</h1>
       </div>
-      {!cliente.temSistema ? (
+      {!cliente.temSistema && (
         <section className={card}>
-          <p className="text-sm text-slate-600 dark:text-slate-400">Este cliente ainda não tem fonte de dados lida pelo Conecta.</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400">Este cliente ainda não tem fonte de dados lida pelo Conecta. Os cadastros já podem ser feitos.</p>
         </section>
-      ) : (
-        <>
-          <nav aria-label="Abas do cliente" className="flex gap-1">
+      )}
+      <nav aria-label="Abas do cliente" className="flex flex-wrap gap-1">
+        {cliente.temSistema && (
+          <>
             {tab("dre", "DRE")}
             {tab("financeiro", "Financeiro")}
             {tab("notas", "Notas fiscais")}
             {tab("fiscal", "Fiscal")}
-          </nav>
-          <Suspense key={`${aba}-${sp.mes ?? ""}-${sp.meses ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo o sistema da clínica…</p>}>
-            {aba === "dre" ? (
-              <DreTab month={sp.mes} meses={sp.meses} scope={scope} />
-            ) : aba === "fiscal" ? (
-              <FiscalTab scope={scope} />
-            ) : aba === "notas" ? (
-              <FiscalNotas entidadeId={scope.entidadeId} />
-            ) : (
-              <FinanceTab month={sp.mes} scope={scope} />
-            )}
-          </Suspense>
-        </>
-      )}
+          </>
+        )}
+        {tab("cadastros", "Cadastros")}
+      </nav>
+      <Suspense key={`${aba}-${sp.mes ?? ""}-${sp.meses ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo…</p>}>
+        {aba === "cadastros" ? (
+          <CadastrosTab entidadeId={scope.entidadeId} />
+        ) : aba === "dre" ? (
+          <DreTab month={sp.mes} meses={sp.meses} scope={scope} />
+        ) : aba === "fiscal" ? (
+          <FiscalTab scope={scope} />
+        ) : aba === "notas" ? (
+          <FiscalNotas entidadeId={scope.entidadeId} />
+        ) : (
+          <FinanceTab month={sp.mes} scope={scope} />
+        )}
+      </Suspense>
     </div>
   );
 }

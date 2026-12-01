@@ -2047,6 +2047,8 @@ model FinEntidade {
   materialidadeCentavos BigInt    @default(100000) @map("materialidade_centavos")
   /// Alerta das 13 semanas quando o saldo projetado fica abaixo disto.
   saldoMinimoCentavos   BigInt?   @map("saldo_minimo_centavos")
+  /// Filial com CNPJ, banco e fechamento próprios: aponta para a matriz (§4.9 a).
+  grupoId               String?   @map("grupo_id")
   ativo                 Boolean   @default(true)
   createdAt             DateTime  @default(now()) @map("created_at")
 
@@ -2058,8 +2060,14 @@ model FinEntidade {
   itensFiscais FinItemFiscal[]
   notasFiscais FinNotaFiscal[]
   achadosFiscais FinFiscalAchado[]
+  grupo           FinEntidade?       @relation("FinEntidadeGrupo", fields: [grupoId], references: [id], onDelete: Restrict)
+  filiais         FinEntidade[]      @relation("FinEntidadeGrupo")
+  centrosCusto    FinCentroCusto[]
+  contrapartes    FinContraparte[]
+  contasBancarias FinContaBancaria[]
 
   @@index([escritorioId])
+  @@index([grupoId])
   @@map("fin_entidades")
 }
 
@@ -2094,6 +2102,8 @@ model FinPlanoConta {
   origem           String  @default("CONECTA")
   origemId         String? @map("origem_id")
   ativo            Boolean @default(true)
+  /// IMPOSTO_SOBRE_RECEITA, RETENCAO_ISS… (§4.9 b): a automação acha a conta pelo papel.
+  papelSistema     String? @map("papel_sistema")
 
   /// Restrict: apagar a entidade nunca pode transformar as contas dela em modelo padrão.
   entidade FinEntidade?    @relation(fields: [entidadeId], references: [id], onDelete: Restrict)
@@ -2360,4 +2370,84 @@ model FinFiscalAchado {
   @@index([entidadeId, status, tipo])
   @@index([notaId])
   @@map("fin_fiscal_achados")
+}
+
+/// Centro de custo em árvore: empresa → filial → setor (B1, §4.9 a). Sem ciclo e pai da mesma
+/// empresa (trigger fin_centro_valido); nome único entre irmãos (índice no SQL).
+model FinCentroCusto {
+  id         String   @id @default(cuid())
+  entidadeId String   @map("entidade_id")
+  paiId      String?  @map("pai_id")
+  nome       String
+  codigo     String?
+  /// EMPRESA | FILIAL | SETOR | UNIDADE | ESPECIALIDADE | PROFISSIONAL | SALA | PROJETO | ADMINISTRATIVO
+  tipo       String
+  /// CNPJ da filial, quando houver.
+  documento  String?
+  origem     String   @default("CONECTA")
+  origemId   String?  @map("origem_id")
+  ativo      Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  entidade FinEntidade      @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  pai      FinCentroCusto?  @relation("FinCentroCustoArvore", fields: [paiId], references: [id], onDelete: NoAction)
+  filhos   FinCentroCusto[] @relation("FinCentroCustoArvore")
+
+  @@index([entidadeId])
+  @@index([paiId])
+  @@map("fin_centros_custo")
+}
+
+/// Quem recebe ou paga: fornecedor, convênio, cliente, órgão público… (B1). CNPJ em claro;
+/// CPF só cifrado (token-crypto), com os 2 últimos dígitos para reconhecer na tela.
+model FinContraparte {
+  id                   String   @id @default(cuid())
+  entidadeId           String   @map("entidade_id")
+  /// CLIENTE | CONVENIO | ADQUIRENTE | FORNECEDOR | PROFISSIONAL | ORGAO_PUBLICO | PACIENTE | OUTRO
+  tipo                 String
+  nome                 String
+  /// CNPJ (numérico ou alfanumérico), sem pontuação.
+  documento            String?
+  cpfCifrado           String?  @map("cpf_cifrado")
+  cpfFinal             String?  @map("cpf_final") @db.Char(2)
+  registroAns          String?  @map("registro_ans")
+  prazoRecebimentoDias Int?     @map("prazo_recebimento_dias")
+  email                String?
+  telefone             String?
+  origem               String   @default("CONECTA")
+  origemId             String?  @map("origem_id")
+  ativo                Boolean  @default(true)
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@unique([entidadeId, origem, origemId])
+  @@index([entidadeId, documento])
+  @@map("fin_contrapartes")
+}
+
+/// Conta bancária, caixa físico, maquininha, aplicação ou cartão de crédito (B1).
+model FinContaBancaria {
+  id                   String   @id @default(cuid())
+  entidadeId           String   @map("entidade_id")
+  /// CORRENTE | POUPANCA | CAIXA_FISICO | ADQUIRENTE | APLICACAO | CARTAO_CREDITO
+  tipo                 String
+  bancoCodigo          String?  @map("banco_codigo")
+  agencia              String?
+  conta                String?
+  apelido              String
+  saldoInicialCentavos BigInt   @default(0) @map("saldo_inicial_centavos")
+  saldoInicialData     DateTime @map("saldo_inicial_data") @db.Date
+  origem               String   @default("CONECTA")
+  origemId             String?  @map("origem_id")
+  ativo                Boolean  @default(true)
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@unique([entidadeId, apelido])
+  @@map("fin_contas_bancarias")
 }

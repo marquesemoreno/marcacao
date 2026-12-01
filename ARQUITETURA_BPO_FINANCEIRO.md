@@ -1691,7 +1691,7 @@ Cada entrega termina no ar, com testes, e o usuário aplica a migration quando h
 
 | # | Entrega | Pronto quando |
 |---|---|---|
-| B1 | Cadastros: contas bancárias, contrapartes, centros de custo **em árvore** (empresa → filial → setor), grupo de entidades para filiais com CNPJ próprio, papéis do sistema no plano de contas | analista cadastra um cliente com 2 filiais e setores; DRE da filial soma os setores |
+| B1 ✅ 01/12 | Cadastros: contas bancárias, contrapartes, centros de custo **em árvore** (empresa → filial → setor), grupo de entidades para filiais com CNPJ próprio, papéis do sistema no plano de contas | analista cadastra um cliente com 2 filiais e setores; DRE da filial soma os setores |
 | B2 | Títulos a pagar manuais com **rateio por % ou valor** (rateio padrão por conta) e **competência dividida em meses** (`rateio.ts`, §4.9) + `workflow.ts` + alçada + portal `/financeiro/aprovar` | IPTU de 12 meses aparece 1/12 por mês na DRE; energia 70/30 fecha no centavo; gestor de teste aprova pelo celular |
 | B3 | Caixa de entrada: upload e foto no portal, depois WhatsApp; extração (linha digitável por algoritmo, XML de NFS-e, IA no resto) | boleto por foto vira título em rascunho com os dados certos |
 | B4 | Baixa em lote na própria linha (valor, data, conta) com desconto, comprovante, extrato OFX, conciliação manual e em lote + regras SE/ENTÃO por tipo (CNPJ/CPF, descrição, valor) + "bloquear saldo" por conta + prova "diferença = 0" | um mês real de um cliente conciliado com diferença zero |
@@ -1704,6 +1704,8 @@ Cada entrega termina no ar, com testes, e o usuário aplica a migration quando h
 ### Fase Fiscal (reforma tributária, §5.8)
 
 **Ordem decidida em 01/12:** F1–F3 feitas; a F4 espera a conciliação (B4), porque o DAS pago tem de vir da guia conciliada e não digitado. O núcleo do financeiro (B1 → B4) vem antes. As notas fiscais saíram do Fiscal e ganharam aba própria, "Notas fiscais" (Relatórios e BPO); na B3 a nota recebida vira título a pagar e a emitida casa com o recebimento.
+
+**B1 feita em 01/12** (migration `20261201180000_fin_cadastros`, `src/lib/fin/cadastros.ts`, aba "Cadastros" em Relatórios e no BPO). Diferenças do DDL do §6.1: o CPF de contraparte não fica em `documento` (só CNPJ, numérico ou alfanumérico); vai cifrado em `cpf_cifrado` com os 2 últimos dígitos em `cpf_final`. Ainda não há `clinic_room_id`, `profissional_id` nem `contact_clinic_profile_id`; entram quando a B2/B3 precisar. Filial com CNPJ próprio é `fin_entidades.grupo_id` → matriz, some da carteira e é aberta pela matriz; filial sem CNPJ próprio é centro de custo do tipo Filial. O total de um centro soma os descendentes (`somarArvore`). Os papéis do plano modelo ficaram: 2.1 imposto sobre a receita, 3.3 taxa de cartão, 6 IR/CSLL, 7.3 distribuição de lucros; conta com papel não pode ser apagada (trigger).
 
 | # | Entrega | Pronto quando |
 |---|---|---|

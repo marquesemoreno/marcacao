@@ -18,8 +18,8 @@ export async function requireBpoSession() {
 export async function listPortfolioEntities(s: { userId: string; isAdmin: boolean }) {
   return prisma.finEntidade.findMany({
     where: s.isAdmin
-      ? { escritorioId: { not: null }, ativo: true }
-      : { ativo: true, escritorio: { membros: { some: { userId: s.userId, ativo: true } } } },
+      ? { escritorioId: { not: null }, ativo: true, grupoId: null }
+      : { ativo: true, grupoId: null, escritorio: { membros: { some: { userId: s.userId, ativo: true } } } },
     select: { id: true, nome: true, clinicId: true, fonteLancamentos: true, escritorio: { select: { nome: true } } },
     orderBy: { nome: "asc" },
   });
@@ -65,4 +65,26 @@ export async function resolveFinClinic(entidadeId: string | undefined, permissio
   const { userId, entidade } = await requireFinEntityAccess(entidadeId, permission);
   if (!entidade.clinicId) throw new Error("Este cliente não tem sistema de clínica ligado");
   return { clinicId: entidade.clinicId, userId };
+}
+
+/** Entidade em que a tela grava (cadastros do financeiro). Sem `entidadeId`: a da clínica do login
+ * (gestão), criada na primeira vez. Com `entidadeId`: cliente da carteira ou filial dele, com o
+ * papel conferido. Diferente de resolveFinClinic, serve também para filial sem clínica. */
+export async function resolveFinEntidade(
+  entidadeId: string | undefined,
+  permission: FinPermission,
+): Promise<{ entidadeId: string; userId: string; clinicId: string | null; escritorioId: string | null; viaBpo: boolean }> {
+  if (!entidadeId) {
+    const { clinicId, userId } = await requireClinicManager();
+    const clinic = await prisma.clinic.findUniqueOrThrow({ where: { id: clinicId }, select: { name: true } });
+    const e = await prisma.finEntidade.upsert({
+      where: { clinicId },
+      create: { clinicId, tipo: "CLINICA_PJ", nome: clinic.name, fonteLancamentos: "ERP" },
+      update: {},
+      select: { id: true, escritorioId: true },
+    });
+    return { entidadeId: e.id, userId, clinicId, escritorioId: e.escritorioId, viaBpo: false };
+  }
+  const { userId, entidade } = await requireFinEntityAccess(entidadeId, permission);
+  return { entidadeId: entidade.id, userId, clinicId: entidade.clinicId, escritorioId: entidade.escritorioId, viaBpo: true };
 }
