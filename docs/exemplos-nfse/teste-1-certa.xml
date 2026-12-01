@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS35503082200000000000010000000000000000000000001">
+  <xLocEmi>São Paulo</xLocEmi><nNFSe>9001</nNFSe><cStat>100</cStat><dhProc>2026-12-10T09:31:00-03:00</dhProc>
+  <emit><CNPJ>00000000000100</CNPJ><xNome>Clínica Exemplo Ltda</xNome></emit>
+  <valores><vBC>300.00</vBC><pAliqAplic>2.00</pAliqAplic><vISSQN>6.00</vISSQN><vLiq>300.00</vLiq></valores>
+  <IBSCBS><cLocalidadeIncid>3550308</cLocalidadeIncid><xLocalidadeIncid>São Paulo</xLocalidadeIncid>
+        <valores><vBC>300.00</vBC>
+          <uf><pIBSUF>0.10</pIBSUF><pRedAliqUF>60.00</pRedAliqUF><pAliqEfetUF>0.04</pAliqEfetUF></uf>
+          <mun><pIBSMun>0.00</pIBSMun><pAliqEfetMun>0.00</pAliqEfetMun></mun>
+          <fed><pCBS>0.90</pCBS><pRedAliqCBS>60.00</pRedAliqCBS><pAliqEfetCBS>0.36</pAliqEfetCBS></fed></valores>
+        <totCIBS><vTotNF>300.00</vTotNF>
+          <gIBS><vIBSTot>0.12</vIBSTot><gIBSUFTot><vIBSUF>0.12</vIBSUF></gIBSUFTot><gIBSMunTot><vIBSMun>0.00</vIBSMun></gIBSMunTot></gIBS>
+          <gCBS><vCBS>1.08</vCBS></gCBS></totCIBS></IBSCBS>
+  <DPS versao="1.01"><infDPS Id="DPS1"><dhEmi>2026-11-28T10:00:00-03:00</dhEmi><dCompet>2026-12-10</dCompet>
+    <prest><CNPJ>00000000000100</CNPJ><regTrib><opSimpNac>1</opSimpNac></regTrib></prest>
+    <toma><CPF>12345678909</CPF><xNome>Paciente Exemplo</xNome></toma>
+    <serv><cServ><cTribNac>040301</cTribNac><xDescServ>Consulta médica</xDescServ><cNBS>123012100</cNBS></cServ></serv>
+    <valores><vServPrest><vServ>300.00</vServ></vServPrest><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun></trib></valores>
+    <IBSCBS><finNFSe>0</finNFSe><cIndOp>100301</cIndOp><valores><trib><gIBSCBS><CST>200</CST><cClassTrib>200029</cClassTrib></gIBSCBS></trib></valores></IBSCBS>
+  </infDPS></DPS>
+</infNFSe></NFSe>
