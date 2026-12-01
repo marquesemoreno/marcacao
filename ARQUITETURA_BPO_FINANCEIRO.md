@@ -1,0 +1,1110 @@
+# Arquitetura — Módulo Financeiro, BPO e Precificação
+
+**Data:** 30/11/2026 · **Complementa:** [docs/PLANO_MODULO_FINANCEIRO.md](docs/PLANO_MODULO_FINANCEIRO.md) (plano mestre aprovado em 28/11) e [docs/analise-nibo-funcionalidades.md](docs/analise-nibo-funcionalidades.md).
+
+Este documento não substitui o plano mestre. Ele acrescenta quatro coisas que o plano não tinha:
+
+1. o financeiro como **módulo separável**, que sirva para outras empresas além de clínicas;
+2. o **motor de precificação** de consultas, procedimentos e pacotes;
+3. o **fluxo operacional do BPO** (documento → aprovação → pagamento → conciliação) com estados e telas;
+4. a **análise dos 10 repositórios** indicados, com filtro de licença.
+
+---
+
+## 0. Duas correções de premissa
+
+| O pedido supôs | O projeto real | Consequência |
+|---|---|---|
+| Node.js + **Express + EJS** | **Next.js 15 (App Router) + Prisma 5 + Supabase Postgres**, Server Actions em `src/actions`, regras puras em `src/lib/**` testadas com vitest | As "telas EJS" viram **rotas do App Router**. Não há Express no Conecta (Express existe só nas pontes Firebird, em `CLIENTES/<CLINICA>/index.js`, fora do repositório). |
+| Isolamento por `clinic_id` / `tenant_id` | O tenant do financeiro é a **entidade financeira** (`fin_entidades`), ligada a um escritório de BPO (`fin_escritorios`) e, opcionalmente, a uma clínica | Toda tabela financeira tem `entidade_id`. `clinic_id` aparece só em `fin_entidades` (ligação opcional). É isso que permite atender empresas que não são clínicas. |
+
+---
+
+## 1. O que já existe (29–30/11/2026)
+
+| Peça | Onde | Estado |
+|---|---|---|
+| Tenancy: escritório, membros, entidades, acessos | `fin_escritorios`, `fin_membros`, `fin_entidades`, `fin_entidade_acessos` (migration `20261129010000`) | no ar |
+| Plano de contas padrão (28 contas, 8 grupos) | `fin_plano_contas`, `src/lib/fin/chart-of-accounts.ts`, `scripts/fin-seed-plano-padrao.ts` | no ar, semeado |
+| Classificação das contas do ERP no plano padrão | `fin_mapeamento_contas`, `src/lib/fin/account-mapping.ts`, `account-suggest.ts` | no ar |
+| Dinheiro em centavos, saldo, estorno, transferência, mês fechado | `src/lib/fin/money.ts`, `balance.ts`, `period-lock.ts` | regras puras com testes |
+| Papéis e permissões financeiras | `src/lib/fin/fin-permissions.ts`, `fin-access.ts` | no ar |
+| DRE (um mês e comparativa), 13 semanas, vencidos por idade | `dre.ts`, `dre-compare.ts`, `cashflow.ts`, `aging.ts`; Relatórios › DRE e › Financeiro | no ar (fonte: ERP pela ponte) |
+| Carteira do BPO com semáforo | `/bpo`, `/bpo/[entidadeId]`, `/admin/bpo`, `portfolio-health.ts` | no ar, ainda não usada logada como BPO |
+
+Fica tudo como está. O que vem abaixo **acrescenta**.
+
+---
+
+## 2. Matriz comparativa das referências
+
+### 2.1 Licenças (o filtro vem primeiro)
+
+| Repositório | Licença real | Pode copiar código? | Uso permitido aqui |
+|---|---|---|---|
+| bigcapitalhq/bigcapital | **AGPL-3.0** | **Não** | Só ideias de fluxo, lidas e reescritas do zero |
+| InvoiceShelf/InvoiceShelf | **AGPL-3.0** | **Não** | Só ideias |
+| meteroid-oss/meteroid | **AGPL-3.0** | **Não** | Só ideias |
+| PricingFrontier/haute | **AGPL-3.0** (o GitHub mostra "NOASSERTION", mas o `LICENSE` é AGPL) | **Não** | Só ideias |
+| GravetoGeek/smarteconomy | **AGPL-3.0** (`LICENSE.md`; GitHub mostra "NOASSERTION") | **Não** | Pouco útil (finanças pessoais) |
+| GZimbra/PriceOps | **Sem licença** = todos os direitos reservados | **Não** | Só as fórmulas, que são conhecimento público de livro-texto |
+| r69shabh/pricing-calculator | **Sem licença** | **Não** | Só a ideia de tipos de preço |
+| ribato22/BillKu | MIT | Sim, mantendo o aviso de copyright | Preferimos escrever o nosso; o projeto tem 8 estrelas e é jovem |
+| ilab4/gestao-financeira | MIT | Sim, com aviso | Vocabulário brasileiro; o código não serve (Laravel 7, `double` para dinheiro, uma empresa só) |
+| junioweb/precificacao | BSD-3-Clause | Sim, com aviso | Só a fórmula; o repositório está parado desde 2017 |
+
+**Por que AGPL é um bloqueio:** o Conecta é SaaS. Código AGPL dentro dele obrigaria a abrir o código-fonte do Conecta para todos os usuários. Ideias, fluxos e fórmulas não são protegidos por direito autoral; o texto do código e o desenho exato do schema são. Regra deste documento: **nenhuma linha copiada de repositório AGPL ou sem licença**. Tudo aqui foi escrito do zero, nos padrões do Conecta (`fin_*`, centavos `bigint`, pontos-base, RLS).
+
+O Nibo é proprietário: entra só como **referência de fluxo e de experiência de uso**. Não reproduzimos telas, textos nem marca.
+
+### 2.2 O que aproveitar de cada um
+
+| Fonte | Ideia que vale | Como entra no Conecta | O que não seguir |
+|---|---|---|---|
+| **Bigcapital** | *Bank rules*: condição sobre valor, descrição e favorecido (E/OU), aplicada à linha do extrato para sugerir categoria. *Matching* entre linha do extrato e lançamento. *Transactions locking*: trava por data, com desbloqueio parcial e motivo. | `fin_regras_conciliacao` (§4.6), passes de conciliação (plano §4.4), `fin_bloqueios_periodo` com liberação temporária auditada (§4.8) | Contabilidade de partidas dobradas completa: o BPO é gerencial e a contabilidade fiscal fica com o contador (plano §4.1) |
+| **InvoiceShelf** | Orçamento que vira fatura; fatura recorrente; portal onde o cliente vê e paga | Orçamento de procedimento → título a receber (o Conecta já tem fila de orçamentos, `3f5e21c`); `fin_recorrencias` | Modelo de impostos por item no estilo europeu |
+| **Meteroid** | Tipos de cobrança (fixa, por uso, por vaga, avulsa, recorrente extra) e **versões de plano** (rascunho → publicado, com vigência) | Tabela de preços versionada (§5.6); cobrança da própria Sinergia aos clientes (mensalidade fixa + extras por volume de documentos) | Motor de cobrança por eventos de uso em tempo real: exagero para clínica |
+| **Haute** | **Rastro de cálculo**: cada preço diz como foi calculado. **Liberação com trava**: mudança de tabela validada e com análise de impacto antes de valer | `trace` em todo resultado do motor (§5.4); simulação de impacto sobre o volume dos últimos 90 dias antes de publicar a tabela (§5.6) | Modelos estatísticos e de *machine learning* de seguro |
+| **BillKu** | Dinheiro em `BigInt` + percentuais em pontos-base (igual ao nosso); regra de numeração de documentos com reinício por período; lembretes agendados por WhatsApp; link de pagamento com retorno por webhook; *legal hold* (dado sob guarda legal não é apagado) | Confirma o padrão que já usamos; `fin_numeracao` para recibos; régua de cobrança (plano, fase BPO); guarda legal de 5 anos dos documentos fiscais junto da exclusão LGPD | Ponto de venda, folha de pagamento e estoque: fora do escopo |
+| **ilab4/gestao-financeira** | Separa **programação** (o que vai acontecer) de **lançamento** (o que aconteceu); forma de pagamento e tipo de documento como cadastros | Confirma `fin_parcelas` (programado) × `fin_movimentos` (realizado) | `double(10,2)` para dinheiro; *soft delete* em lançamento (nós estornamos) |
+| **PriceOps** | Preço pelo divisor `custo ÷ (1 − impostos − comissão − margem)`; preço mínimo de lucro zero; desconto máximo antes do prejuízo | §5.3 (fórmulas reescritas) | Telas de cenários financeiros que não se aplicam |
+| **precificacao (BSD)** | `P = C(1+M)/(1−E)`, margem sobre o custo | Oferecemos as duas formas: margem sobre o preço (padrão) e *markup* sobre o custo. A fórmula da margem no `swagger.yaml` deles está errada (`M = P(1−E)−C`, falta dividir por `C`) | — |
+| **pricing-calculator** | Tipos de componente: fixo, por faixa, por quantidade, por recurso; rascunho × publicado | Itens do pacote (§5.5) | O repositório inclui `venv` e banco SQLite no git |
+| **Nibo** (referência de uso) | Multiempresa com painel por cliente; caixa de entrada de documentos (app, e-mail, foto); aprovação de pagamento pelo cliente; conciliação que sugere o lançamento da linha do extrato; portal e app do cliente com a marca do escritório; tarefas recorrentes da equipe | §3 inteiro; carteira `/bpo` (feita); portal do gestor (§3.4) | DRE e indicadores de clínica, que o Nibo não tem: são diferencial nosso (análise do Nibo, §3) |
+
+**Para validar os fluxos do Nibo antes da fase BPO, vou precisar de quatro coisas suas**, sem dados reais de paciente:
+1. prints da caixa de entrada de documentos;
+2. prints da tela em que o cliente aprova pagamentos (app e web);
+3. prints da conciliação, com uma linha sugerida e uma linha sem sugestão;
+4. a exportação (CSV ou Excel) das categorias e de um mês de lançamentos de um cliente de teste. É a base do importador do Nibo.
+
+---
+
+## 3. O módulo separável (a sua ideia de separar o sistema por módulos)
+
+### 3.1 Recomendação
+
+**Sim, separar — como monólito modular, não como sistema à parte.** O financeiro fica no mesmo repositório e no mesmo deploy, mas atrás de uma fronteira que o CI vigia. Quando houver motivo concreto, ele sai para um serviço próprio sem reescrita.
+
+| Opção | Custo hoje | Quando faz sentido |
+|---|---|---|
+| A. Tudo misturado (como está em `src/lib/fin`) | zero | já não serve: dificulta vender para quem não é clínica |
+| **B. Módulo com fronteira no mesmo repositório (recomendado)** | 1 entrega (§7, M0) | agora |
+| C. Serviço/repositório separado, banco próprio | alto: login, deploy, migrations, monitoramento em dobro | quando outra equipe cuidar dele, ou um cliente exigir banco isolado, ou o volume justificar |
+
+Por que não separar de vez agora: a carteira do BPO já lê a ponte das clínicas, a agenda e os perfis de paciente do Conecta. Num serviço separado, cada uma dessas leituras vira uma API a manter. O ganho só aparece com escala que ainda não temos.
+
+### 3.2 As três camadas do módulo
+
+```
+src/modules/financeiro/
+├── core/            ← serve para QUALQUER empresa
+│   ├── money, balance, period-lock, chart-of-accounts, dre, dre-compare,
+│   ├── cashflow, aging, portfolio-health, workflow (§4), pricing (§5)
+│   └── tudo puro e testado; não importa nada de clínica
+├── saude/           ← pacote do segmento saúde (liga por entidade)
+│   ├── repasse médico, guias TISS e glosas, Receita Saúde (PF)
+│   └── pricing-saude: sala por minuto, repasse, convênio
+└── conectores/      ← de onde vêm os dados
+    ├── erp-bridge   (ponte Firebird: CPR1/2/3, CUSTOS — já existe)
+    ├── nibo         (API, leitura e importação)
+    ├── agenda       (atendimento concluído → receita)
+    └── ofx, csv, planilha
+```
+
+Telas: `src/app/(financeiro)/...` com layout próprio (já é assim em `/bpo`). As abas de DRE e Financeiro do Relatório da clínica continuam usando os mesmos componentes, com o `scope` que já existe (`FinScope`).
+
+**Regra de fronteira, vigiada no CI** (mesmo modelo da trava de RLS em `src/lib/rls-migrations.guard.test.ts`):
+- `core/` só pode importar de `core/`, `@/lib/prisma`, `@/lib/session` e `@/lib/audit-server`;
+- `saude/` pode importar de `core/`;
+- nada fora do módulo importa de dentro dele, exceto pelo `index.ts` público.
+
+A mudança de `src/lib/fin/*` para `src/modules/financeiro/core/*` é mecânica: os testes já existem e provam que nada quebrou.
+
+### 3.3 O que muda para atender empresas que não são clínicas
+
+| Ponto | Hoje | Proposta |
+|---|---|---|
+| Tipo da entidade | `CLINICA_PJ`, `PROFISSIONAL_PF`, `PROFISSIONAL_PJ` | + `EMPRESA_PJ`, `EMPRESA_PF` |
+| Segmento | não existe | `fin_entidades.segmento`: `SAUDE`, `SERVICOS`, `COMERCIO`, `OUTRO` |
+| Plano de contas modelo | um modelo, de clínica | um modelo **por segmento** (`fin_plano_contas.modelo`). O de saúde é o atual; o de serviços troca "repasse médico" por "custo de prestação" |
+| Funções de saúde | sempre presentes | ligadas por entidade em `fin_entidade_modulos` (repasse, TISS, precificação de saúde) |
+| Login | `UserRole.BPO` = escritório | o mesmo papel serve ao **gestor de uma empresa que não é clínica**, com acesso dado em `fin_entidade_acessos`. Sem clínica, sem chat, sem agenda |
+| Marca | Conecta Saúde | o módulo pode ter marca própria. A decisão de marca com o consultor (Sinergia) ainda está aberta e precisa de acordo por escrito |
+
+### 3.4 Quem vê o quê
+
+| Perfil | Onde entra | O que faz |
+|---|---|---|
+| Sócio do escritório | `/bpo` | tudo; fecha e reabre o mês; publica a tabela de preços |
+| Analista | `/bpo` | classifica documentos, lança, concilia, prepara o fechamento |
+| Contador (só leitura) | `/bpo` | consulta e exporta |
+| Gestor do cliente (clínica ou outra empresa) | `/financeiro` (portal, celular primeiro) | aprova pagamentos, envia documentos, vê saldo, DRE e caixa |
+| Profissional (médico) | `/financeiro/repasse` | só o próprio repasse e a própria produção |
+| Gestão da clínica no Conecta | Relatórios › DRE/Financeiro | o que já existe |
+
+**Obrigatório antes de criar o primeiro login de BPO ou de gestor que aprova pagamento:** a tela de verificação em duas etapas para esses perfis. Hoje ela só existe para o admin e para a gestão da clínica.
+
+---
+
+## 4. Fluxo operacional do BPO
+
+### 4.1 Contas a pagar: do documento ao extrato
+
+```
+ WhatsApp / foto no app / e-mail / upload
+                 │
+         ┌───────▼────────┐  leitura automática: linha digitável, XML de NFS-e,
+         │   RECEBIDO     │  valor, vencimento, CNPJ do emissor (IA via ai-gateway)
+         └───────┬────────┘
+                 │ extraiu
+         ┌───────▼────────┐  falta dado ──► PENDENTE_INFO ──(cliente responde)──┐
+         │     LIDO       │  duplicado  ──► DUPLICADO (fim)                      │
+         └───────┬────────┘  não é conta ─► DESCARTADO (fim)                     │
+                 │ analista confirma categoria/centro  ◄────────────────────────┘
+         ┌───────▼────────┐
+         │  CLASSIFICADO  │──── vira título a pagar (fin_titulos, etapa abaixo)
+         └────────────────┘
+
+ Título a pagar (fin_titulos.etapa)
+ RASCUNHO ─► AGUARDANDO_APROVACAO ─► APROVADO ─► AGENDADO ─► PAGO ─► CONCILIADO
+     │              │    └► REJEITADO (volta ao analista com motivo)
+     │              └─ abaixo da alçada: APROVADO direto (regra registrada)
+     └► CANCELADO (com motivo; só sem baixa)
+```
+
+| Estado | Quem leva adiante | O que dispara |
+|---|---|---|
+| `RECEBIDO` | sistema | arquivo chegou; hash SHA-256 evita duplicata do mesmo arquivo |
+| `LIDO` | sistema | extração concluída, com grau de confiança |
+| `PENDENTE_INFO` | analista → cliente | mensagem pelo WhatsApp oficial: "Este boleto da X é de qual unidade?" |
+| `CLASSIFICADO` | analista | categoria, centro de custo, vencimento e valor conferidos; cria o título |
+| `AGUARDANDO_APROVACAO` | sistema | valor acima da alçada da entidade (§4.3) |
+| `APROVADO` | gestor do cliente | aprovação no portal (um clique, ou em lote) |
+| `AGENDADO` | analista | pagamento agendado no banco do cliente (fora do Conecta) |
+| `PAGO` | analista ou importação | baixa registrada (movimento) com comprovante |
+| `CONCILIADO` | analista (revisor ≠ preparador) | movimento casado com a linha do extrato OFX |
+
+O estado financeiro (`ABERTO`, `PARCIAL`, `QUITADO`, `CANCELADO`, do plano) continua existindo. A **etapa** é a fila de trabalho; o **status** é o dinheiro. Uma regra pura decide toda mudança de etapa (§4.2), e cada mudança grava um evento (`fin_eventos`).
+
+### 4.2 Regra de transição (JavaScript puro, testável)
+
+```js
+// src/modules/financeiro/core/workflow.ts (a escrever em TypeScript com testes)
+const TRANSICOES = {
+  RASCUNHO:             { enviar_aprovacao: "AGUARDANDO_APROVACAO", aprovar_por_alcada: "APROVADO", cancelar: "CANCELADO" },
+  AGUARDANDO_APROVACAO: { aprovar: "APROVADO", rejeitar: "REJEITADO", cancelar: "CANCELADO" },
+  REJEITADO:            { corrigir: "RASCUNHO", cancelar: "CANCELADO" },
+  APROVADO:             { agendar: "AGENDADO", pagar: "PAGO", cancelar: "CANCELADO" },
+  AGENDADO:             { pagar: "PAGO", desagendar: "APROVADO" },
+  PAGO:                 { conciliar: "CONCILIADO", estornar_pagamento: "APROVADO" },
+  CONCILIADO:           { desfazer_conciliacao: "PAGO" },
+};
+
+// Quem pode disparar cada evento (papéis de fin-permissions.ts).
+const QUEM = {
+  enviar_aprovacao: ["SOCIO", "ANALISTA"],
+  aprovar_por_alcada: ["SISTEMA"],
+  aprovar: ["GESTOR", "SOCIO"],            // SOCIO só se a entidade delegar (fin_alcadas.socio_aprova)
+  rejeitar: ["GESTOR", "SOCIO"],
+  corrigir: ["SOCIO", "ANALISTA"],
+  agendar: ["SOCIO", "ANALISTA"],
+  desagendar: ["SOCIO", "ANALISTA"],
+  pagar: ["SOCIO", "ANALISTA", "SISTEMA"],  // SISTEMA = webhook do banco/PSP, no futuro
+  estornar_pagamento: ["SOCIO"],
+  conciliar: ["SOCIO", "ANALISTA"],
+  desfazer_conciliacao: ["SOCIO"],
+  cancelar: ["SOCIO", "ANALISTA"],
+};
+
+export function transicao({ etapa, evento, papel, ctx }) {
+  const destino = TRANSICOES[etapa]?.[evento];
+  if (!destino) return { ok: false, erro: `Não dá para "${evento}" um título em ${etapa}.` };
+  if (!QUEM[evento]?.includes(papel)) return { ok: false, erro: "Seu papel não permite esta ação." };
+  if (evento === "aprovar" && papel === "SOCIO" && !ctx.socioAprova) return { ok: false, erro: "Esta empresa não delegou aprovação ao escritório." };
+  if (evento === "cancelar" && ctx.temBaixa) return { ok: false, erro: "Título com pagamento: estorne o pagamento antes." };
+  if (evento === "conciliar" && ctx.preparadoPor === ctx.userId) return { ok: false, erro: "Quem lançou o pagamento não concilia: peça a outra pessoa." };
+  if (ctx.mesFechado) return { ok: false, erro: "Mês fechado: o ajuste entra no mês aberto." };
+  return { ok: true, destino };
+}
+```
+
+Testes mínimos: cada transição válida; cada papel recusado; cancelar com baixa; conciliar pelo mesmo preparador; mês fechado; aprovação por alçada só vinda do sistema.
+
+### 4.3 Alçada de aprovação
+
+Por entidade (`fin_alcadas`):
+- **até `aprova_sozinho_ate_centavos`** e com contraparte e categoria já vistas antes (aluguel, sistema, energia): aprovado pelo sistema, com o motivo gravado;
+- **acima disso**: o gestor aprova no portal;
+- **acima de `exige_2fa_acima_centavos`**: a aprovação pede o código da verificação em duas etapas, na hora.
+
+**Aprovação pelo WhatsApp:** a mensagem (modelo aprovado na Meta) diz "3 pagamentos para aprovar, total R$ X" e traz um botão que **abre o portal já logado**. A aprovação acontece no portal, nunca pela resposta do botão. Motivo: um botão de mensagem não prova quem está com o celular. Aprovar respondendo "SIM" fica como decisão futura, só para valores pequenos e só do número cadastrado.
+
+### 4.4 Contas a receber (clínica)
+
+| Origem | Etapas |
+|---|---|
+| Particular (agenda ou ERP) | `PREVISTO` (agendado) → `FATURADO` (atendido) → `RECEBIDO` → `CONCILIADO` |
+| Cartão | `FATURADO` → `A_LIQUIDAR` (adquirente, D+1 ou D+30, menos MDR) → `RECEBIDO` → `CONCILIADO` (1 crédito da adquirente = N vendas, passe de agrupamento) |
+| Convênio | `GUIA_EMITIDA` → `LOTE_ENVIADO` → `PAGO` / `PAGO_PARCIAL` + `GLOSADO` → `EM_RECURSO` → `RECUPERADO` ou `GLOSA_ACEITA` |
+
+Vencida sem pagamento: a régua de cobrança pelo WhatsApp oficial, que a clínica já usa, entra aqui (plano, fase BPO).
+
+### 4.5 Telas (rotas do App Router no lugar das "views EJS")
+
+**Operador do BPO** (desktop):
+
+| Rota | Conteúdo | Estado |
+|---|---|---|
+| `/bpo` | carteira com semáforo | **feita** |
+| `/bpo/hoje` | pendências do dia de todos os clientes: documentos para classificar, aprovações paradas há mais de 24 h, contas vencendo hoje e amanhã sem aprovação, linhas de extrato sem casar, tarefas do fechamento | a fazer |
+| `/bpo/[ent]` | DRE e Financeiro do cliente | **feita** |
+| `/bpo/[ent]/documentos` | caixa de entrada: miniatura, dados lidos, confiança, ações (classificar, pedir informação, descartar) | a fazer |
+| `/bpo/[ent]/pagar` e `/receber` | listas por etapa, ação em lote | a fazer |
+| `/bpo/[ent]/conciliacao` | extrato × lançamentos lado a lado, sugestões por regra, prova "diferença = 0" | a fazer |
+| `/bpo/[ent]/fechamento` | checklist do mês com os três portões (plano §4.3) | a fazer |
+| `/bpo/[ent]/precificacao` | calculadora, pacotes, tabela versionada (§5) | a fazer |
+
+**Gestor do cliente e médico** (celular primeiro, PWA):
+
+| Rota | Conteúdo |
+|---|---|
+| `/financeiro` | saldo das contas, a pagar nos próximos 7 dias, botão "Aprovar (3)", resultado do mês |
+| `/financeiro/aprovar` | cartão por pagamento (quem, quanto, vencimento, documento), aprovar ou rejeitar, "aprovar todos" |
+| `/financeiro/enviar` | foto ou arquivo do boleto ou nota, com campo opcional "do que é" |
+| `/financeiro/dre` | a DRE que já existe, em versão compacta |
+| `/financeiro/repasse` | o médico vê só o próprio extrato de repasse |
+
+### 4.6 Regras de conciliação (ideia do Bigcapital, escrita do zero)
+
+Uma regra = condições sobre a linha do extrato + ação.
+- Condição: campo (`DESCRICAO`, `VALOR`, `DOCUMENTO`, `FAVORECIDO`) × operador (`CONTEM`, `IGUAL`, `MAIOR`, `MENOR`, `ENTRE`) × valor; as condições se juntam por `TODAS` ou `QUALQUER`.
+- Ação: sugerir conta do plano e centro de custo, ou ignorar a linha (ex.: transferência entre contas da mesma empresa).
+- A regra **sugere**; quem concilia confirma. Regras aprendidas (o analista corrigiu 3 vezes do mesmo jeito) nascem como sugestão de regra, nunca ativas.
+
+### 4.7 Documentos: guarda e LGPD
+
+- Arquivo no Storage privado, servido por URL assinada (como as mídias do Chat).
+- Documento fiscal tem **guarda legal de 5 anos**: o pedido de exclusão do titular (LGPD) anonimiza o vínculo com o paciente, mas não apaga a nota.
+- Chave Pix e documento de pessoa física ficam cifrados (`token-crypto`, como já é feito com os segredos de integração).
+
+### 4.8 Bloqueio de período
+
+Além do mês fechado do plano: `fin_bloqueios_periodo` trava lançamentos até uma data (ex.: "tudo até 31/10 está com o contador"). O sócio pode abrir uma **liberação temporária** de até 24 h, com motivo, e ela fica no histórico.
+
+---
+
+## 5. Motor de precificação
+
+### 5.1 O que ele responde
+
+1. "Quanto devo cobrar por este procedimento para ter X% de margem?"
+2. "Com o preço que pratico, ou com o que o convênio paga, qual é a minha margem de verdade?"
+3. "Qual o menor preço sem prejuízo?" e "Qual o maior desconto que posso dar?"
+4. "Quanto cobrar num pacote de N sessões, e até quanto de desconto?"
+5. "Se eu publicar esta tabela nova, quanto muda a receita do mês, pelo volume real?"
+
+### 5.2 As peças do custo
+
+| Peça | Como entra | De onde vem o dado |
+|---|---|---|
+| **Insumos e materiais** | Σ quantidade × custo unitário × (1 + perda) | cadastro de insumos; estoque do ERP quando existir (`/api/estoque`) |
+| **Sala e estrutura** | minutos (procedimento + preparo e limpeza) × custo por minuto | custo fixo do mês (aluguel, pessoal de apoio, energia, sistemas — vem da DRE) ÷ minutos produtivos (salas × dias × horas × ocupação-alvo). Salas já cadastradas em Relatório › Ocupação |
+| **Repasse ao profissional** | **fixo** → entra no custo; **percentual** → entra nos encargos sobre o preço | regras de repasse (fase Saúde) |
+| **Impostos sobre a receita** | % efetivo sobre o preço | regime da entidade (§5.7) |
+| **Taxa de cartão (MDR)** | média ponderada pelo mix de formas de pagamento | participação de cada forma nas baixas reais; taxa do contrato da adquirente |
+| **Perda** | inadimplência (particular) ou glosa esperada (convênio), % sobre o preço | aging e glosas reais |
+| **Margem desejada** | % líquido sobre o preço | decisão da gestão |
+
+### 5.3 Fórmulas
+
+```
+C  = insumos + sala + repasse_fixo + outros custos diretos          (R$ por atendimento)
+E  = imposto% + MDR% + perda% + repasse% + comissão%                (encargos sobre o preço)
+M  = margem líquida desejada sobre o preço
+
+Preço                    P   = C ÷ (1 − E − M)
+Preço mínimo (margem 0)  P0  = C ÷ (1 − E)
+Margem real a um preço   m   = (P × (1 − E) − C) ÷ P
+Desconto máximo          d   = 1 − P0 ÷ P
+Markup sobre o custo     k   = P ÷ C − 1          (para quem pensa "custo + X%")
+Se 1 − E − M ≤ 0: não existe preço que feche a conta → o motor avisa, não calcula.
+```
+
+Exemplo (calculado com o código da §5.4):
+
+| Item | Valor |
+|---|---|
+| Insumos | R$ 18,00 |
+| Sala: 30 min + 10 de preparo × R$ 1,52/min (R$ 45 mil/mês ÷ 3 salas × 22 dias × 10 h × 75% de ocupação) | R$ 60,61 |
+| **C** | **R$ 78,61** |
+| Simples Nacional, Anexo III, receita de 12 meses R$ 1,2 mi (fator R 33%) → alíquota efetiva | 13,03% |
+| MDR médio (30% Pix, 20% débito a 1%, 50% crédito a 2,9%) | 1,65% |
+| Inadimplência | 1% |
+| Repasse ao médico | 40% do preço |
+| **E** | **55,68%** |
+| Margem desejada | 15% |
+| **Preço** = 78,61 ÷ (1 − 0,5568 − 0,15), arredondado para cima até R$ 10 | **R$ 270,00** (margem real 15,2%) |
+| Preço mínimo sem prejuízo | R$ 177,37 |
+| **O mesmo atendimento pelo convênio que paga R$ 120** (sem MDR, glosa esperada 5%) | **margem −23,5%** |
+
+A última linha é o tipo de resposta que nenhuma planilha da clínica dá hoje: o convênio paga menos do que o atendimento custa.
+
+### 5.4 Código de referência (JavaScript puro, centavos e pontos-base)
+
+Vai para `src/modules/financeiro/core/pricing.ts` (TypeScript, com testes que reproduzem a tabela acima).
+
+```js
+const BP = 10_000; // 100% em pontos-base
+
+/** Custo da sala por minuto, em centavos (com fração). */
+export function custoSalaPorMinuto({ custoFixoMensal, salas, diasMes, horasDia, ocupacaoBp }) {
+  const minutos = (salas * diasMes * horasDia * 60 * ocupacaoBp) / BP;
+  if (minutos <= 0) throw new Error("Capacidade zero: confira salas, dias, horas e ocupação.");
+  return custoFixoMensal / minutos;
+}
+
+/** Taxa de cartão média ponderada pelo mix de formas de pagamento. */
+export function mdrMedioBp(mix /* [{ participacaoBp, mdrBp }] */) {
+  return Math.round(mix.reduce((s, m) => s + m.participacaoBp * m.mdrBp, 0) / BP);
+}
+
+/** Preço de um procedimento, com o rastro de como foi calculado. */
+export function precoProcedimento(p) {
+  const trace = [];
+  const insumos = p.insumos.reduce((s, i) => s + Math.round(i.qtd * i.custoUnit * (1 + (i.perdaBp ?? 0) / BP)), 0);
+  trace.push({ passo: "Insumos", centavos: insumos });
+
+  const minutos = p.duracaoMin + (p.preparoMin ?? 0);
+  const sala = Math.round(minutos * p.custoMinutoSala);
+  trace.push({ passo: `Sala e estrutura (${minutos} min)`, centavos: sala });
+
+  const repasseFixo = p.repasse.tipo === "FIXO" ? p.repasse.valor : 0;
+  if (repasseFixo) trace.push({ passo: "Repasse fixo", centavos: repasseFixo });
+
+  const C = insumos + sala + repasseFixo + (p.outrosCustos ?? 0);
+  const E = p.impostoBp + p.mdrBp + p.perdaBp + (p.repasse.tipo === "PERCENTUAL" ? p.repasse.valor : 0) + (p.comissaoBp ?? 0);
+  trace.push({ passo: "Encargos sobre o preço", bp: E });
+
+  const divisor = BP - E - p.margemBp;
+  if (divisor <= 0) return { ok: false, erro: "Encargos e margem somam 100% ou mais: não existe preço que feche a conta.", C, E, trace };
+
+  const calculado = Math.ceil((C * BP) / divisor);
+  const arred = p.arredondarPara ?? 100; // centavos: 100 = R$ 1, 1000 = R$ 10
+  const preco = Math.ceil(calculado / arred) * arred;
+  const precoMinimo = Math.ceil((C * BP) / (BP - E));
+  return { ok: true, C, E, precoCalculado: calculado, preco, precoMinimo, margemRealBp: margemBp(preco, C, E), descontoMaximoBp: Math.floor((1 - precoMinimo / preco) * BP), trace };
+}
+
+/** Margem líquida sobre o preço, a um preço dado (tabela própria ou do convênio). */
+export function margemBp(preco, C, E) {
+  return Math.round(((preco * (BP - E)) / BP - C) / preco * BP);
+}
+```
+
+### 5.5 Pacotes de sessões
+
+```js
+/** Pacote de N sessões pago antecipado. O preço mínimo supõe que o paciente faz TODAS as
+ *  sessões: sessão não usada pode ter de ser devolvida (Código de Defesa do Consumidor),
+ *  então a "sessão que não acontece" nunca entra como lucro garantido. */
+export function precoPacote({ sessoes, precoSessao, custoSessao, E, descontoBp, margemMinimaBp, parcelas = 1, mdrParceladoBp = 0 }) {
+  const cheio = sessoes * precoSessao;
+  const preco = Math.round((cheio * (BP - descontoBp)) / BP);
+  const Ep = E + (parcelas > 1 ? mdrParceladoBp : 0);   // parcelado no cartão custa mais
+  const custo = sessoes * custoSessao;
+  const precoMinimo = Math.ceil((custo * BP) / (BP - Ep - margemMinimaBp));
+  return {
+    cheio,
+    preco,
+    margemBp: Math.round(((preco * (BP - Ep)) / BP - custo) / preco * BP),
+    precoMinimo,
+    descontoMaximoBp: Math.max(0, Math.floor((1 - precoMinimo / cheio) * BP)),
+    // Receita é reconhecida por sessão realizada (competência), não no dia do pagamento.
+    receitaPorSessao: Math.round(preco / sessoes),
+  };
+}
+```
+
+Regras do pacote:
+- **validade** e política de cancelamento no contrato. O sistema guarda a versão do texto aceito pelo paciente;
+- a **receita entra na DRE por sessão realizada**, não no pagamento. O pagamento antecipado é um adiantamento de cliente, fora da DRE até a sessão acontecer;
+- **parcelado no cartão** usa o MDR da quantidade de parcelas, e a antecipação, se a clínica antecipa;
+- o comparecimento real (o dado da agenda) aparece como **cenário** ("com 90% de comparecimento, a margem seria Y"), nunca como preço mínimo.
+
+### 5.6 Tabela de preços versionada (ideia de Meteroid e Haute)
+
+1. O sócio ou a gestão monta uma **versão rascunho** da tabela (procedimento × particular, com o preço calculado e o preço praticado).
+2. Antes de publicar, o sistema mostra o **impacto**: o volume dos últimos 90 dias por procedimento (agenda ou ERP) × preço novo − preço atual = diferença de receita por mês, e as linhas com margem negativa.
+3. Publicar grava **vigência** (`vigente_desde`). A tabela antiga fica para consulta e as anteriores nunca mudam.
+4. Todo preço da tabela guarda o `trace` do cálculo da época. Quando alguém perguntar "por que este preço?", a resposta está gravada.
+
+### 5.7 Impostos: parâmetros, nunca constantes no código
+
+Tabelas **versionadas por vigência** (`fin_prec_regimes`), porque mudam por lei.
+
+| Regime | Como o motor calcula o % sobre o preço | Observação |
+|---|---|---|
+| **Simples Nacional** | alíquota efetiva = (RBT12 × alíquota nominal − parcela a deduzir) ÷ RBT12. **Anexo III** se o fator R (folha de 12 meses ÷ receita de 12 meses) ≥ 28%; senão **Anexo V** | faixas do Anexo III: 6% / 11,2% / 13,5% / 16% / 21% / 33%; Anexo V: 15,5% / 18% / 19,5% / 20,5% / 23% / 30,5% |
+| **Lucro Presumido (serviços)** | ISS do município (2% a 5%) + PIS 0,65% + COFINS 3% + IRPJ 15% × 32% + CSLL 9% × 32%, com adicional de IRPJ de 10% sobre a base que passar de R$ 20 mil/mês | **serviços hospitalares** podem usar presunção de 8% (IRPJ) e 12% (CSLL) quando cumprem os requisitos; quem decide é o contador |
+| **Profissional PF (carnê-leão)** | tabela progressiva mensal sobre o rendimento menos o livro-caixa | recibo pelo **Receita Saúde** (aplicativo da Receita Federal para profissionais de saúde pessoa física) |
+| **Reforma tributária (CBS/IBS)** | campo próprio na tabela de regime, por vigência | transição a partir de 2026; serviços de saúde têm redução de alíquota prevista. Entra como nova vigência quando o contador confirmar os números |
+
+**Conferir com o contador da entidade antes de publicar qualquer tabela de preços.** O motor faz a conta com os parâmetros que receber e não decide enquadramento fiscal.
+
+---
+
+## 6. DDL PostgreSQL
+
+Convenções, as mesmas das tabelas que já existem:
+- prefixo `fin_` e nomes em português;
+- `id text`: o Prisma gera cuid; o `DEFAULT` abaixo serve para quem rodar o SQL à mão;
+- dinheiro `bigint` em centavos; percentual `int` em pontos-base;
+- `timestamptz`;
+- **RLS ligado em toda tabela**, exigido pela trava do CI. O app acessa pelo papel do servidor, e o RLS sem política fecha o acesso pela chave pública;
+- multi-tenant por `entidade_id` em toda tabela de dado.
+
+**Como isto vira código:** em cada fase, as tabelas da fase entram no `prisma/schema.prisma` e a migration sai de `prisma migrate diff`, sem tocar no banco. Os CHECKs, os índices parciais, os triggers e o RLS entram à mão no `migration.sql`, como foi feito em `20261129010000`. O usuário aplica a migration (`migrate deploy`). **Nunca** com banco *shadow* apontando para produção.
+
+As tabelas `fin_escritorios`, `fin_membros`, `fin_entidades`, `fin_entidade_acessos`, `fin_plano_contas` e `fin_mapeamento_contas` **já existem**. Abaixo estão só as alterações nelas e as tabelas novas.
+
+```sql
+-- ════════════════════════════════════════════════════════════════════════════
+-- 6.0  Ajustes no que já existe (módulo para outras empresas — §3.3)
+-- ════════════════════════════════════════════════════════════════════════════
+ALTER TABLE fin_entidades DROP CONSTRAINT fin_entidades_tipo_check;
+ALTER TABLE fin_entidades ADD CONSTRAINT fin_entidades_tipo_check
+  CHECK (tipo IN ('CLINICA_PJ','PROFISSIONAL_PF','PROFISSIONAL_PJ','EMPRESA_PJ','EMPRESA_PF'));
+ALTER TABLE fin_entidades ADD COLUMN segmento text NOT NULL DEFAULT 'SAUDE'
+  CHECK (segmento IN ('SAUDE','SERVICOS','COMERCIO','OUTRO'));
+
+-- Um plano modelo por segmento (entidade_id NULL = modelo).
+ALTER TABLE fin_plano_contas ADD COLUMN modelo text NOT NULL DEFAULT 'SAUDE';
+DROP INDEX fin_plano_contas_modelo_codigo_key;
+CREATE UNIQUE INDEX fin_plano_contas_modelo_codigo_key ON fin_plano_contas (modelo, codigo) WHERE entidade_id IS NULL;
+
+CREATE TABLE fin_entidade_modulos (
+  entidade_id text NOT NULL REFERENCES fin_entidades(id) ON DELETE CASCADE,
+  modulo text NOT NULL CHECK (modulo IN ('BPO_OPERACAO','PRECIFICACAO','COBRANCA','SAUDE_REPASSE','SAUDE_TISS')),
+  ativo boolean NOT NULL DEFAULT true,
+  ligado_em timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (entidade_id, modulo)
+);
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 6.1  Cadastros
+-- ════════════════════════════════════════════════════════════════════════════
+CREATE TABLE fin_centros_custo (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  nome text NOT NULL,
+  tipo text NOT NULL CHECK (tipo IN ('UNIDADE','ESPECIALIDADE','PROFISSIONAL','SALA','PROJETO','ADMINISTRATIVO')),
+  clinic_room_id text REFERENCES clinic_rooms(id) ON DELETE SET NULL,
+  origem text NOT NULL DEFAULT 'CONECTA', origem_id text,
+  ativo boolean NOT NULL DEFAULT true,
+  UNIQUE (entidade_id, nome)
+);
+
+CREATE TABLE fin_profissionais (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  nome text NOT NULL,
+  nome_na_agenda text,                         -- casa com Appointment.doctorName
+  bridge_medico_id int,                        -- MEDICOS do Firebird
+  user_id text REFERENCES users(id),
+  conselho text,                               -- "CRM-BA 12345"
+  vinculo text CHECK (vinculo IN ('SOCIO','PJ','AUTONOMO_RPA','CLT')),
+  documento_cifrado text, chave_pix_cifrada text,
+  ativo boolean NOT NULL DEFAULT true,
+  UNIQUE (entidade_id, bridge_medico_id)
+);
+
+CREATE TABLE fin_contrapartes (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  tipo text NOT NULL CHECK (tipo IN ('PACIENTE','CLIENTE','CONVENIO','ADQUIRENTE','FORNECEDOR','PROFISSIONAL','ORGAO_PUBLICO','OUTRO')),
+  nome text NOT NULL,
+  documento text,                              -- CNPJ; CPF só cifrado
+  contact_clinic_profile_id text REFERENCES contact_clinic_profiles(id) ON DELETE SET NULL,
+  profissional_id text REFERENCES fin_profissionais(id),
+  registro_ans text,
+  prazo_recebimento_dias int,
+  origem text NOT NULL DEFAULT 'CONECTA', origem_id text,
+  UNIQUE (entidade_id, origem, origem_id)
+);
+CREATE INDEX fin_contrapartes_doc_idx ON fin_contrapartes (entidade_id, documento);
+
+CREATE TABLE fin_contas_bancarias (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  tipo text NOT NULL CHECK (tipo IN ('CORRENTE','POUPANCA','CAIXA_FISICO','ADQUIRENTE','APLICACAO','CARTAO_CREDITO')),
+  banco_codigo text, agencia text, conta text,
+  apelido text NOT NULL,
+  saldo_inicial_centavos bigint NOT NULL DEFAULT 0,
+  saldo_inicial_data date NOT NULL,
+  origem text NOT NULL DEFAULT 'CONECTA', origem_id text,
+  ativo boolean NOT NULL DEFAULT true
+);
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 6.2  Títulos, rateio, parcelas (competência) e movimentos (caixa, append-only)
+-- ════════════════════════════════════════════════════════════════════════════
+CREATE TABLE fin_titulos (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  natureza text NOT NULL CHECK (natureza IN ('RECEBER','PAGAR')),
+  contraparte_id text REFERENCES fin_contrapartes(id),
+  descricao text NOT NULL,
+  documento_numero text,
+  data_emissao date NOT NULL,
+  data_competencia date NOT NULL,
+  valor_centavos bigint NOT NULL CHECK (valor_centavos > 0),
+  status text NOT NULL DEFAULT 'ABERTO' CHECK (status IN ('RASCUNHO','ABERTO','PARCIAL','QUITADO','CANCELADO')),
+  etapa text NOT NULL DEFAULT 'RASCUNHO' CHECK (etapa IN (
+    'RASCUNHO','AGUARDANDO_APROVACAO','REJEITADO','APROVADO','AGENDADO','PAGO','CONCILIADO','CANCELADO',
+    'PREVISTO','FATURADO','A_LIQUIDAR','RECEBIDO',
+    'GUIA_EMITIDA','LOTE_ENVIADO','PAGO_PARCIAL','GLOSADO','EM_RECURSO')),
+  aprovado_por text REFERENCES users(id), aprovado_em timestamptz,
+  aprovacao_regra text,                        -- 'ALCADA' | 'GESTOR' | 'SOCIO_DELEGADO'
+  origem text NOT NULL DEFAULT 'CONECTA' CHECK (origem IN ('CONECTA','NIBO','ERP','AGENDA','TISS','DOCUMENTO','RECORRENCIA','PACOTE')),
+  origem_id text,
+  documento_id text,                           -- FK para fin_documentos (abaixo)
+  appointment_id text REFERENCES appointments(id) ON DELETE SET NULL,
+  bridge_ref text,
+  cancelado_motivo text,
+  versao int NOT NULL DEFAULT 1,
+  criado_por text REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (entidade_id, origem, origem_id)
+);
+CREATE INDEX fin_titulos_fila_idx ON fin_titulos (entidade_id, natureza, etapa);
+CREATE INDEX fin_titulos_comp_idx ON fin_titulos (entidade_id, data_competencia);
+
+CREATE TABLE fin_titulo_rateios (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  titulo_id text NOT NULL REFERENCES fin_titulos(id) ON DELETE CASCADE,
+  conta_id text NOT NULL REFERENCES fin_plano_contas(id),
+  centro_custo_id text REFERENCES fin_centros_custo(id),
+  profissional_id text REFERENCES fin_profissionais(id),
+  valor_centavos bigint NOT NULL CHECK (valor_centavos > 0)
+);
+CREATE INDEX ON fin_titulo_rateios (titulo_id);
+
+CREATE TABLE fin_parcelas (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  titulo_id text NOT NULL REFERENCES fin_titulos(id),
+  numero int NOT NULL,
+  vencimento date NOT NULL,
+  valor_centavos bigint NOT NULL CHECK (valor_centavos > 0),
+  forma text CHECK (forma IN ('PIX','BOLETO','CARTAO_CREDITO','CARTAO_DEBITO','DINHEIRO','TRANSFERENCIA','CONVENIO','DEBITO_AUTOMATICO')),
+  mdr_bp int,
+  valor_liquido_previsto_centavos bigint,
+  linha_digitavel text, pix_txid text, nsu text,
+  status text NOT NULL DEFAULT 'ABERTA' CHECK (status IN ('ABERTA','PARCIAL','QUITADA','CANCELADA')),
+  UNIQUE (titulo_id, numero)
+);
+CREATE INDEX fin_parcelas_aberto_idx ON fin_parcelas (vencimento) WHERE status IN ('ABERTA','PARCIAL');
+CREATE UNIQUE INDEX fin_parcelas_linha_dig_key ON fin_parcelas (linha_digitavel) WHERE linha_digitavel IS NOT NULL; -- boleto duplicado
+
+CREATE TABLE fin_movimentos (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  conta_bancaria_id text NOT NULL REFERENCES fin_contas_bancarias(id),
+  data_caixa date NOT NULL,
+  tipo text NOT NULL CHECK (tipo IN ('BAIXA','TRANSFERENCIA','TARIFA','ANTECIPACAO','AJUSTE','ESTORNO','ADIANTAMENTO')),
+  valor_centavos bigint NOT NULL CHECK (valor_centavos <> 0),     -- + entra, − sai
+  parcela_id text REFERENCES fin_parcelas(id),
+  principal_centavos bigint, juros_centavos bigint DEFAULT 0, multa_centavos bigint DEFAULT 0,
+  desconto_centavos bigint DEFAULT 0, taxa_centavos bigint DEFAULT 0,
+  transferencia_par_id text REFERENCES fin_movimentos(id),
+  estorno_de_id text UNIQUE REFERENCES fin_movimentos(id),
+  comprovante_documento_id text,
+  descricao text,
+  origem text NOT NULL DEFAULT 'CONECTA', origem_id text,
+  criado_por text REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (entidade_id, origem, origem_id)
+);
+CREATE INDEX fin_movimentos_conta_idx ON fin_movimentos (conta_bancaria_id, data_caixa);
+
+CREATE TABLE fin_recorrencias (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  natureza text NOT NULL CHECK (natureza IN ('RECEBER','PAGAR')),
+  contraparte_id text REFERENCES fin_contrapartes(id),
+  descricao text NOT NULL,
+  valor_centavos bigint NOT NULL CHECK (valor_centavos > 0),
+  frequencia text NOT NULL CHECK (frequencia IN ('MENSAL','BIMESTRAL','TRIMESTRAL','SEMESTRAL','ANUAL','SEMANAL')),
+  dia_vencimento int CHECK (dia_vencimento BETWEEN 1 AND 31),   -- 31 = último dia do mês
+  dia_util boolean NOT NULL DEFAULT false,                       -- empurra para o próximo dia útil
+  rateio jsonb NOT NULL,                                         -- [{conta_id, centro_custo_id, bp}]
+  inicio date NOT NULL, fim date,
+  proxima_geracao date NOT NULL,
+  ativa boolean NOT NULL DEFAULT true
+);
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 6.3  Caixa de entrada, fluxo e aprovação (§4)
+-- ════════════════════════════════════════════════════════════════════════════
+CREATE TABLE fin_documentos (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  canal text NOT NULL CHECK (canal IN ('WHATSAPP','PORTAL','UPLOAD','EMAIL','NIBO')),
+  tipo text CHECK (tipo IN ('BOLETO','NFSE','NFE','RECIBO','COMPROVANTE','FATURA_CARTAO','CONTRATO','OUTRO')),
+  storage_path text NOT NULL,
+  sha256 text NOT NULL,
+  enviado_por_user_id text REFERENCES users(id),
+  enviado_por_telefone text,                   -- canal WhatsApp
+  extraido jsonb,                              -- {valor, vencimento, linha_digitavel, cnpj_emissor, numero}
+  confianca_bp int,
+  status text NOT NULL DEFAULT 'RECEBIDO' CHECK (status IN ('RECEBIDO','LIDO','PENDENTE_INFO','CLASSIFICADO','DUPLICADO','DESCARTADO')),
+  pendencia_texto text,
+  titulo_id text REFERENCES fin_titulos(id),
+  guarda_ate date,                             -- guarda legal (documento fiscal: 5 anos)
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (entidade_id, sha256)
+);
+CREATE INDEX fin_documentos_fila_idx ON fin_documentos (entidade_id, status, created_at);
+ALTER TABLE fin_titulos ADD CONSTRAINT fin_titulos_documento_fk FOREIGN KEY (documento_id) REFERENCES fin_documentos(id) ON DELETE SET NULL;
+ALTER TABLE fin_movimentos ADD CONSTRAINT fin_movimentos_comprovante_fk FOREIGN KEY (comprovante_documento_id) REFERENCES fin_documentos(id) ON DELETE SET NULL;
+
+CREATE TABLE fin_eventos (                     -- histórico de etapas (append-only)
+  id bigserial PRIMARY KEY,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  alvo text NOT NULL CHECK (alvo IN ('TITULO','DOCUMENTO','CONCILIACAO','FECHAMENTO','TABELA_PRECO')),
+  alvo_id text NOT NULL,
+  evento text NOT NULL,
+  de text, para text,
+  papel text NOT NULL,
+  user_id text REFERENCES users(id),           -- null = SISTEMA
+  motivo text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX fin_eventos_alvo_idx ON fin_eventos (alvo, alvo_id, created_at);
+
+CREATE TABLE fin_alcadas (
+  entidade_id text PRIMARY KEY REFERENCES fin_entidades(id) ON DELETE CASCADE,
+  aprova_sozinho_ate_centavos bigint NOT NULL DEFAULT 0,      -- 0 = tudo passa pelo gestor
+  so_contraparte_conhecida boolean NOT NULL DEFAULT true,
+  exige_2fa_acima_centavos bigint NOT NULL DEFAULT 1000000,   -- R$ 10 mil
+  socio_aprova boolean NOT NULL DEFAULT false,                -- cliente delegou aprovação ao escritório
+  updated_by text REFERENCES users(id),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 6.4  Conciliação
+-- ════════════════════════════════════════════════════════════════════════════
+CREATE TABLE fin_extrato_importacoes (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  conta_bancaria_id text NOT NULL REFERENCES fin_contas_bancarias(id),
+  formato text NOT NULL CHECK (formato IN ('OFX','CSV','PDF','NIBO','API')),
+  arquivo_nome text, arquivo_sha256 text,
+  periodo_inicio date, periodo_fim date,
+  saldo_final_banco_centavos bigint,           -- base da prova "diferença = 0"
+  importado_por text REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (conta_bancaria_id, arquivo_sha256)
+);
+
+CREATE TABLE fin_extrato_linhas (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  importacao_id text NOT NULL REFERENCES fin_extrato_importacoes(id),
+  conta_bancaria_id text NOT NULL REFERENCES fin_contas_bancarias(id),
+  fitid text NOT NULL,
+  data date NOT NULL,
+  valor_centavos bigint NOT NULL,
+  descricao text, documento text, pix_e2e_id text,
+  status text NOT NULL DEFAULT 'PENDENTE' CHECK (status IN ('PENDENTE','SUGERIDA','CONCILIADA','IGNORADA')),
+  regra_id text,                               -- regra que sugeriu
+  UNIQUE (conta_bancaria_id, fitid)
+);
+CREATE INDEX fin_extrato_pend_idx ON fin_extrato_linhas (conta_bancaria_id, data) WHERE status IN ('PENDENTE','SUGERIDA');
+
+CREATE TABLE fin_regras_conciliacao (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  nome text NOT NULL,
+  ordem int NOT NULL DEFAULT 100,
+  conta_bancaria_id text REFERENCES fin_contas_bancarias(id),  -- null = todas
+  sentido text NOT NULL DEFAULT 'AMBOS' CHECK (sentido IN ('ENTRADA','SAIDA','AMBOS')),
+  juncao text NOT NULL DEFAULT 'TODAS' CHECK (juncao IN ('TODAS','QUALQUER')),
+  condicoes jsonb NOT NULL,                    -- [{campo, operador, valor}]
+  acao text NOT NULL CHECK (acao IN ('SUGERIR_CONTA','IGNORAR')),
+  conta_id text REFERENCES fin_plano_contas(id),
+  centro_custo_id text REFERENCES fin_centros_custo(id),
+  origem text NOT NULL DEFAULT 'MANUAL' CHECK (origem IN ('MANUAL','APRENDIDA')),
+  ativa boolean NOT NULL DEFAULT false,        -- aprendida nasce desligada
+  acertos int NOT NULL DEFAULT 0
+);
+ALTER TABLE fin_extrato_linhas ADD CONSTRAINT fin_extrato_linhas_regra_fk FOREIGN KEY (regra_id) REFERENCES fin_regras_conciliacao(id) ON DELETE SET NULL;
+
+CREATE TABLE fin_conciliacoes (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  grupo_id text NOT NULL,                      -- N linhas ↔ M movimentos
+  extrato_linha_id text REFERENCES fin_extrato_linhas(id),
+  movimento_id text REFERENCES fin_movimentos(id),
+  regra text NOT NULL CHECK (regra IN ('REFERENCIA','VALOR_DATA','TRANSPOSICAO','AGRUPAMENTO','REGRA','MANUAL','IA')),
+  confianca_bp int,
+  preparado_por text REFERENCES users(id),
+  revisado_por text REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  desfeita_em timestamptz,
+  CHECK (revisado_por IS NULL OR revisado_por <> preparado_por)
+);
+CREATE INDEX ON fin_conciliacoes (grupo_id);
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 6.5  Fechamento e bloqueio de período
+-- ════════════════════════════════════════════════════════════════════════════
+CREATE TABLE fin_fechamentos_mensais (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  competencia char(7) NOT NULL CHECK (competencia ~ '^\d{4}-\d{2}$'),
+  status text NOT NULL DEFAULT 'ABERTO' CHECK (status IN ('ABERTO','EM_FECHAMENTO','FECHADO','REABERTO')),
+  fechado_por text REFERENCES users(id), fechado_em timestamptz,
+  revisado_por text REFERENCES users(id),
+  snapshot jsonb,
+  reaberto_motivo text,
+  UNIQUE (entidade_id, competencia)
+);
+
+CREATE TABLE fin_bloqueios_periodo (
+  entidade_id text PRIMARY KEY REFERENCES fin_entidades(id) ON DELETE CASCADE,
+  bloqueado_ate date NOT NULL,
+  liberado_ate timestamptz,                    -- liberação temporária (≤ 24 h)
+  liberado_motivo text,
+  liberado_por text REFERENCES users(id),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 6.6  Precificação (§5)
+-- ════════════════════════════════════════════════════════════════════════════
+CREATE TABLE fin_prec_regimes (                -- parâmetros fiscais por vigência
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  vigente_desde date NOT NULL,
+  regime text NOT NULL CHECK (regime IN ('SIMPLES','PRESUMIDO','REAL','PF_CARNE_LEAO')),
+  rbt12_centavos bigint,                       -- Simples
+  folha12_centavos bigint,                     -- Simples: fator R
+  iss_bp int,                                  -- Presumido
+  presuncao_irpj_bp int DEFAULT 3200, presuncao_csll_bp int DEFAULT 3200,
+  cbs_ibs_bp int,                              -- reforma tributária, quando houver
+  aliquota_efetiva_bp int NOT NULL,            -- resultado gravado (com o cálculo em trace)
+  trace jsonb NOT NULL,
+  conferido_por_contador boolean NOT NULL DEFAULT false,
+  UNIQUE (entidade_id, vigente_desde)
+);
+
+CREATE TABLE fin_prec_parametros (             -- custo fixo, capacidade, mix de pagamento
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  vigente_desde date NOT NULL,
+  custo_fixo_mensal_centavos bigint NOT NULL,  -- sugerido pela DRE (média 3 meses)
+  salas int NOT NULL CHECK (salas > 0),
+  dias_mes int NOT NULL CHECK (dias_mes BETWEEN 1 AND 31),
+  horas_dia int NOT NULL CHECK (horas_dia BETWEEN 1 AND 24),
+  ocupacao_bp int NOT NULL CHECK (ocupacao_bp BETWEEN 1 AND 10000),
+  mix_pagamento jsonb NOT NULL,                -- [{forma, participacao_bp, mdr_bp}]
+  perda_particular_bp int NOT NULL DEFAULT 0,
+  margem_alvo_bp int NOT NULL DEFAULT 1500,
+  UNIQUE (entidade_id, vigente_desde)
+);
+
+CREATE TABLE fin_prec_insumos (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  nome text NOT NULL,
+  unidade text NOT NULL,                       -- un, ml, par, caixa
+  custo_unit_centavos bigint NOT NULL CHECK (custo_unit_centavos >= 0),
+  perda_bp int NOT NULL DEFAULT 0,
+  origem text NOT NULL DEFAULT 'CONECTA', origem_id text,   -- estoque do ERP
+  ativo boolean NOT NULL DEFAULT true,
+  UNIQUE (entidade_id, origem, origem_id)
+);
+
+CREATE TABLE fin_prec_procedimentos (          -- ficha técnica do procedimento
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  nome text NOT NULL,
+  codigo_tuss text,
+  bridge_procedimento_id text,                 -- procedimento do ERP
+  duracao_min int NOT NULL CHECK (duracao_min > 0),
+  preparo_min int NOT NULL DEFAULT 0,
+  repasse_tipo text CHECK (repasse_tipo IN ('PERCENTUAL','FIXO')),
+  repasse_valor int,                           -- bp se PERCENTUAL; centavos se FIXO
+  outros_custos_centavos bigint NOT NULL DEFAULT 0,
+  ativo boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE fin_prec_procedimento_insumos (
+  procedimento_id text NOT NULL REFERENCES fin_prec_procedimentos(id) ON DELETE CASCADE,
+  insumo_id text NOT NULL REFERENCES fin_prec_insumos(id),
+  quantidade numeric(12,4) NOT NULL CHECK (quantidade > 0),
+  PRIMARY KEY (procedimento_id, insumo_id)
+);
+
+CREATE TABLE fin_prec_tabelas (                -- versão da tabela de preços
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  nome text NOT NULL,                          -- "Particular 2027"
+  status text NOT NULL DEFAULT 'RASCUNHO' CHECK (status IN ('RASCUNHO','PUBLICADA','ARQUIVADA')),
+  vigente_desde date,
+  impacto jsonb,                               -- simulação no volume dos últimos 90 dias
+  publicada_por text REFERENCES users(id), publicada_em timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX fin_prec_tabela_vigente_key ON fin_prec_tabelas (entidade_id, nome, vigente_desde) WHERE status = 'PUBLICADA';
+
+CREATE TABLE fin_prec_tabela_itens (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  tabela_id text NOT NULL REFERENCES fin_prec_tabelas(id) ON DELETE CASCADE,
+  procedimento_id text REFERENCES fin_prec_procedimentos(id),
+  pacote_id text,                              -- FK abaixo
+  preco_calculado_centavos bigint NOT NULL,
+  preco_praticado_centavos bigint NOT NULL CHECK (preco_praticado_centavos > 0),
+  margem_bp int NOT NULL,
+  trace jsonb NOT NULL,                        -- como o preço foi calculado na época
+  CHECK ((procedimento_id IS NULL) <> (pacote_id IS NULL))
+);
+
+CREATE TABLE fin_prec_pacotes (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  nome text NOT NULL,
+  procedimento_id text NOT NULL REFERENCES fin_prec_procedimentos(id),
+  sessoes int NOT NULL CHECK (sessoes BETWEEN 2 AND 100),
+  desconto_bp int NOT NULL DEFAULT 0 CHECK (desconto_bp BETWEEN 0 AND 9000),
+  validade_dias int NOT NULL DEFAULT 180,
+  parcelas_max int NOT NULL DEFAULT 1,
+  politica_cancelamento text NOT NULL,         -- texto aceito pelo paciente (versão no contrato)
+  ativo boolean NOT NULL DEFAULT true
+);
+ALTER TABLE fin_prec_tabela_itens ADD CONSTRAINT fin_prec_item_pacote_fk FOREIGN KEY (pacote_id) REFERENCES fin_prec_pacotes(id);
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 6.7  Pacote Saúde: repasse, guias e glosas (fase S)
+-- ════════════════════════════════════════════════════════════════════════════
+CREATE TABLE fin_regras_repasse (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  profissional_id text NOT NULL REFERENCES fin_profissionais(id),
+  procedimento text,                           -- TUSS ou nome; null = qualquer
+  convenio_id text REFERENCES fin_contrapartes(id),   -- null = qualquer (particular incluso)
+  tipo text NOT NULL CHECK (tipo IN ('PERCENTUAL','FIXO')),
+  percentual_bp int, valor_fixo_centavos bigint,
+  base text NOT NULL DEFAULT 'BRUTO' CHECK (base IN ('BRUTO','LIQUIDO')),
+  gatilho text NOT NULL DEFAULT 'RECEBIDO' CHECK (gatilho IN ('FATURADO','RECEBIDO')),
+  deduz_mdr boolean NOT NULL DEFAULT false,
+  deduz_imposto_bp int NOT NULL DEFAULT 0,
+  vigente_desde date NOT NULL, vigente_ate date,
+  prioridade int NOT NULL DEFAULT 100,         -- a regra mais específica vence
+  CHECK ((tipo = 'PERCENTUAL' AND percentual_bp IS NOT NULL) OR (tipo = 'FIXO' AND valor_fixo_centavos IS NOT NULL))
+);
+
+CREATE TABLE fin_repasses (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  profissional_id text NOT NULL REFERENCES fin_profissionais(id),
+  competencia char(7) NOT NULL,
+  status text NOT NULL DEFAULT 'ABERTO' CHECK (status IN ('ABERTO','CONFERIDO','APROVADO','PAGO')),
+  titulo_pagar_id text REFERENCES fin_titulos(id),
+  UNIQUE (entidade_id, profissional_id, competencia)
+);
+
+CREATE TABLE fin_repasse_itens (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  repasse_id text NOT NULL REFERENCES fin_repasses(id) ON DELETE CASCADE,
+  titulo_receber_id text REFERENCES fin_titulos(id),
+  guia_id text,
+  regra_id text NOT NULL REFERENCES fin_regras_repasse(id),
+  base_centavos bigint NOT NULL,
+  valor_centavos bigint NOT NULL,              -- negativo = estorno por glosa
+  estorno_de_id text REFERENCES fin_repasse_itens(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE fin_guias_tiss (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  convenio_id text NOT NULL REFERENCES fin_contrapartes(id),
+  numero_guia text NOT NULL, lote text,
+  data_atendimento date NOT NULL, data_envio date,
+  profissional_id text REFERENCES fin_profissionais(id),
+  valor_apresentado_centavos bigint NOT NULL,
+  valor_pago_centavos bigint NOT NULL DEFAULT 0,
+  valor_glosado_centavos bigint NOT NULL DEFAULT 0,
+  titulo_id text REFERENCES fin_titulos(id),
+  origem text NOT NULL DEFAULT 'CONECTA', origem_id text,
+  UNIQUE (entidade_id, convenio_id, numero_guia)
+);
+ALTER TABLE fin_repasse_itens ADD CONSTRAINT fin_repasse_itens_guia_fk FOREIGN KEY (guia_id) REFERENCES fin_guias_tiss(id);
+
+CREATE TABLE fin_glosas (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  guia_id text NOT NULL REFERENCES fin_guias_tiss(id),
+  codigo_motivo_tiss text, motivo text,
+  valor_centavos bigint NOT NULL CHECK (valor_centavos > 0),
+  status text NOT NULL DEFAULT 'ABERTA' CHECK (status IN ('ABERTA','RECURSO','RECUPERADA','ACEITA')),
+  prazo_recurso date,
+  recuperado_centavos bigint NOT NULL DEFAULT 0
+);
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 6.8  Auditoria e travas no banco
+-- ════════════════════════════════════════════════════════════════════════════
+CREATE TABLE fin_auditoria (                   -- append-only
+  id bigserial PRIMARY KEY,
+  entidade_id text,
+  user_id text,
+  tabela text NOT NULL,
+  registro_id text NOT NULL,
+  acao text NOT NULL CHECK (acao IN ('INSERT','UPDATE','DELETE')),
+  antes jsonb, depois jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX fin_auditoria_reg_idx ON fin_auditoria (tabela, registro_id, created_at);
+
+-- Quem fez: a action abre a transação com  SELECT set_config('app.user_id', $1, true)
+CREATE OR REPLACE FUNCTION fin_auditar() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r jsonb := to_jsonb(COALESCE(NEW, OLD));
+BEGIN
+  INSERT INTO fin_auditoria (entidade_id, user_id, tabela, registro_id, acao, antes, depois)
+  VALUES (r->>'entidade_id', nullif(current_setting('app.user_id', true), ''), TG_TABLE_NAME, r->>'id', TG_OP,
+          CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END,
+          CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END);
+  RETURN COALESCE(NEW, OLD);
+END $$;
+
+CREATE TRIGGER fin_titulos_audit AFTER INSERT OR UPDATE OR DELETE ON fin_titulos FOR EACH ROW EXECUTE FUNCTION fin_auditar();
+CREATE TRIGGER fin_parcelas_audit AFTER INSERT OR UPDATE OR DELETE ON fin_parcelas FOR EACH ROW EXECUTE FUNCTION fin_auditar();
+CREATE TRIGGER fin_alcadas_audit AFTER INSERT OR UPDATE OR DELETE ON fin_alcadas FOR EACH ROW EXECUTE FUNCTION fin_auditar();
+CREATE TRIGGER fin_regras_repasse_audit AFTER INSERT OR UPDATE OR DELETE ON fin_regras_repasse FOR EACH ROW EXECUTE FUNCTION fin_auditar();
+CREATE TRIGGER fin_prec_tabela_itens_audit AFTER INSERT OR UPDATE OR DELETE ON fin_prec_tabela_itens FOR EACH ROW EXECUTE FUNCTION fin_auditar();
+CREATE TRIGGER fin_contas_bancarias_audit AFTER INSERT OR UPDATE OR DELETE ON fin_contas_bancarias FOR EACH ROW EXECUTE FUNCTION fin_auditar();
+
+-- Livros que só crescem: movimento, evento e auditoria não mudam nem somem.
+CREATE OR REPLACE FUNCTION fin_somente_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION '% é só de inclusão: corrija com um estorno', TG_TABLE_NAME;
+END $$;
+CREATE TRIGGER fin_movimentos_imutavel BEFORE UPDATE OR DELETE ON fin_movimentos FOR EACH ROW EXECUTE FUNCTION fin_somente_insert();
+CREATE TRIGGER fin_eventos_imutavel BEFORE UPDATE OR DELETE ON fin_eventos FOR EACH ROW EXECUTE FUNCTION fin_somente_insert();
+CREATE TRIGGER fin_auditoria_imutavel BEFORE UPDATE OR DELETE ON fin_auditoria FOR EACH ROW EXECUTE FUNCTION fin_somente_insert();
+
+-- Mês fechado e período bloqueado recusam lançamento.
+CREATE OR REPLACE FUNCTION fin_checar_periodo() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE d date; b record;
+BEGIN
+  -- A coluna de data vem como argumento do gatilho: cada tabela tem a sua (data_caixa ou data_competencia).
+  d := (to_jsonb(NEW) ->> TG_ARGV[0])::date;
+  IF EXISTS (SELECT 1 FROM fin_fechamentos_mensais f
+             WHERE f.entidade_id = NEW.entidade_id AND f.competencia = to_char(d, 'YYYY-MM') AND f.status = 'FECHADO') THEN
+    RAISE EXCEPTION 'Mês % fechado: o ajuste entra no mês aberto', to_char(d, 'MM/YYYY');
+  END IF;
+  SELECT * INTO b FROM fin_bloqueios_periodo WHERE entidade_id = NEW.entidade_id;
+  IF FOUND AND d <= b.bloqueado_ate AND (b.liberado_ate IS NULL OR b.liberado_ate < now()) THEN
+    RAISE EXCEPTION 'Período bloqueado até %', to_char(b.bloqueado_ate, 'DD/MM/YYYY');
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER fin_titulos_periodo BEFORE INSERT OR UPDATE ON fin_titulos FOR EACH ROW EXECUTE FUNCTION fin_checar_periodo('data_competencia');
+CREATE TRIGGER fin_movimentos_periodo BEFORE INSERT ON fin_movimentos FOR EACH ROW EXECUTE FUNCTION fin_checar_periodo('data_caixa');
+
+-- Rateio soma o valor do título (checado no fim da transação).
+CREATE OR REPLACE FUNCTION fin_checar_rateio() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE t text := COALESCE(NEW.titulo_id, OLD.titulo_id); soma bigint; valor bigint;
+BEGIN
+  SELECT valor_centavos INTO valor FROM fin_titulos WHERE id = t;
+  IF valor IS NULL THEN RETURN NULL; END IF;  -- título apagado (cascade)
+  SELECT COALESCE(sum(valor_centavos), 0) INTO soma FROM fin_titulo_rateios WHERE titulo_id = t;
+  IF soma <> valor THEN RAISE EXCEPTION 'Rateio (%) diferente do valor do título (%)', soma, valor; END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER fin_rateio_soma AFTER INSERT OR UPDATE OR DELETE ON fin_titulo_rateios
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fin_checar_rateio();
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 6.9  RLS em todas (a trava do CI exige no mesmo arquivo do CREATE TABLE)
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$ DECLARE t text; BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'fin_entidade_modulos','fin_centros_custo','fin_profissionais','fin_contrapartes','fin_contas_bancarias',
+    'fin_titulos','fin_titulo_rateios','fin_parcelas','fin_movimentos','fin_recorrencias',
+    'fin_documentos','fin_eventos','fin_alcadas',
+    'fin_extrato_importacoes','fin_extrato_linhas','fin_regras_conciliacao','fin_conciliacoes',
+    'fin_fechamentos_mensais','fin_bloqueios_periodo',
+    'fin_prec_regimes','fin_prec_parametros','fin_prec_insumos','fin_prec_procedimentos','fin_prec_procedimento_insumos',
+    'fin_prec_tabelas','fin_prec_tabela_itens','fin_prec_pacotes',
+    'fin_regras_repasse','fin_repasses','fin_repasse_itens','fin_guias_tiss','fin_glosas','fin_auditoria']
+  LOOP EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t); END LOOP;
+END $$;
+```
+
+Observação para a trava do CI: ela procura `ENABLE ROW LEVEL SECURITY` **por tabela**. Nas migrations reais, vale escrever uma linha `ALTER TABLE ... ENABLE ROW LEVEL SECURITY;` por tabela em vez do bloco `DO`, ou ajustar a trava para entender o bloco.
+
+---
+
+## 7. Roteiro em entregas pequenas
+
+Cada entrega termina no ar, com testes, e o usuário aplica a migration quando houver.
+
+### Agora (sem dependência externa)
+
+| # | Entrega | Pronto quando |
+|---|---|---|
+| **S0** | Verificação em duas etapas para BPO e gestor (tela e obrigatoriedade) | login BPO de teste só entra com código |
+| **M0** | Módulo com fronteira: `src/lib/fin` → `src/modules/financeiro/core`, trava de importação no CI, `segmento` + plano modelo por segmento + `fin_entidade_modulos` | testes verdes; a trava falha se `core` importar código de clínica |
+| **P1** | Precificação, cálculo: `pricing.ts` + testes que reproduzem a tabela da §5.3; tabelas `fin_prec_regimes` e `fin_prec_parametros` | o exemplo da §5.3 sai igual no teste |
+| **P2** | Ficha técnica do procedimento (insumos, minutos, repasse) e calculadora em `/bpo/[ent]/precificacao` e no Relatório da clínica, com o rastro do cálculo | gestão da demo calcula o preço de 3 procedimentos |
+| **P3** | Custo fixo sugerido pela DRE (média de 3 meses) e mix de pagamento pelas baixas reais | parâmetros preenchidos sozinhos na Santa Clara (até ago/26) |
+| **P4** | Convênio × custo: margem por procedimento com o valor que cada convênio paga (guias do ERP) | lista "convênios que pagam menos que o custo" |
+| **P5** | Pacotes | pacote de 10 sessões com desconto máximo |
+| **P6** | Tabela versionada + simulação de impacto + publicar | publicar mostra diferença de receita e linhas com margem negativa |
+
+### Fase BPO (depende dos prints e da exportação do Nibo, §2.2)
+
+| # | Entrega | Pronto quando |
+|---|---|---|
+| B1 | Cadastros: contas bancárias, contrapartes, centros de custo | analista cadastra um cliente de teste |
+| B2 | Títulos a pagar manuais + `workflow.ts` + alçada + portal `/financeiro/aprovar` | gestor de teste aprova pelo celular; evento gravado |
+| B3 | Caixa de entrada: upload e foto no portal, depois WhatsApp; extração (linha digitável por algoritmo, XML de NFS-e, IA no resto) | boleto por foto vira título em rascunho com os dados certos |
+| B4 | Baixa, comprovante, extrato OFX, conciliação em passes + regras + prova "diferença = 0" | um mês real de um cliente conciliado com diferença zero |
+| B5 | Recorrências, parcelas, contas a receber, régua de cobrança pelo WhatsApp | aluguel gerado sozinho; lembrete de parcela vencida enviado |
+| B6 | `/bpo/hoje` e fechamento mensal com os três portões | mês de teste fechado e travado |
+| B7 | Importador do Nibo e migração cliente a cliente (mês em paralelo, diferença zero, corte por data) | primeiro cliente fora do Nibo |
+
+### Fase Saúde
+
+| # | Entrega |
+|---|---|
+| H1 | Repasse médico: regras, extrato do profissional, aprovação, título a pagar |
+| H2 | Guias TISS e glosas, com estorno do repasse por glosa e prazo médio por convênio |
+| H3 | NFS-e (PJ) e Receita Saúde (PF) **por parceiro**; nunca integração própria com prefeitura |
+
+### Fora deste plano
+
+Boleto e Pix com baixa automática, Open Finance e remessa CNAB entram por parceiro, quando a migração do Nibo pedir.
+
+**Ordem recomendada:** S0 → M0 → P1 a P3. A precificação não depende do livro-razão: usa a DRE e a ponte que já funcionam, e entrega valor para as clínicas agora, enquanto a fase BPO espera os insumos do Nibo.
+
+---
+
+## 8. Riscos
+
+| Risco | Cuidado |
+|---|---|
+| Copiar código AGPL sem perceber | Regra da §2.1; revisão de PR procura trechos colados; nenhum repositório AGPL clonado dentro do projeto |
+| Aprovar pagamento pelo celular de outra pessoa | aprovação só no portal logado; verificação em duas etapas acima da alçada (§4.3) |
+| Preço errado por imposto desatualizado | regime por vigência, com campo "conferido pelo contador" obrigatório para publicar a tabela |
+| Lançamento em dois sistemas (Nibo, ERP e Conecta) | uma fonte por entidade (plano §3.2), `UNIQUE (entidade_id, origem, origem_id)` |
+| Pacote vendido abaixo do custo | preço mínimo com 100% de comparecimento; desconto máximo calculado |
+| Dado financeiro de várias empresas num login só | papel por escritório, RLS, histórico de etapas e auditoria imutáveis |
+
+---
+
+## Fontes desta análise
+
+Repositórios lidos em 30/11/2026 em pasta temporária, sem executar nenhum script, apagados ao final: `ribato22/BillKu` (`prisma/schema.prisma`), `ilab4/gestao-financeira` (migrations), `GravetoGeek/smarteconomy`, `GZimbra/PriceOps` (`assets/js/script.js`), `junioweb/precificacao` (`README.md`, `swagger.yaml`), `r69shabh/pricing-calculator` (`models.py`, `routes/tool_routes.py`), `PricingFrontier/haute` (`README.md`). Bigcapital, InvoiceShelf e Meteroid foram consultados pela API do GitHub (lista de módulos e tipos), sem clonar. Licenças conferidas no arquivo `LICENSE` de cada um. Nibo: [docs/analise-nibo-funcionalidades.md](docs/analise-nibo-funcionalidades.md) (28/11) e os prints pedidos na §2.2.
