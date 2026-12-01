@@ -1,4 +1,4 @@
-import { ManagerOnly, currentUserIsManager } from "@/components/clinic/manager-only";
+import { ManagerOnly, currentUserCan, currentUserIsManager } from "@/components/clinic/manager-only";
 import { PageHeader } from "@/components/clinic/page-header";
 import { TvSettings } from "@/components/clinic/tv-settings";
 import { getTickerSettings, getTvBackgroundSetting, getTvLogoSetting, getTvSettings, listTvMedia } from "@/actions/tv-call";
@@ -17,9 +17,11 @@ export const metadata = { title: "TV da sala de espera" };
 export const dynamic = "force-dynamic";
 
 export default async function TvSettingsPage() {
-  if (!(await currentUserIsManager())) return <ManagerOnly />;
+  // Recepção também gera o link e põe os vídeos (01/12); senhas e ponto da clínica seguem só gestão.
+  if (!(await currentUserCan("tv"))) return <ManagerOnly />;
+  const manager = await currentUserIsManager();
   const today = todayInBahia();
-  const [settings, agenda, media, fence, services, ticker, background, logo] = await Promise.all([getTvSettings(), getAgenda(addDays(today, -7), addDays(today, 7)).catch(() => null), listTvMedia().catch(() => []), getArrivalFence(), listQueueServicesAdmin(), getTickerSettings(), getTvBackgroundSetting(), getTvLogoSetting().catch(() => null)]);
+  const [settings, agenda, media, fence, services, ticker, background, logo] = await Promise.all([getTvSettings(), getAgenda(addDays(today, -7), addDays(today, 7)).catch(() => null), listTvMedia().catch(() => []), manager ? getArrivalFence() : null, manager ? listQueueServicesAdmin() : null, getTickerSettings(), getTvBackgroundSetting(), getTvLogoSetting().catch(() => null)]);
   // Médicos com agenda nas últimas/próximas 2 semanas (o nome vem igual ao da ponte).
   const doctors = [...new Set((agenda?.items ?? []).map((i) => i.doctor?.trim()).filter((d): d is string => !!d))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   return (
@@ -30,8 +32,8 @@ export default async function TvSettingsPage() {
           subtitle="Painel que mostra e anuncia em voz alta o paciente chamado. Abra o link da TV num mini PC, Raspberry ou no navegador da Smart TV."
         />
         <TvSettings initial={settings} doctors={doctors} />
-        <QueueServicesSettings initial={services} />
-        <ArrivalFenceSettings initial={fence} />
+        {services && <QueueServicesSettings initial={services} />}
+        {fence && <ArrivalFenceSettings initial={fence} />}
         <TvLogoSettings initial={logo} />
         <TvMediaSettings initial={media} />
         <TvTickerSettings initial={ticker} />

@@ -23,6 +23,12 @@ describe("can", () => {
     expect(can("MEDICO", "chamar")).toBe(true);
     for (const p of ["atendimento", "ficha.ver", "disparos", "relatorios", "config"] as const) expect(can("MEDICO", p)).toBe(false);
   });
+  it("TV da sala de espera (link, vídeos do YouTube): recepção e gestão; marketing e médico não (pedido 01/12)", () => {
+    expect(can("RECEPCAO", "tv")).toBe(true);
+    expect(can("GESTAO", "tv")).toBe(true);
+    expect(can("MARKETING", "tv")).toBe(false);
+    expect(can("MEDICO", "tv")).toBe(false);
+  });
   it("recepção também chama na TV; marketing não", () => {
     expect(can("RECEPCAO", "chamar")).toBe(true);
     expect(can("MARKETING", "chamar")).toBe(false);

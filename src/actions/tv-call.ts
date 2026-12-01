@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireClinicManager, requireClinicPermission } from "@/lib/session";
+import { requireClinicPermission } from "@/lib/session";
 import { tvTopicFor } from "@/lib/realtime-server";
 import { createPatientCall, issueTvDisplay, recentCalls, resolveTvDisplay, toTvCall } from "@/lib/tv-call-server";
 import { doctorKey, type TvCall } from "@/lib/tv-call";
@@ -28,7 +28,7 @@ export async function callPatientOnTv(input: {
 
 /** Salas fixas + TVs da clínica (tela Configurações › TV da sala de espera). */
 export async function getTvSettings() {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   const [rooms, displays] = await Promise.all([
     prisma.doctorRoom.findMany({ where: { clinicId }, orderBy: { doctor: "asc" } }),
     prisma.tvDisplay.findMany({ where: { clinicId, revokedAt: null }, orderBy: { createdAt: "asc" } }),
@@ -40,7 +40,7 @@ export async function getTvSettings() {
 }
 
 export async function saveDoctorRoom(input: { doctor: string; room: string }) {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   const doctor = input.doctor.trim();
   const room = input.room.trim().slice(0, 40);
   if (!doctor) throw new Error("Escolha o médico.");
@@ -60,7 +60,7 @@ export async function saveDoctorRoom(input: { doctor: string; room: string }) {
 
 /** Gera o link da TV. O endereço completo só aparece agora — guarde ou gere outro. */
 export async function createTvLink(name: string, kind: "TV" | "TOTEM" | "QR" = "TV"): Promise<{ id: string; url: string }> {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   const k = kind === "TOTEM" || kind === "QR" ? kind : "TV";
   const { id, raw } = await issueTvDisplay(clinicId, name, k);
   revalidatePath("/clinic/tv");
@@ -68,7 +68,7 @@ export async function createTvLink(name: string, kind: "TV" | "TOTEM" | "QR" = "
 }
 
 export async function revokeTvLink(id: string) {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   await prisma.tvDisplay.updateMany({ where: { id, clinicId, revokedAt: null }, data: { revokedAt: new Date() } });
   revalidatePath("/clinic/tv");
   return { success: true as const };
@@ -107,13 +107,13 @@ async function tvLogoUrl(clinicId: string, signHours: number): Promise<string | 
 }
 
 export async function getTvLogoSetting(): Promise<string | null> {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   return tvLogoUrl(clinicId, 1);
 }
 
 /** 1º passo: URL assinada pro navegador subir a logo direto ao Storage. */
 export async function startTvLogoUpload(file: { type: string; size: number }): Promise<{ path: string; token: string }> {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   const check = checkTvLogoUpload(file);
   if (!check.ok) throw new Error(check.error);
   const supabase = getSupabaseServerClient();
@@ -127,7 +127,7 @@ export async function startTvLogoUpload(file: { type: string; size: number }): P
 
 /** 2º passo: troca a logo (apaga o arquivo antigo). path = null remove a logo. */
 export async function saveTvLogo(path: string | null): Promise<{ url: string | null }> {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   if (path !== null && (!path.startsWith(`tv/${clinicId}/logo-`) || path.includes(".."))) throw new Error("Arquivo inválido.");
   const old = await prisma.tvMediaItem.findMany({ where: { clinicId, kind: TV_LOGO_KIND } });
   await prisma.$transaction([
@@ -167,14 +167,14 @@ async function mediaView(rows: { id: string; kind: string; title: string; source
 }
 
 export async function listTvMedia(): Promise<TvMediaView[]> {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   const rows = await prisma.tvMediaItem.findMany({ where: { clinicId, kind: { in: TV_MEDIA_KINDS } }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
   return mediaView(rows, 1);
 }
 
 /** Link do YouTube ou Spotify. */
 export async function addTvMediaLink(input: { kind: "YOUTUBE" | "SPOTIFY"; url: string; title?: string }) {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   let source: string;
   if (input.kind === "YOUTUBE") {
     const yt = parseYoutubeUrl(input.url);
@@ -198,7 +198,7 @@ export async function addTvMediaLink(input: { kind: "YOUTUBE" | "SPOTIFY"; url: 
 /** 1º passo do upload: URL assinada pro navegador subir direto ao Storage (vídeo grande não
  * passa pelo limite de 20 MB das server actions). */
 export async function startTvMediaUpload(file: { name: string; type: string; size: number }): Promise<{ path: string; token: string; kind: "VIDEO" | "IMAGE" }> {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   const check = checkTvUpload(file);
   if (!check.ok) throw new Error(check.error);
   const supabase = getSupabaseServerClient();
@@ -212,7 +212,7 @@ export async function startTvMediaUpload(file: { name: string; type: string; siz
 
 /** 2º passo: registra o arquivo já enviado. */
 export async function finishTvMediaUpload(input: { path: string; kind: "VIDEO" | "IMAGE"; title: string; durationSec?: number }) {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   if (!input.path.startsWith(`tv/${clinicId}/`) || input.path.includes("..")) throw new Error("Arquivo inválido.");
   const last = await prisma.tvMediaItem.aggregate({ where: { clinicId }, _max: { position: true } });
   await prisma.tvMediaItem.create({
@@ -230,7 +230,7 @@ export async function finishTvMediaUpload(input: { path: string; kind: "VIDEO" |
 }
 
 export async function updateTvMedia(id: string, patch: { active?: boolean; move?: -1 | 1; durationSec?: number }) {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   const item = await prisma.tvMediaItem.findFirst({ where: { id, clinicId } });
   if (!item) throw new Error("Item não encontrado.");
   if (patch.move) {
@@ -256,7 +256,7 @@ export async function updateTvMedia(id: string, patch: { active?: boolean; move?
 }
 
 export async function deleteTvMedia(id: string) {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   const item = await prisma.tvMediaItem.findFirst({ where: { id, clinicId } });
   if (!item) return { success: true as const };
   await prisma.tvMediaItem.delete({ where: { id } });
@@ -296,7 +296,7 @@ const healthHeadlines = unstable_cache(
 );
 
 export async function getTickerSettings(): Promise<{ notices: string; news: boolean }> {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   const rows = await prisma.tvMediaItem.findMany({ where: { clinicId, kind: { in: [NOTICE_KIND, NEWS_KIND] } }, orderBy: { position: "asc" } });
   return {
     notices: rows.filter((r) => r.kind === NOTICE_KIND).map((r) => r.source).join("\n"),
@@ -305,7 +305,7 @@ export async function getTickerSettings(): Promise<{ notices: string; news: bool
 }
 
 export async function saveTickerSettings(input: { notices: string; news: boolean }) {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   const notices = normalizeNotices(input.notices ?? "");
   await prisma.$transaction([
     prisma.tvMediaItem.deleteMany({ where: { clinicId, kind: { in: [NOTICE_KIND, NEWS_KIND] } } }),
@@ -333,13 +333,13 @@ export async function getTvTicker(token: string): Promise<TickerItem[] | null> {
 // ---------- Fundo do painel (Liso / Arte suave / Paisagens) ----------
 
 export async function getTvBackgroundSetting(): Promise<TvBackground> {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   const row = await prisma.tvMediaItem.findFirst({ where: { clinicId, kind: TV_BACKGROUND_KIND } });
   return parseTvBackground(row?.source);
 }
 
 export async function saveTvBackgroundSetting(value: TvBackground) {
-  const { clinicId } = await requireClinicManager();
+  const { clinicId } = await requireClinicPermission("tv");
   const bg = parseTvBackground(value);
   await prisma.$transaction([
     prisma.tvMediaItem.deleteMany({ where: { clinicId, kind: TV_BACKGROUND_KIND } }),

@@ -11,7 +11,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { href: "/clinic/precos", label: "Preços e horários", description: "Procedimentos, horário de atendimento, ticket médio, responsável técnico e links", icon: SlidersHorizontal, perm: "config" },
   { href: "/clinic/retorno", label: "Retorno", description: "Em quantos dias cada paciente deve voltar", icon: Repeat, perm: "config" },
   { href: "/clinic/ficha", label: "Ficha prévia", description: "Formulário que o paciente responde pelo celular antes da consulta", icon: ClipboardList, perm: "config" },
-  { href: "/clinic/tv", label: "TV da sala de espera", description: "Painel que mostra e anuncia o paciente chamado", icon: MonitorPlay, perm: "config" },
+  { href: "/clinic/tv", label: "TV da sala de espera", description: "Painel que mostra e anuncia o paciente chamado", icon: MonitorPlay, perm: "tv" },
   { href: "/clinic/acessos", label: "Acessos", description: "Quem abriu conversa, ficha ou cadastro de cada paciente", icon: ShieldCheck, perm: "config" },
   { href: "/clinic/processos", label: "Processos", description: "Como cada setor trabalha, passo a passo", icon: BookOpen },
 ];

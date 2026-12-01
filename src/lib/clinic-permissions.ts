@@ -16,14 +16,15 @@ export const CLINIC_ROLE_LABEL: Record<ClinicRole, string> = {
  * ficha.ver = respostas da ficha prévia. disparos = campanhas, régua, aceites.
  * relatorios = Relatórios (inclui NPS). config = Ficha/Retorno (configurar), Acessos,
  * WhatsApp, Configurações. chamar = chamar paciente no painel da TV (o Médico só vê os
- * pacientes dele, ligado por User.doctorName). */
-export type ClinicPermission = "atendimento" | "ficha.ver" | "disparos" | "relatorios" | "config" | "chamar";
+ * pacientes dele, ligado por User.doctorName). tv = tela TV da sala de espera (gerar link,
+ * vídeos do YouTube, salas, logo, avisos) — liberada à recepção em 01/12/2026. */
+export type ClinicPermission = "atendimento" | "ficha.ver" | "disparos" | "relatorios" | "config" | "chamar" | "tv";
 
 const MATRIX: Record<ClinicRole, ClinicPermission[]> = {
   // Disparos liberado para a recepção em 10/11/2026 (avisar pacientes de agenda marcada errada / remarcação).
-  RECEPCAO: ["atendimento", "ficha.ver", "disparos", "chamar"],
+  RECEPCAO: ["atendimento", "ficha.ver", "disparos", "chamar", "tv"],
   MARKETING: ["atendimento", "disparos", "relatorios"],
-  GESTAO: ["atendimento", "ficha.ver", "disparos", "relatorios", "config", "chamar"],
+  GESTAO: ["atendimento", "ficha.ver", "disparos", "relatorios", "config", "chamar", "tv"],
   MEDICO: ["chamar"],
 };
 
