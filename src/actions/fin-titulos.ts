@@ -1,0 +1,490 @@
+"use server";
+
+import { Prisma } from "@prisma/client";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { resolveFinEntidade } from "@/lib/fin/fin-access";
+import type { FinPermission } from "@/lib/fin/fin-permissions";
+import { recordAudit } from "@/lib/audit-server";
+import { consumeSecondFactor } from "@/lib/second-factor";
+import { arvoreCentros, ROTULO_TIPO_CONTRAPARTE, type TipoCentro, type TipoContraparte } from "@/lib/fin/cadastros";
+import { grade, type LinhaRateio } from "@/lib/fin/rateio";
+import { acoesPossiveis, ALCADA_PADRAO, aoEnviar, precisa2fa, transicao, ETAPAS_PAGAR, type Alcada, type EtapaPagar, type EventoPagar } from "@/lib/fin/workflow";
+
+/** Contas a pagar (B2): título com rateio por % ou valor e competência dividida em meses,
+ * etapas pela regra pura de workflow.ts, alçada por entidade e o histórico em fin_eventos. */
+
+type Res = { ok: true; id?: string; etapa?: string } | { ok: false; error: string; precisa2fa?: boolean };
+const isMissingTable = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2021";
+const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
+const limpar = (s: unknown, max: number) => (typeof s === "string" ? s.trim().slice(0, max) : "");
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const DIA = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+const FORMAS = ["PIX", "BOLETO", "CARTAO_CREDITO", "CARTAO_DEBITO", "DINHEIRO", "TRANSFERENCIA", "DEBITO_AUTOMATICO"] as const;
+
+function revalidar() {
+  revalidatePath("/clinic/relatorio");
+  revalidatePath("/clinic/financeiro/aprovar");
+  revalidatePath("/bpo", "layout");
+}
+
+/** Erros dos triggers do banco chegam como texto do Postgres. */
+function msgBanco(e: unknown): string | null {
+  const m = e instanceof Error ? e.message : "";
+  if (/não fecha/.test(m)) return "O rateio ou a competência não fecham o valor da conta.";
+  if (/Conta do rateio inválida/.test(m)) return "Conta do plano inválida no rateio.";
+  if (/Centro de custo de outra empresa/.test(m)) return "Centro de custo de outra empresa.";
+  if (/fin_parcelas_linha_digitavel_key/.test(m)) return "Este boleto (linha digitável) já foi lançado.";
+  return null;
+}
+
+async function alcadaDe(entidadeId: string): Promise<Alcada> {
+  const a = await prisma.finAlcada.findUnique({ where: { entidadeId } });
+  if (!a) return ALCADA_PADRAO;
+  return {
+    aprovaSozinhoAteCentavos: Number(a.aprovaSozinhoAteCentavos),
+    soContraparteConhecida: a.soContraparteConhecida,
+    exige2faAcimaCentavos: Number(a.exige2faAcimaCentavos),
+    socioAprova: a.socioAprova,
+  };
+}
+
+// ───────────── Leitura ─────────────
+
+export type ContasPagarData = Awaited<ReturnType<typeof getContasPagar>>;
+
+/** Tudo o que a aba Contas a pagar mostra. */
+export async function getContasPagar(entidadeId?: string) {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
+  try {
+    const [plano, centros, contrapartes, modelos, alcada, titulos] = await Promise.all([
+      prisma.finPlanoConta.findMany({
+        where: { aceitaLancamento: true, ativo: true, OR: [{ entidadeId: ctx.entidadeId }, { entidadeId: null }] },
+        select: { id: true, entidadeId: true, codigo: true, nome: true },
+        orderBy: { codigo: "asc" },
+      }),
+      prisma.finCentroCusto.findMany({ where: { entidadeId: ctx.entidadeId }, select: { id: true, entidadeId: true, paiId: true, nome: true, tipo: true, ativo: true } }),
+      prisma.finContraparte.findMany({ where: { entidadeId: ctx.entidadeId, ativo: true }, select: { id: true, nome: true, tipo: true }, orderBy: { nome: "asc" }, take: 2000 }),
+      prisma.finRateioModelo.findMany({ where: { entidadeId: ctx.entidadeId, ativo: true, contaId: { not: null } }, select: { contaId: true, linhas: true } }),
+      alcadaDe(ctx.entidadeId),
+      prisma.finTitulo.findMany({
+        where: { entidadeId: ctx.entidadeId, natureza: "PAGAR" },
+        orderBy: [{ createdAt: "desc" }],
+        take: 300,
+        include: {
+          contraparte: { select: { nome: true } },
+          parcelas: { orderBy: { numero: "asc" }, select: { vencimento: true, forma: true, linhaDigitavel: true } },
+          rateios: { orderBy: { ordem: "asc" }, select: { contaId: true, centroCustoId: true, percentualBp: true, valorCentavos: true, conta: { select: { codigo: true, nome: true } } } },
+        },
+      }),
+    ]);
+    // Plano próprio da empresa, se houver; senão o modelo.
+    const temProprio = plano.some((p) => p.entidadeId === ctx.entidadeId);
+    const contas = plano.filter((p) => (temProprio ? p.entidadeId === ctx.entidadeId : p.entidadeId === null)).map(({ id, codigo, nome }) => ({ id, codigo, nome }));
+    const arvore = arvoreCentros(centros.map((c) => ({ ...c, tipo: c.tipo as TipoCentro })));
+    const semEscritorio = !ctx.escritorioId;
+    return {
+      ok: true as const,
+      papel: ctx.papel,
+      semEscritorio,
+      podeLancar: ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio),
+      podeConfigurarAlcada: ctx.papel === "SOCIO" || ctx.papel === "GESTOR",
+      alcada,
+      contas,
+      centros: arvore.filter((c) => c.ativo).map((c) => ({ id: c.id, caminho: c.caminho })),
+      contrapartes: contrapartes.map((c) => ({ id: c.id, nome: c.nome, tipo: ROTULO_TIPO_CONTRAPARTE[c.tipo as TipoContraparte] ?? c.tipo })),
+      modelos: Object.fromEntries(modelos.map((m) => [m.contaId!, m.linhas as unknown as LinhaModelo[]])),
+      titulos: titulos.map((t) => {
+        const etapa = t.etapa as EtapaPagar;
+        const valor = Number(t.valorCentavos);
+        return {
+          id: t.id,
+          descricao: t.descricao,
+          contraparteId: t.contraparteId,
+          contraparte: t.contraparte?.nome ?? null,
+          documentoNumero: t.documentoNumero,
+          dataEmissao: ymd(t.dataEmissao),
+          vencimento: t.parcelas[0] ? ymd(t.parcelas[0].vencimento) : null,
+          forma: t.parcelas[0]?.forma ?? null,
+          linhaDigitavel: t.parcelas[0]?.linhaDigitavel ?? null,
+          competencia: ymd(t.dataCompetencia).slice(0, 7),
+          meses: t.apropriacaoMeses,
+          valorCentavos: valor,
+          etapa,
+          aprovacaoRegra: t.aprovacaoRegra,
+          rejeitadoMotivo: t.rejeitadoMotivo,
+          canceladoMotivo: t.canceladoMotivo,
+          rateios: t.rateios.map((r) => ({
+            contaId: r.contaId,
+            centroCustoId: r.centroCustoId,
+            bp: r.percentualBp,
+            valorCentavos: Number(r.valorCentavos),
+            conta: `${r.conta.codigo} · ${r.conta.nome}`,
+          })),
+          acoes: acoesPossiveis(etapa, ctx.papel, { semEscritorio, socioAprova: alcada.socioAprova }),
+          editavel: (etapa === "RASCUNHO" || etapa === "REJEITADO") && (ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio)),
+          precisa2fa: precisa2fa(valor, alcada),
+        };
+      }),
+    };
+  } catch (e) {
+    if (isMissingTable(e)) return { ok: false as const, reason: "migration" as const };
+    throw e;
+  }
+}
+
+type LinhaModelo = { contaId: string; centroCustoId: string | null; bp: number | null; valor: number | null };
+
+// ───────────── Gravar ─────────────
+
+export type TituloInput = {
+  id?: string;
+  descricao: string;
+  contraparteId: string | null;
+  documentoNumero: string | null;
+  dataEmissao: string;
+  vencimento: string;
+  forma: string | null;
+  linhaDigitavel: string | null;
+  valorCentavos: number;
+  competenciaInicio: string;
+  meses: number;
+  linhas: LinhaModelo[];
+  /** Grava este rateio como o padrão da conta da 1ª linha. */
+  salvarComoPadrao?: boolean;
+};
+
+/** Cria ou corrige uma conta a pagar (só em rascunho ou rejeitada). Rejeitada volta a rascunho. */
+export async function salvarTitulo(input: TituloInput, entidadeId?: string): Promise<Res> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
+  const semEscritorio = !ctx.escritorioId;
+  if (ctx.papel === "GESTOR" && !semEscritorio) return { ok: false, error: "As contas desta empresa são lançadas pelo escritório." };
+  if (ctx.papel !== "SOCIO" && ctx.papel !== "ANALISTA" && ctx.papel !== "GESTOR") return { ok: false, error: "Seu papel não permite lançar contas." };
+
+  const descricao = limpar(input.descricao, 200);
+  if (!descricao) return { ok: false, error: "Informe a descrição da conta." };
+  if (!DIA.test(input.dataEmissao ?? "") || !DIA.test(input.vencimento ?? "")) return { ok: false, error: "Datas de emissão e vencimento no formato certo." };
+  if (!MES.test(input.competenciaInicio ?? "")) return { ok: false, error: "Mês de competência inválido." };
+  if (!Number.isSafeInteger(input.valorCentavos) || input.valorCentavos <= 0) return { ok: false, error: "Informe o valor da conta." };
+  if (!Number.isInteger(input.meses) || input.meses < 1 || input.meses > 60) return { ok: false, error: "Dividir a competência em 1 a 60 meses." };
+  const forma = input.forma && (FORMAS as readonly string[]).includes(input.forma) ? input.forma : null;
+  const linhaDigitavel = (input.linhaDigitavel ?? "").replace(/\D/g, "") || null;
+  if (linhaDigitavel && !/^\d{44,48}$/.test(linhaDigitavel)) return { ok: false, error: "Linha digitável com 44 a 48 números." };
+  if (!Array.isArray(input.linhas) || !input.linhas.length || input.linhas.length > 30) return { ok: false, error: "O rateio precisa de 1 a 30 linhas." };
+
+  // As contas, centros e fornecedor precisam ser desta empresa (o banco confere de novo).
+  const [contasOk, centrosOk, contraparte] = await Promise.all([
+    prisma.finPlanoConta.findMany({ where: { id: { in: input.linhas.map((l) => l.contaId) }, aceitaLancamento: true, OR: [{ entidadeId: ctx.entidadeId }, { entidadeId: null }] }, select: { id: true } }),
+    prisma.finCentroCusto.findMany({ where: { id: { in: input.linhas.map((l) => l.centroCustoId).filter((x): x is string => !!x) }, entidadeId: ctx.entidadeId }, select: { id: true } }),
+    input.contraparteId ? prisma.finContraparte.findFirst({ where: { id: input.contraparteId, entidadeId: ctx.entidadeId }, select: { id: true } }) : null,
+  ]);
+  const contaSet = new Set(contasOk.map((c) => c.id));
+  const centroSet = new Set(centrosOk.map((c) => c.id));
+  if (input.linhas.some((l) => !contaSet.has(l.contaId))) return { ok: false, error: "Escolha a conta do plano em cada linha do rateio." };
+  if (input.linhas.some((l) => l.centroCustoId && !centroSet.has(l.centroCustoId))) return { ok: false, error: "Centro de custo inválido." };
+  if (input.contraparteId && !contraparte) return { ok: false, error: "Fornecedor não encontrado." };
+
+  const linhas: (LinhaRateio & { centroCustoId: string | null })[] = input.linhas.map((l) => ({
+    conta: l.contaId,
+    centro: l.centroCustoId ?? null,
+    centroCustoId: l.centroCustoId ?? null,
+    bp: l.valor == null ? l.bp : null,
+    valor: l.valor ?? null,
+  }));
+  let celulas: ReturnType<typeof grade>;
+  try {
+    // B6 traz o fechamento de mês; até lá não há mês fechado para empurrar o ajuste.
+    celulas = grade(input.valorCentavos, linhas, input.meses, input.competenciaInicio, null);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+
+  let anterior: { etapa: string; versao: number } | null = null;
+  if (input.id) {
+    anterior = await prisma.finTitulo.findFirst({ where: { id: input.id, entidadeId: ctx.entidadeId, natureza: "PAGAR" }, select: { etapa: true, versao: true } });
+    if (!anterior) return { ok: false, error: "Conta não encontrada." };
+    if (anterior.etapa !== "RASCUNHO" && anterior.etapa !== "REJEITADO") return { ok: false, error: "Só dá para corrigir conta em rascunho ou rejeitada." };
+  }
+
+  try {
+    const id = await prisma.$transaction(async (tx) => {
+      const dados = {
+        descricao,
+        contraparteId: input.contraparteId || null,
+        documentoNumero: limpar(input.documentoNumero, 60) || null,
+        dataEmissao: new Date(`${input.dataEmissao}T00:00:00Z`),
+        dataCompetencia: new Date(`${input.competenciaInicio}-01T00:00:00Z`),
+        apropriacaoMeses: input.meses,
+        valorCentavos: BigInt(input.valorCentavos),
+      };
+      let tituloId: string;
+      if (input.id && anterior) {
+        // Troca o rateio inteiro; a versão protege de duas pessoas corrigindo ao mesmo tempo.
+        const r = await tx.finTitulo.updateMany({
+          where: { id: input.id, versao: anterior.versao, etapa: anterior.etapa },
+          data: { ...dados, etapa: "RASCUNHO", rejeitadoMotivo: null, versao: { increment: 1 } },
+        });
+        if (!r.count) throw new Error("CONFLITO");
+        await tx.finTituloRateio.deleteMany({ where: { tituloId: input.id } });
+        await tx.finParcela.deleteMany({ where: { tituloId: input.id } });
+        tituloId = input.id;
+        if (anterior.etapa === "REJEITADO")
+          await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: tituloId, evento: "corrigir", de: "REJEITADO", para: "RASCUNHO", papel: ctx.papel, userId: ctx.userId } });
+      } else {
+        const t = await tx.finTitulo.create({ data: { ...dados, entidadeId: ctx.entidadeId, natureza: "PAGAR", criadoPor: ctx.userId }, select: { id: true } });
+        tituloId = t.id;
+        await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: tituloId, evento: "criar", para: "RASCUNHO", papel: ctx.papel, userId: ctx.userId } });
+      }
+      const porIndice = new Map<number, typeof celulas>();
+      for (const c of celulas) porIndice.set(c.indice, [...(porIndice.get(c.indice) ?? []), c]);
+      for (const [indice, meses] of porIndice) {
+        const l = linhas[indice];
+        const rateio = await tx.finTituloRateio.create({
+          data: {
+            tituloId,
+            contaId: l.conta,
+            centroCustoId: l.centroCustoId,
+            percentualBp: l.valor == null ? l.bp : null,
+            valorCentavos: BigInt(meses.reduce((s, m) => s + m.valor, 0)),
+            ordem: indice,
+          },
+          select: { id: true },
+        });
+        await tx.finTituloApropriacao.createMany({
+          data: meses.map((m) => ({
+            entidadeId: ctx.entidadeId,
+            rateioId: rateio.id,
+            competencia: new Date(`${m.competencia}-01T00:00:00Z`),
+            valorCentavos: BigInt(m.valor),
+            ajusteDeMesesFechados: !!m.ajuste,
+          })),
+        });
+      }
+      await tx.finParcela.create({
+        data: { tituloId, numero: 1, vencimento: new Date(`${input.vencimento}T00:00:00Z`), valorCentavos: BigInt(input.valorCentavos), forma, linhaDigitavel },
+      });
+      if (input.salvarComoPadrao && linhas.length > 1) {
+        const contaId = linhas[0].conta;
+        const modelo = input.linhas.map((l) => ({ contaId: l.contaId, centroCustoId: l.centroCustoId ?? null, bp: l.valor == null ? l.bp : null, valor: l.valor ?? null }));
+        await tx.finRateioModelo.upsert({
+          where: { entidadeId_nome: { entidadeId: ctx.entidadeId, nome: `padrao:${contaId}` } },
+          create: { entidadeId: ctx.entidadeId, nome: `padrao:${contaId}`, contaId, linhas: modelo },
+          update: { linhas: modelo, ativo: true },
+        });
+      }
+      return tituloId;
+    });
+    await recordAudit({
+      clinicId: ctx.clinicId,
+      userId: ctx.userId,
+      action: input.id ? "fin.titulo.update" : "fin.titulo.create",
+      entity: "FinTitulo",
+      entityId: id,
+      before: null,
+      after: { descricao, valorCentavos: input.valorCentavos, meses: input.meses, linhas: input.linhas.length },
+    }).catch(() => {});
+    revalidar();
+    return { ok: true, id };
+  } catch (e) {
+    if (e instanceof Error && e.message === "CONFLITO") return { ok: false, error: "Outra pessoa mudou esta conta agora. Recarregue a tela." };
+    if (isUnique(e)) return { ok: false, error: "Este boleto (linha digitável) já foi lançado." };
+    const m = msgBanco(e);
+    if (m) return { ok: false, error: m };
+    throw e;
+  }
+}
+
+// ───────────── Etapas ─────────────
+
+const PERMISSAO: Partial<Record<EventoPagar, FinPermission>> = { aprovar: "fin.aprovar_pagamento", rejeitar: "fin.aprovar_pagamento" };
+
+/** Leva a conta de etapa. "enviar_aprovacao" aplica a alçada (quem pode aprovar já aprova;
+ * abaixo do limite, o sistema aprova). Aprovar acima do limite pede o código do 2FA. */
+export async function acaoTitulo(id: string, evento: EventoPagar, extra: { motivo?: string; codigo2fa?: string } = {}, entidadeId?: string): Promise<Res> {
+  return executar(id, evento, extra, entidadeId, false);
+}
+
+async function executar(id: string, evento: EventoPagar, extra: { motivo?: string; codigo2fa?: string }, entidadeId: string | undefined, doisFatoresOk: boolean): Promise<Res> {
+  const ctx = await resolveFinEntidade(entidadeId, PERMISSAO[evento] ?? "fin.lancar");
+  const titulo = await prisma.finTitulo.findFirst({
+    where: { id, entidadeId: ctx.entidadeId, natureza: "PAGAR" },
+    select: { id: true, etapa: true, versao: true, valorCentavos: true, contraparteId: true, descricao: true },
+  });
+  if (!titulo) return { ok: false, error: "Conta não encontrada." };
+  if (!(ETAPAS_PAGAR as readonly string[]).includes(titulo.etapa)) return { ok: false, error: "Etapa desconhecida." };
+  const etapa = titulo.etapa as EtapaPagar;
+  const semEscritorio = !ctx.escritorioId;
+  const alcada = await alcadaDe(ctx.entidadeId);
+  const valor = Number(titulo.valorCentavos);
+  const motivo = limpar(extra.motivo, 300) || null;
+
+  let ev: EventoPagar = evento;
+  let papel: Parameters<typeof transicao>[0]["papel"] = ctx.papel;
+  let regra: string | null = null;
+  if (evento === "enviar_aprovacao") {
+    if (ctx.papel === "GESTOR" && !semEscritorio) return { ok: false, error: "As contas desta empresa são lançadas pelo escritório." };
+    const conhecida = titulo.contraparteId
+      ? !!(await prisma.finTitulo.findFirst({
+          where: { entidadeId: ctx.entidadeId, contraparteId: titulo.contraparteId, id: { not: id }, etapa: { in: ["APROVADO", "AGENDADO", "PAGO", "CONCILIADO"] } },
+          select: { id: true },
+        }))
+      : false;
+    const d = aoEnviar({ valorCentavos: valor, alcada, contraparteConhecida: conhecida, papel: ctx.papel });
+    ev = d.evento;
+    papel = d.papel;
+    regra = "regra" in d ? d.regra : null;
+  }
+  if ((evento === "rejeitar" || evento === "cancelar") && !motivo) return { ok: false, error: "Diga o motivo." };
+
+  const r = transicao({ etapa, evento: ev, papel, ctx: { semEscritorio, socioAprova: alcada.socioAprova, temBaixa: false, userId: ctx.userId } });
+  if (!r.ok) return { ok: false, error: r.erro };
+
+  // Aprovação por pessoa acima do limite: código do app de verificação, na hora.
+  if (ev === "aprovar" && precisa2fa(valor, alcada) && !doisFatoresOk) {
+    const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { id: true, totpSecret: true, totpEnabledAt: true, totpLastStep: true, totpRecoveryCodes: true } });
+    if (!user?.totpEnabledAt || !user.totpSecret) return { ok: false, error: "Aprovação acima do limite pede a verificação em duas etapas: ative em Minha conta." };
+    if (!extra.codigo2fa) return { ok: false, error: "Digite o código do app de verificação.", precisa2fa: true };
+    if (!(await consumeSecondFactor(user, extra.codigo2fa.replace(/\s/g, "")))) return { ok: false, error: "Código de verificação inválido.", precisa2fa: true };
+  }
+
+  const aprova = r.destino === "APROVADO" && (ev === "aprovar" || ev === "aprovar_por_alcada");
+  const data: Prisma.FinTituloUpdateManyMutationInput = { etapa: r.destino, versao: { increment: 1 } };
+  if (aprova) Object.assign(data, { aprovadoPor: ev === "aprovar_por_alcada" ? null : ctx.userId, aprovadoEm: new Date(), aprovacaoRegra: regra ?? (papel === "SOCIO" ? "SOCIO_DELEGADO" : "GESTOR") });
+  if (ev === "rejeitar") data.rejeitadoMotivo = motivo;
+  if (ev === "cancelar") Object.assign(data, { status: "CANCELADO", canceladoMotivo: motivo });
+
+  const ok = await prisma.$transaction(async (tx) => {
+    const u = await tx.finTitulo.updateMany({ where: { id, etapa: titulo.etapa, versao: titulo.versao }, data });
+    if (!u.count) return false;
+    if (ev === "cancelar") await tx.finParcela.updateMany({ where: { tituloId: id }, data: { status: "CANCELADA" } });
+    if (ev === "aprovar_por_alcada")
+      await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: id, evento: "enviar_aprovacao", de: etapa, para: etapa, papel: ctx.papel, userId: ctx.userId } });
+    await tx.finEvento.create({
+      data: {
+        entidadeId: ctx.entidadeId,
+        alvo: "TITULO",
+        alvoId: id,
+        evento: ev,
+        de: etapa,
+        para: r.destino,
+        papel,
+        userId: papel === "SISTEMA" ? null : ctx.userId,
+        motivo: ev === "aprovar_por_alcada" ? `Até ${(alcada.aprovaSozinhoAteCentavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}${alcada.soContraparteConhecida ? ", fornecedor já aprovado antes" : ""}` : motivo,
+      },
+    });
+    return true;
+  });
+  if (!ok) return { ok: false, error: "Outra pessoa mudou esta conta agora. Recarregue a tela." };
+  await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: `fin.titulo.${ev}`, entity: "FinTitulo", entityId: id, before: { etapa }, after: { etapa: r.destino, motivo } }).catch(() => {});
+  revalidar();
+  return { ok: true, id, etapa: r.destino };
+}
+
+/** Histórico de uma conta (quem fez o quê). */
+export async function getHistoricoTitulo(id: string, entidadeId?: string) {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
+  const eventos = await prisma.finEvento.findMany({ where: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: id }, orderBy: { createdAt: "asc" } });
+  const users = await prisma.user.findMany({ where: { id: { in: eventos.map((e) => e.userId).filter((x): x is string => !!x) } }, select: { id: true, name: true } });
+  const nome = new Map(users.map((u) => [u.id, u.name]));
+  return eventos.map((e) => ({
+    quando: e.createdAt.toISOString(),
+    evento: e.evento,
+    para: e.para,
+    quem: e.userId ? (nome.get(e.userId) ?? "—") : "Sistema",
+    motivo: e.motivo,
+  }));
+}
+
+// ───────────── Alçada ─────────────
+
+export async function salvarAlcada(input: { aprovaSozinhoAteCentavos: number; soContraparteConhecida: boolean; exige2faAcimaCentavos: number; socioAprova: boolean }, entidadeId?: string): Promise<Res> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
+  // A alçada é decisão do cliente (gestão) ou do sócio do escritório.
+  if (ctx.papel !== "GESTOR" && ctx.papel !== "SOCIO") return { ok: false, error: "Só a gestão do cliente ou o sócio do escritório mudam a alçada." };
+  const ate = input.aprovaSozinhoAteCentavos;
+  const dfa = input.exige2faAcimaCentavos;
+  if (!Number.isSafeInteger(ate) || ate < 0 || !Number.isSafeInteger(dfa) || dfa < 0) return { ok: false, error: "Valores da alçada inválidos." };
+  // Delegar a aprovação ao escritório só a própria gestão do cliente decide.
+  const antes = await alcadaDe(ctx.entidadeId);
+  const socioAprova = ctx.papel === "GESTOR" ? !!input.socioAprova : antes.socioAprova;
+  const dados = { aprovaSozinhoAteCentavos: BigInt(ate), soContraparteConhecida: !!input.soContraparteConhecida, exige2faAcimaCentavos: BigInt(dfa), socioAprova, updatedBy: ctx.userId };
+  await prisma.finAlcada.upsert({ where: { entidadeId: ctx.entidadeId }, create: { entidadeId: ctx.entidadeId, ...dados }, update: dados });
+  await recordAudit({
+    clinicId: ctx.clinicId,
+    userId: ctx.userId,
+    action: "fin.alcada.update",
+    entity: "FinAlcada",
+    entityId: ctx.entidadeId,
+    before: antes,
+    after: { aprovaSozinhoAteCentavos: ate, soContraparteConhecida: dados.soContraparteConhecida, exige2faAcimaCentavos: dfa, socioAprova },
+  }).catch(() => {});
+  revalidar();
+  return { ok: true };
+}
+
+// ───────────── Portal de aprovação (gestão, no celular) ─────────────
+
+/** Contas aguardando a aprovação da gestão da clínica do login. */
+export async function getAprovacoesPendentes() {
+  const ctx = await resolveFinEntidade(undefined, "fin.aprovar_pagamento");
+  try {
+    const [alcada, titulos] = await Promise.all([
+      alcadaDe(ctx.entidadeId),
+      prisma.finTitulo.findMany({
+        where: { entidadeId: ctx.entidadeId, natureza: "PAGAR", etapa: "AGUARDANDO_APROVACAO" },
+        include: {
+          contraparte: { select: { nome: true } },
+          parcelas: { orderBy: { numero: "asc" }, take: 1, select: { vencimento: true, forma: true } },
+          rateios: { orderBy: { ordem: "asc" }, select: { valorCentavos: true, conta: { select: { nome: true } }, centroCusto: { select: { nome: true } } } },
+        },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+    return {
+      ok: true as const,
+      titulos: titulos
+        .map((t) => ({
+          id: t.id,
+          descricao: t.descricao,
+          contraparte: t.contraparte?.nome ?? null,
+          documentoNumero: t.documentoNumero,
+          vencimento: t.parcelas[0] ? ymd(t.parcelas[0].vencimento) : null,
+          forma: t.parcelas[0]?.forma ?? null,
+          valorCentavos: Number(t.valorCentavos),
+          meses: t.apropriacaoMeses,
+          competencia: ymd(t.dataCompetencia).slice(0, 7),
+          rateios: t.rateios.map((r) => ({ conta: r.conta.nome, centro: r.centroCusto?.nome ?? null, valorCentavos: Number(r.valorCentavos) })),
+          precisa2fa: precisa2fa(Number(t.valorCentavos), alcada),
+        }))
+        .sort((a, b) => (a.vencimento ?? "9").localeCompare(b.vencimento ?? "9")),
+    };
+  } catch (e) {
+    if (isMissingTable(e)) return { ok: false as const, reason: "migration" as const };
+    throw e;
+  }
+}
+
+/** "Aprovar todos": um por um pela mesma regra. Se algum passa do limite, o código do app é
+ * pedido uma vez, antes, e vale para o lote. */
+export async function aprovarVarios(ids: string[], codigo2fa?: string): Promise<{ ok: true; aprovados: number } | { ok: false; error: string; aprovados: number; precisa2fa?: boolean }> {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 100) return { ok: false, error: "Nada para aprovar.", aprovados: 0 };
+  const ctx = await resolveFinEntidade(undefined, "fin.aprovar_pagamento");
+  const alcada = await alcadaDe(ctx.entidadeId);
+  const valores = await prisma.finTitulo.findMany({ where: { id: { in: ids }, entidadeId: ctx.entidadeId }, select: { valorCentavos: true } });
+  let doisFatoresOk = false;
+  if (valores.some((v) => precisa2fa(Number(v.valorCentavos), alcada))) {
+    const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { id: true, totpSecret: true, totpEnabledAt: true, totpLastStep: true, totpRecoveryCodes: true } });
+    if (!user?.totpEnabledAt || !user.totpSecret) return { ok: false, error: "Aprovação acima do limite pede a verificação em duas etapas: ative em Minha conta.", aprovados: 0 };
+    if (!codigo2fa) return { ok: false, error: "Digite o código do app de verificação.", aprovados: 0, precisa2fa: true };
+    if (!(await consumeSecondFactor(user, codigo2fa.replace(/\s/g, "")))) return { ok: false, error: "Código de verificação inválido.", aprovados: 0, precisa2fa: true };
+    doisFatoresOk = true;
+  }
+  let aprovados = 0;
+  for (const id of ids) {
+    const r = await executar(id, "aprovar", {}, undefined, doisFatoresOk);
+    if (!r.ok) return { ok: false, error: r.error, aprovados };
+    aprovados++;
+  }
+  return { ok: true, aprovados };
+}

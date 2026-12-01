@@ -2065,6 +2065,11 @@ model FinEntidade {
   centrosCusto    FinCentroCusto[]
   contrapartes    FinContraparte[]
   contasBancarias FinContaBancaria[]
+  titulos         FinTitulo[]
+  apropriacoes    FinTituloApropriacao[]
+  rateioModelos   FinRateioModelo[]
+  eventos         FinEvento[]
+  alcada          FinAlcada?
 
   @@index([escritorioId])
   @@index([grupoId])
@@ -2109,6 +2114,8 @@ model FinPlanoConta {
   entidade FinEntidade?    @relation(fields: [entidadeId], references: [id], onDelete: Restrict)
   pai      FinPlanoConta?  @relation("FinPlanoContaArvore", fields: [paiId], references: [id])
   filhas   FinPlanoConta[] @relation("FinPlanoContaArvore")
+  rateios  FinTituloRateio[]
+  rateioModelos FinRateioModelo[]
 
   @@unique([entidadeId, codigo])
   @@index([paiId])
@@ -2393,6 +2400,7 @@ model FinCentroCusto {
   entidade FinEntidade      @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
   pai      FinCentroCusto?  @relation("FinCentroCustoArvore", fields: [paiId], references: [id], onDelete: NoAction)
   filhos   FinCentroCusto[] @relation("FinCentroCustoArvore")
+  rateios  FinTituloRateio[]
 
   @@index([entidadeId])
   @@index([paiId])
@@ -2422,6 +2430,7 @@ model FinContraparte {
   updatedAt            DateTime @updatedAt @map("updated_at")
 
   entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  titulos  FinTitulo[]
 
   @@unique([entidadeId, origem, origemId])
   @@index([entidadeId, documento])
@@ -2450,4 +2459,161 @@ model FinContaBancaria {
 
   @@unique([entidadeId, apelido])
   @@map("fin_contas_bancarias")
+}
+
+/// Título a pagar ou a receber (B2). A etapa é a fila de trabalho (workflow.ts); o status é o
+/// dinheiro. Rateio em fin_titulo_rateios; competência mês a mês em fin_titulo_apropriacoes.
+model FinTitulo {
+  id               String    @id @default(cuid())
+  entidadeId       String    @map("entidade_id")
+  /// RECEBER | PAGAR
+  natureza         String
+  contraparteId    String?   @map("contraparte_id")
+  descricao        String
+  documentoNumero  String?   @map("documento_numero")
+  dataEmissao      DateTime  @map("data_emissao") @db.Date
+  /// Primeiro mês da competência (dia 1).
+  dataCompetencia  DateTime  @map("data_competencia") @db.Date
+  /// IPTU = 12 (§4.9 d).
+  apropriacaoMeses Int       @default(1) @map("apropriacao_meses")
+  valorCentavos    BigInt    @map("valor_centavos")
+  /// ABERTO | PARCIAL | QUITADO | CANCELADO
+  status           String    @default("ABERTO")
+  etapa            String    @default("RASCUNHO")
+  aprovadoPor      String?   @map("aprovado_por")
+  aprovadoEm       DateTime? @map("aprovado_em")
+  /// ALCADA | GESTOR | SOCIO_DELEGADO
+  aprovacaoRegra   String?   @map("aprovacao_regra")
+  rejeitadoMotivo  String?   @map("rejeitado_motivo")
+  canceladoMotivo  String?   @map("cancelado_motivo")
+  origem           String    @default("CONECTA")
+  origemId         String?   @map("origem_id")
+  versao           Int       @default(1)
+  criadoPor        String?   @map("criado_por")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  entidade    FinEntidade       @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  contraparte FinContraparte?   @relation(fields: [contraparteId], references: [id], onDelete: NoAction)
+  rateios     FinTituloRateio[]
+  parcelas    FinParcela[]
+
+  @@unique([entidadeId, origem, origemId])
+  @@index([entidadeId, natureza, etapa])
+  @@index([entidadeId, dataCompetencia])
+  @@map("fin_titulos")
+}
+
+/// Uma linha do rateio: conta do plano + centro de custo. percentualBp null = valor fixo (§4.9 c).
+model FinTituloRateio {
+  id            String  @id @default(cuid())
+  tituloId      String  @map("titulo_id")
+  contaId       String  @map("conta_id")
+  centroCustoId String? @map("centro_custo_id")
+  percentualBp  Int?    @map("percentual_bp")
+  /// Sempre gravado, já arredondado pelo maior resto.
+  valorCentavos BigInt  @map("valor_centavos")
+  ordem         Int     @default(0)
+
+  titulo       FinTitulo              @relation(fields: [tituloId], references: [id], onDelete: Cascade)
+  conta        FinPlanoConta          @relation(fields: [contaId], references: [id], onDelete: Restrict)
+  centroCusto  FinCentroCusto?        @relation(fields: [centroCustoId], references: [id], onDelete: NoAction)
+  apropriacoes FinTituloApropriacao[]
+
+  @@index([tituloId])
+  @@map("fin_titulo_rateios")
+}
+
+/// Competência dividida: uma linha por rateio e por mês. A DRE por competência lê daqui.
+model FinTituloApropriacao {
+  id                    String   @id @default(cuid())
+  entidadeId            String   @map("entidade_id")
+  rateioId              String   @map("rateio_id")
+  competencia           DateTime @db.Date
+  valorCentavos         BigInt   @map("valor_centavos")
+  ajusteDeMesesFechados Boolean  @default(false) @map("ajuste_de_meses_fechados")
+
+  entidade FinEntidade     @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  rateio   FinTituloRateio @relation(fields: [rateioId], references: [id], onDelete: Cascade)
+
+  @@unique([rateioId, competencia])
+  @@index([entidadeId, competencia])
+  @@map("fin_titulo_apropriacoes")
+}
+
+/// Parcela (vencimento) do título. Na B2, uma por título; parcelado entra na B5.
+model FinParcela {
+  id             String   @id @default(cuid())
+  tituloId       String   @map("titulo_id")
+  numero         Int
+  vencimento     DateTime @db.Date
+  valorCentavos  BigInt   @map("valor_centavos")
+  /// PIX | BOLETO | CARTAO_CREDITO | CARTAO_DEBITO | DINHEIRO | TRANSFERENCIA | CONVENIO | DEBITO_AUTOMATICO
+  forma          String?
+  linhaDigitavel String?  @map("linha_digitavel")
+  /// ABERTA | PARCIAL | QUITADA | CANCELADA
+  status         String   @default("ABERTA")
+
+  titulo FinTitulo @relation(fields: [tituloId], references: [id], onDelete: Cascade)
+
+  @@unique([tituloId, numero])
+  @@index([vencimento])
+  @@map("fin_parcelas")
+}
+
+/// Rateio padrão de uma conta (energia 70/30 já vem pronta).
+model FinRateioModelo {
+  id         String   @id @default(cuid())
+  entidadeId String   @map("entidade_id")
+  nome       String
+  /// Preenchido = sugerido ao escolher esta conta.
+  contaId    String?  @map("conta_id")
+  /// [{contaId, centroCustoId, bp | valor}]
+  linhas     Json
+  ativo      Boolean  @default(true)
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  entidade FinEntidade    @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  conta    FinPlanoConta? @relation(fields: [contaId], references: [id], onDelete: SetNull)
+
+  @@unique([entidadeId, nome])
+  @@map("fin_rateio_modelos")
+}
+
+/// Histórico de etapas (só acrescenta). userId null = SISTEMA.
+model FinEvento {
+  id         BigInt   @id @default(autoincrement())
+  entidadeId String   @map("entidade_id")
+  /// TITULO | DOCUMENTO | CONCILIACAO | FECHAMENTO | TABELA_PRECO
+  alvo       String
+  alvoId     String   @map("alvo_id")
+  evento     String
+  de         String?
+  para       String?
+  papel      String
+  userId     String?  @map("user_id")
+  motivo     String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@index([alvo, alvoId, createdAt])
+  @@map("fin_eventos")
+}
+
+/// Alçada de aprovação por entidade (§4.3).
+model FinAlcada {
+  entidadeId               String   @id @map("entidade_id")
+  /// 0 = tudo passa pelo gestor.
+  aprovaSozinhoAteCentavos BigInt   @default(0) @map("aprova_sozinho_ate_centavos")
+  soContraparteConhecida   Boolean  @default(true) @map("so_contraparte_conhecida")
+  exige2faAcimaCentavos    BigInt   @default(1000000) @map("exige_2fa_acima_centavos")
+  /// O cliente delegou a aprovação ao escritório.
+  socioAprova              Boolean  @default(false) @map("socio_aprova")
+  updatedBy                String?  @map("updated_by")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@map("fin_alcadas")
 }

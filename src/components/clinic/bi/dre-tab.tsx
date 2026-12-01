@@ -47,7 +47,7 @@ export async function DreTab({ month, meses, scope }: { month?: string; meses?: 
     );
   }
 
-  const { dre, contas, descartadas } = data;
+  const { dre, contas, descartadas, conecta } = data;
   const pendentes = dre.naoClassificado.contas;
   return (
     <div className="space-y-5">
@@ -59,6 +59,17 @@ export async function DreTab({ month, meses, scope }: { month?: string; meses?: 
         </p>
       )}
       <DreTable dre={dre} />
+      {(conecta.lancadoCentavos > 0 || conecta.previstoCentavos > 0) && (
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {conecta.lancadoCentavos > 0 && <>Inclui {brl(conecta.lancadoCentavos)} de contas lançadas no Conecta com competência neste mês, pagas ou não. </>}
+          {conecta.previstoCentavos > 0 && (
+            <>Previsto, ainda não aprovado (fora do total): {brl(conecta.previstoCentavos)}. </>
+          )}
+          <Link href={`${basePath}?aba=pagar`} className="font-medium underline">
+            Ver contas a pagar
+          </Link>
+        </p>
+      )}
       <section className={card} aria-labelledby="classificar">
         <h3 id="classificar" className="font-semibold">
           Classificar contas

@@ -73,7 +73,7 @@ export async function resolveFinClinic(entidadeId: string | undefined, permissio
 export async function resolveFinEntidade(
   entidadeId: string | undefined,
   permission: FinPermission,
-): Promise<{ entidadeId: string; userId: string; clinicId: string | null; escritorioId: string | null; viaBpo: boolean }> {
+): Promise<{ entidadeId: string; userId: string; clinicId: string | null; escritorioId: string | null; viaBpo: boolean; papel: FinRole }> {
   if (!entidadeId) {
     const { clinicId, userId } = await requireClinicManager();
     const clinic = await prisma.clinic.findUniqueOrThrow({ where: { id: clinicId }, select: { name: true } });
@@ -83,8 +83,8 @@ export async function resolveFinEntidade(
       update: {},
       select: { id: true, escritorioId: true },
     });
-    return { entidadeId: e.id, userId, clinicId, escritorioId: e.escritorioId, viaBpo: false };
+    return { entidadeId: e.id, userId, clinicId, escritorioId: e.escritorioId, viaBpo: false, papel: "GESTOR" };
   }
-  const { userId, entidade } = await requireFinEntityAccess(entidadeId, permission);
-  return { entidadeId: entidade.id, userId, clinicId: entidade.clinicId, escritorioId: entidade.escritorioId, viaBpo: true };
+  const { userId, entidade, role } = await requireFinEntityAccess(entidadeId, permission);
+  return { entidadeId: entidade.id, userId, clinicId: entidade.clinicId, escritorioId: entidade.escritorioId, viaBpo: true, papel: role };
 }

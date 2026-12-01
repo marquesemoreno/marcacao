@@ -7,6 +7,7 @@ import { FinanceTab } from "@/components/clinic/bi/finance-tab";
 import { FiscalTab } from "@/components/clinic/bi/fiscal-tab";
 import { FiscalNotas } from "@/components/clinic/bi/fiscal-notas";
 import { CadastrosTab } from "@/components/clinic/bi/cadastros-tab";
+import { ContasPagarTab } from "@/components/clinic/bi/contas-pagar-tab";
 import { biCard as card } from "@/components/clinic/bi/shared";
 
 export const metadata = { title: "Cliente · BPO financeiro" };
@@ -26,7 +27,7 @@ export default async function BpoClientPage({
   if (!cliente) notFound();
 
   // Sem fonte de dados (ex.: filial com CNPJ próprio), só os Cadastros fazem sentido.
-  const abas = cliente.temSistema ? ["dre", "financeiro", "notas", "fiscal", "cadastros"] : ["cadastros"];
+  const abas = cliente.temSistema ? ["dre", "financeiro", "pagar", "notas", "fiscal", "cadastros"] : ["pagar", "cadastros"];
   const aba = sp.aba && abas.includes(sp.aba) ? sp.aba : abas[0];
   const basePath = `/bpo/${cliente.id}`;
   const scope = { entidadeId: cliente.id, basePath };
@@ -50,7 +51,7 @@ export default async function BpoClientPage({
       </div>
       {!cliente.temSistema && (
         <section className={card}>
-          <p className="text-sm text-slate-600 dark:text-slate-400">Este cliente ainda não tem fonte de dados lida pelo Conecta. Os cadastros já podem ser feitos.</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400">Este cliente ainda não tem fonte de dados lida pelo Conecta. Contas a pagar e cadastros já podem ser feitos.</p>
         </section>
       )}
       <nav aria-label="Abas do cliente" className="flex flex-wrap gap-1">
@@ -62,10 +63,13 @@ export default async function BpoClientPage({
             {tab("fiscal", "Fiscal")}
           </>
         )}
+        {tab("pagar", "Contas a pagar")}
         {tab("cadastros", "Cadastros")}
       </nav>
       <Suspense key={`${aba}-${sp.mes ?? ""}-${sp.meses ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo…</p>}>
-        {aba === "cadastros" ? (
+        {aba === "pagar" ? (
+          <ContasPagarTab entidadeId={scope.entidadeId} />
+        ) : aba === "cadastros" ? (
           <CadastrosTab entidadeId={scope.entidadeId} />
         ) : aba === "dre" ? (
           <DreTab month={sp.mes} meses={sp.meses} scope={scope} />

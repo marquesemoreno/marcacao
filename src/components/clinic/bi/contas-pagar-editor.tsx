@@ -1,0 +1,510 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Loader2, Plus, Trash2 } from "lucide-react";
+import { acaoTitulo, salvarAlcada, salvarTitulo, type ContasPagarData, type TituloInput } from "@/actions/fin-titulos";
+import { previaRateio, mesMais, dividir } from "@/lib/fin/rateio";
+import { ROTULO_ETAPA, ROTULO_EVENTO, type EtapaPagar, type EventoPagar } from "@/lib/fin/workflow";
+import { formatBRL, toCentavos } from "@/lib/fin/money";
+import { biCard as card, brDate, monthLabel } from "./shared";
+
+type Dados = Extract<ContasPagarData, { ok: true }>;
+type Titulo = Dados["titulos"][number];
+
+const campo =
+  "h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
+const botao = "inline-flex h-9 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900";
+const link = "text-xs font-medium text-slate-600 hover:underline disabled:opacity-40 dark:text-slate-300";
+const hoje = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+
+const TOM: Record<EtapaPagar, string> = {
+  RASCUNHO: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+  AGUARDANDO_APROVACAO: "bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200",
+  REJEITADO: "bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200",
+  APROVADO: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200",
+  AGENDADO: "bg-sky-50 text-sky-800 dark:bg-sky-950/40 dark:text-sky-200",
+  PAGO: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100",
+  CONCILIADO: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100",
+  CANCELADO: "bg-slate-100 text-slate-400 line-through dark:bg-slate-800",
+};
+const FORMAS: [string, string][] = [
+  ["BOLETO", "Boleto"],
+  ["PIX", "Pix"],
+  ["TRANSFERENCIA", "Transferência"],
+  ["DEBITO_AUTOMATICO", "Débito automático"],
+  ["CARTAO_CREDITO", "Cartão de crédito"],
+  ["CARTAO_DEBITO", "Cartão de débito"],
+  ["DINHEIRO", "Dinheiro"],
+];
+
+/** "70" | "33,33" → pontos-base; null se inválido. */
+function lerPct(s: string): number | null {
+  const n = Number(s.replace(/\s|%/g, "").replace(",", "."));
+  if (!Number.isFinite(n) || n <= 0 || n > 100) return null;
+  return Math.round(n * 100);
+}
+function lerReais(s: string): number | null {
+  try {
+    const c = toCentavos(s || "");
+    return c > 0 ? c : null;
+  } catch {
+    return null;
+  }
+}
+const pctTxt = (bp: number) => (bp / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+const reaisTxt = (c: number) => formatBRL(c).replace(/^R\$\s?/, "");
+
+export function ContasPagarEditor({ dados, entidadeId }: { dados: Dados; entidadeId?: string }) {
+  const [form, setForm] = useState<Titulo | "novo" | null>(null);
+  const [filtro, setFiltro] = useState<EtapaPagar | "">("");
+  const contagem = useMemo(() => {
+    const c: Partial<Record<EtapaPagar, number>> = {};
+    for (const t of dados.titulos) c[t.etapa] = (c[t.etapa] ?? 0) + 1;
+    return c;
+  }, [dados.titulos]);
+  const lista = dados.titulos.filter((t) => (filtro ? t.etapa === filtro : t.etapa !== "CANCELADO"));
+
+  return (
+    <div className="space-y-5">
+      <section className={card}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h3 className="text-base font-semibold">Contas a pagar</h3>
+            <p className="max-w-2xl text-xs text-slate-500 dark:text-slate-400">
+              Cada conta tem rateio por percentual ou valor (os centavos fecham sempre) e pode ter a competência dividida em meses — o IPTU anual entra 1/12
+              por mês na DRE, pago à vista ou não. {dados.semEscritorio ? "A gestão lança e já aprova." : "O escritório lança; a gestão aprova."}
+            </p>
+          </div>
+          {dados.podeLancar && (
+            <button type="button" className={botao} onClick={() => setForm("novo")}>
+              <Plus className="h-4 w-4" aria-hidden /> Nova conta a pagar
+            </button>
+          )}
+        </div>
+        {form && <TituloForm dados={dados} entidadeId={entidadeId} inicial={form === "novo" ? null : form} fechar={() => setForm(null)} />}
+        <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por etapa">
+          <Chip ativo={filtro === ""} onClick={() => setFiltro("")}>
+            Todas (sem canceladas)
+          </Chip>
+          {(Object.keys(ROTULO_ETAPA) as EtapaPagar[])
+            .filter((e) => contagem[e])
+            .map((e) => (
+              <Chip key={e} ativo={filtro === e} onClick={() => setFiltro(e)}>
+                {ROTULO_ETAPA[e]} ({contagem[e]})
+              </Chip>
+            ))}
+        </div>
+        {lista.length === 0 ? (
+          <p className="mt-4 text-sm text-slate-500">{dados.titulos.length ? "Nenhuma conta nesta etapa." : "Nenhuma conta lançada ainda."}</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[46rem] text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-xs text-slate-500 dark:border-slate-700">
+                  <th className="py-2 pr-3 font-medium">Vencimento</th>
+                  <th className="py-2 pr-3 font-medium">Conta</th>
+                  <th className="py-2 pr-3 font-medium">Competência</th>
+                  <th className="py-2 pr-3 text-right font-medium">Valor</th>
+                  <th className="py-2 pr-3 font-medium">Etapa</th>
+                  <th className="py-2 font-medium" />
+                </tr>
+              </thead>
+              <tbody>
+                {lista.map((t) => (
+                  <LinhaTitulo key={t.id} t={t} entidadeId={entidadeId} editar={() => setForm(t)} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <AlcadaCard dados={dados} entidadeId={entidadeId} />
+    </div>
+  );
+}
+
+function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={ativo}
+      onClick={onClick}
+      className={`rounded-full px-3 py-1 text-xs font-medium ${ativo ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function LinhaTitulo({ t, entidadeId, editar }: { t: Titulo; entidadeId?: string; editar: () => void }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const rodar = (ev: EventoPagar) =>
+    start(async () => {
+      let motivo: string | undefined;
+      if (ev === "rejeitar" || ev === "cancelar") {
+        motivo = window.prompt(ev === "rejeitar" ? "Motivo da rejeição (volta ao escritório):" : "Motivo do cancelamento:")?.trim();
+        if (!motivo) return;
+      }
+      let r = await acaoTitulo(t.id, ev, { motivo }, entidadeId);
+      if (!r.ok && r.precisa2fa) {
+        const codigo = window.prompt("Valor acima do limite: digite o código do app de verificação.")?.trim();
+        if (!codigo) return;
+        r = await acaoTitulo(t.id, ev, { motivo, codigo2fa: codigo }, entidadeId);
+      }
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      toast.success(r.etapa ? `Conta agora: ${ROTULO_ETAPA[r.etapa as EtapaPagar]}.` : "Feito.");
+      router.refresh();
+    });
+  const vencido = t.vencimento && t.vencimento < hoje() && !["PAGO", "CONCILIADO", "CANCELADO"].includes(t.etapa);
+  return (
+    <tr className="border-b border-slate-100 align-top dark:border-slate-800">
+      <td className={`py-2 pr-3 tabular-nums ${vencido ? "font-semibold text-rose-700 dark:text-rose-400" : ""}`}>{brDate(t.vencimento)}</td>
+      <td className="py-2 pr-3">
+        <div className="font-medium">{t.descricao}</div>
+        <div className="text-xs text-slate-500">
+          {[t.contraparte, t.documentoNumero && `doc. ${t.documentoNumero}`].filter(Boolean).join(" · ") || "sem fornecedor"}
+          {t.rateios.length > 1 && ` · rateio em ${t.rateios.length}`}
+        </div>
+        {t.etapa === "REJEITADO" && t.rejeitadoMotivo && <div className="text-xs text-rose-700 dark:text-rose-400">Rejeitada: {t.rejeitadoMotivo}</div>}
+        {t.etapa === "CANCELADO" && t.canceladoMotivo && <div className="text-xs text-slate-500">Cancelada: {t.canceladoMotivo}</div>}
+      </td>
+      <td className="py-2 pr-3 text-xs">
+        {monthLabel(t.competencia)}
+        {t.meses > 1 && ` a ${monthLabel(mesMais(t.competencia, t.meses - 1))} (${t.meses}×)`}
+      </td>
+      <td className="py-2 pr-3 text-right tabular-nums">{formatBRL(t.valorCentavos)}</td>
+      <td className="py-2 pr-3">
+        <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] ${TOM[t.etapa]}`}>{ROTULO_ETAPA[t.etapa]}</span>
+        {t.aprovacaoRegra === "ALCADA" && <div className="mt-0.5 text-[11px] text-slate-500">pela alçada</div>}
+      </td>
+      <td className="py-2 text-right whitespace-nowrap">
+        {pending && <Loader2 className="mr-2 inline h-3.5 w-3.5 animate-spin" aria-hidden />}
+        {t.editavel && (
+          <button type="button" className={`${link} mr-3`} onClick={editar} disabled={pending}>
+            {t.etapa === "REJEITADO" ? "Corrigir" : "Editar"}
+          </button>
+        )}
+        {t.acoes
+          .filter((a) => a !== "corrigir")
+          .map((a) => (
+            <button key={a} type="button" className={`${link} ml-3 ${a === "cancelar" || a === "rejeitar" ? "text-rose-700 dark:text-rose-400" : ""}`} disabled={pending} onClick={() => rodar(a)}>
+              {a === "enviar_aprovacao" ? "Enviar" : ROTULO_EVENTO[a]}
+            </button>
+          ))}
+      </td>
+    </tr>
+  );
+}
+
+// ───────────── Formulário ─────────────
+
+type Linha = { contaId: string; centroCustoId: string; modo: "bp" | "valor"; txt: string };
+
+function TituloForm({ dados, entidadeId, inicial, fechar }: { dados: Dados; entidadeId?: string; inicial: Titulo | null; fechar: () => void }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [descricao, setDescricao] = useState(inicial?.descricao ?? "");
+  const [contraparteId, setContraparteId] = useState(inicial?.contraparteId ?? "");
+  const [doc, setDoc] = useState(inicial?.documentoNumero ?? "");
+  const [emissao, setEmissao] = useState(inicial?.dataEmissao ?? hoje());
+  const [vencimento, setVencimento] = useState(inicial?.vencimento ?? hoje());
+  const [forma, setForma] = useState(inicial?.forma ?? "BOLETO");
+  const [linhaDig, setLinhaDig] = useState(inicial?.linhaDigitavel ?? "");
+  const [valorTxt, setValorTxt] = useState(inicial ? reaisTxt(inicial.valorCentavos) : "");
+  const [competencia, setCompetencia] = useState(inicial?.competencia ?? hoje().slice(0, 7));
+  const [meses, setMeses] = useState(inicial?.meses ?? 1);
+  const [padrao, setPadrao] = useState(false);
+  const [linhas, setLinhas] = useState<Linha[]>(
+    inicial?.rateios.length
+      ? inicial.rateios.map((r) => ({
+          contaId: r.contaId,
+          centroCustoId: r.centroCustoId ?? "",
+          modo: r.bp == null ? "valor" : "bp",
+          txt: r.bp == null ? reaisTxt(r.valorCentavos) : pctTxt(r.bp),
+        }))
+      : [{ contaId: "", centroCustoId: "", modo: "bp", txt: "100" }],
+  );
+
+  const total = lerReais(valorTxt);
+  const entrada = linhas.map((l) => ({
+    conta: l.contaId,
+    centro: l.centroCustoId || null,
+    bp: l.modo === "bp" ? lerPct(l.txt) : null,
+    valor: l.modo === "valor" ? lerReais(l.txt) : null,
+  }));
+  const invalida = entrada.findIndex((l, i) => (linhas[i].modo === "bp" ? l.bp == null : l.valor == null));
+  const previa = total && invalida < 0 ? previaRateio(total, entrada) : null;
+  const porMes = previa?.ok && total ? dividir(total, Array(meses).fill(1)) : null;
+
+  const muda = (i: number, p: Partial<Linha>) => setLinhas((ls) => ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
+  /** Ao escolher a conta da 1ª linha, o rateio padrão dela vem pronto (energia 70/30). */
+  const escolherConta = (i: number, contaId: string) => {
+    const modelo = dados.modelos[contaId];
+    if (i === 0 && linhas.length === 1 && modelo?.length) {
+      setLinhas(
+        modelo.map((m) => ({
+          contaId: m.contaId,
+          centroCustoId: m.centroCustoId ?? "",
+          modo: m.bp == null ? "valor" : "bp",
+          txt: m.bp == null ? reaisTxt(m.valor ?? 0) : pctTxt(m.bp),
+        })),
+      );
+      toast.message("Rateio padrão desta conta aplicado.");
+      return;
+    }
+    muda(i, { contaId });
+  };
+
+  const salvar = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!total) return toast.error("Valor no formato 1.234,56.");
+    if (invalida >= 0) return toast.error(`Linha ${invalida + 1} do rateio: percentual ou valor inválido.`);
+    if (previa && !previa.ok) return toast.error(previa.erro);
+    const input: TituloInput = {
+      id: inicial?.id,
+      descricao,
+      contraparteId: contraparteId || null,
+      documentoNumero: doc || null,
+      dataEmissao: emissao,
+      vencimento,
+      forma,
+      linhaDigitavel: linhaDig || null,
+      valorCentavos: total,
+      competenciaInicio: competencia,
+      meses,
+      linhas: entrada.map((l) => ({ contaId: l.conta, centroCustoId: l.centro, bp: l.bp, valor: l.valor })),
+      salvarComoPadrao: padrao,
+    };
+    start(async () => {
+      const r = await salvarTitulo(input, entidadeId);
+      if (!r.ok) return void toast.error(r.error);
+      toast.success(inicial ? "Conta corrigida (em rascunho)." : "Conta lançada em rascunho. Use Enviar para seguir à aprovação.");
+      fechar();
+      router.refresh();
+    });
+  };
+
+  return (
+    <form onSubmit={salvar} className="mt-4 space-y-4 rounded-xl bg-slate-50 p-4 dark:bg-white/5">
+      <div className="grid gap-3 sm:grid-cols-4">
+        <Rotulo texto="Descrição" className="sm:col-span-2">
+          <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Energia — dezembro" className={campo} required />
+        </Rotulo>
+        <Rotulo texto="Fornecedor">
+          <select value={contraparteId} onChange={(e) => setContraparteId(e.target.value)} className={campo}>
+            <option value="">—</option>
+            {dados.contrapartes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome} ({c.tipo})
+              </option>
+            ))}
+          </select>
+        </Rotulo>
+        <Rotulo texto="Nº do documento">
+          <input value={doc} onChange={(e) => setDoc(e.target.value)} className={campo} />
+        </Rotulo>
+        <Rotulo texto="Valor (R$)">
+          <input value={valorTxt} onChange={(e) => setValorTxt(e.target.value)} inputMode="decimal" placeholder="1.000,00" className={campo} required />
+        </Rotulo>
+        <Rotulo texto="Emissão">
+          <input type="date" value={emissao} onChange={(e) => setEmissao(e.target.value)} className={campo} />
+        </Rotulo>
+        <Rotulo texto="Vencimento">
+          <input type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} className={campo} />
+        </Rotulo>
+        <Rotulo texto="Forma de pagamento">
+          <select value={forma} onChange={(e) => setForma(e.target.value)} className={campo}>
+            {FORMAS.map(([v, r]) => (
+              <option key={v} value={v}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </Rotulo>
+        {forma === "BOLETO" && (
+          <Rotulo texto="Linha digitável (opcional)" className="sm:col-span-4">
+            <input value={linhaDig} onChange={(e) => setLinhaDig(e.target.value)} inputMode="numeric" className={campo} />
+          </Rotulo>
+        )}
+      </div>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Competência</legend>
+        <div className="flex flex-wrap items-end gap-3">
+          <Rotulo texto="A partir de">
+            <input type="month" value={competencia} onChange={(e) => setCompetencia(e.target.value)} className={campo} />
+          </Rotulo>
+          <Rotulo texto="Dividir em (meses)">
+            <input type="number" min={1} max={60} value={meses} onChange={(e) => setMeses(Math.max(1, Math.min(60, Number(e.target.value) || 1)))} className={`${campo} w-24`} />
+          </Rotulo>
+          <span className="flex gap-2 pb-2">
+            {[
+              [1, "No mês"],
+              [12, "Anual (IPTU, seguro, licença)"],
+            ].map(([n, r]) => (
+              <button key={n} type="button" className={link} onClick={() => setMeses(n as number)}>
+                {r}
+              </button>
+            ))}
+          </span>
+        </div>
+        {porMes && meses > 1 && (
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            {formatBRL(Math.min(...porMes))}
+            {Math.min(...porMes) !== Math.max(...porMes) && ` a ${formatBRL(Math.max(...porMes))}`} por mês na DRE, de {monthLabel(competencia)} a{" "}
+            {monthLabel(mesMais(competencia, meses - 1))}. O pagamento segue o vencimento.
+          </p>
+        )}
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Rateio</legend>
+        <p className="text-xs text-slate-500">Digite % ou R$ em cada linha. Linhas em R$ ficam fixas; as em % dividem o resto.</p>
+        {linhas.map((l, i) => {
+          const r = previa?.ok ? previa.linhas[i] : null;
+          return (
+            <div key={i} className="flex flex-wrap items-center gap-2">
+              <select aria-label={`Conta do plano, linha ${i + 1}`} value={l.contaId} onChange={(e) => escolherConta(i, e.target.value)} className={`${campo} w-64`} required>
+                <option value="">Conta do plano…</option>
+                {dados.contas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.codigo} · {c.nome}
+                  </option>
+                ))}
+              </select>
+              <select aria-label={`Centro de custo, linha ${i + 1}`} value={l.centroCustoId} onChange={(e) => muda(i, { centroCustoId: e.target.value })} className={`${campo} w-56`}>
+                <option value="">Sem centro de custo</option>
+                {dados.centros.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.caminho}
+                  </option>
+                ))}
+              </select>
+              <label className="flex items-center gap-1 text-xs">
+                <input
+                  aria-label={`Percentual, linha ${i + 1}`}
+                  value={l.modo === "bp" ? l.txt : r && total ? pctTxt(Math.round((r.valorFinal / total) * 10000)) : ""}
+                  onChange={(e) => muda(i, { modo: "bp", txt: e.target.value })}
+                  inputMode="decimal"
+                  className={`${campo} w-20 text-right ${l.modo === "bp" ? "" : "text-slate-400"}`}
+                />
+                %
+              </label>
+              <label className="flex items-center gap-1 text-xs">
+                R$
+                <input
+                  aria-label={`Valor, linha ${i + 1}`}
+                  value={l.modo === "valor" ? l.txt : r ? reaisTxt(r.valorFinal) : ""}
+                  onChange={(e) => muda(i, { modo: "valor", txt: e.target.value })}
+                  inputMode="decimal"
+                  className={`${campo} w-28 text-right ${l.modo === "valor" ? "" : "text-slate-400"}`}
+                />
+              </label>
+              {linhas.length > 1 && (
+                <button type="button" aria-label={`Tirar linha ${i + 1}`} className={link} onClick={() => setLinhas((ls) => ls.filter((_, k) => k !== i))}>
+                  <Trash2 className="h-4 w-4" aria-hidden />
+                </button>
+              )}
+            </div>
+          );
+        })}
+        <div className="flex flex-wrap items-center gap-4">
+          <button type="button" className={link} onClick={() => setLinhas((ls) => [...ls, { contaId: ls[0]?.contaId ?? "", centroCustoId: "", modo: "bp", txt: "" }])}>
+            + linha de rateio
+          </button>
+          {linhas.length > 1 && (
+            <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+              <input type="checkbox" checked={padrao} onChange={(e) => setPadrao(e.target.checked)} /> Usar este rateio como padrão da conta da 1ª linha
+            </label>
+          )}
+        </div>
+        <p role="status" className={`text-xs ${previa && !previa.ok ? "text-rose-700 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+          {!total ? "Informe o valor da conta." : invalida >= 0 ? `Linha ${invalida + 1}: digite o percentual ou o valor.` : previa && !previa.ok ? previa.erro : "Rateio fecha no centavo."}
+        </p>
+      </fieldset>
+
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={pending || !previa?.ok} className={botao}>
+          {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          {inicial ? "Salvar correção" : "Lançar em rascunho"}
+        </button>
+        <button type="button" className={link} onClick={fechar}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ───────────── Alçada ─────────────
+
+function AlcadaCard({ dados, entidadeId }: { dados: Dados; entidadeId?: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const a = dados.alcada;
+  const [ate, setAte] = useState(reaisTxt(a.aprovaSozinhoAteCentavos));
+  const [conhecida, setConhecida] = useState(a.soContraparteConhecida);
+  const [dfa, setDfa] = useState(reaisTxt(a.exige2faAcimaCentavos));
+  const [socio, setSocio] = useState(a.socioAprova);
+  if (!dados.podeConfigurarAlcada) return null;
+  const salvar = (e: React.FormEvent) => {
+    e.preventDefault();
+    let c1: number, c2: number;
+    try {
+      c1 = ate.trim() ? toCentavos(ate) : 0;
+      c2 = toCentavos(dfa);
+    } catch {
+      return void toast.error("Valores no formato 1.234,56.");
+    }
+    start(async () => {
+      const r = await salvarAlcada({ aprovaSozinhoAteCentavos: c1, soContraparteConhecida: conhecida, exige2faAcimaCentavos: c2, socioAprova: socio }, entidadeId);
+      if (!r.ok) return void toast.error(r.error);
+      toast.success("Alçada salva.");
+      router.refresh();
+    });
+  };
+  return (
+    <section className={card}>
+      <h3 className="text-base font-semibold">Alçada de aprovação</h3>
+      <p className="mt-1 max-w-2xl text-xs text-slate-500 dark:text-slate-400">
+        Até o valor abaixo, a conta enviada é aprovada pelo sistema (o motivo fica no histórico). Acima, a gestão aprova em Relatórios ou pelo celular, em
+        /clinic/financeiro/aprovar. Acima do limite de segurança, a aprovação pede o código do app de verificação.
+      </p>
+      <form onSubmit={salvar} className="mt-3 flex flex-wrap items-end gap-3">
+        <Rotulo texto="Aprova sozinho até (R$)">
+          <input value={ate} onChange={(e) => setAte(e.target.value)} inputMode="decimal" className={`${campo} w-32`} />
+        </Rotulo>
+        <label className="flex items-center gap-2 pb-2 text-xs text-slate-600 dark:text-slate-400">
+          <input type="checkbox" checked={conhecida} onChange={(e) => setConhecida(e.target.checked)} /> só fornecedor já aprovado antes
+        </label>
+        <Rotulo texto="Pede código acima de (R$)">
+          <input value={dfa} onChange={(e) => setDfa(e.target.value)} inputMode="decimal" className={`${campo} w-32`} />
+        </Rotulo>
+        {dados.papel === "GESTOR" && !dados.semEscritorio && (
+          <label className="flex items-center gap-2 pb-2 text-xs text-slate-600 dark:text-slate-400">
+            <input type="checkbox" checked={socio} onChange={(e) => setSocio(e.target.checked)} /> o escritório pode aprovar por mim
+          </label>
+        )}
+        <button type="submit" disabled={pending} className={botao}>
+          {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          Salvar alçada
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function Rotulo({ texto, children, className = "" }: { texto: string; children: React.ReactNode; className?: string }) {
+  return (
+    <label className={`flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400 ${className}`}>
+      {texto}
+      {children}
+    </label>
+  );
+}

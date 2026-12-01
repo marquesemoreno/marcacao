@@ -9,6 +9,7 @@ import { fetchBridgeDreLines } from "@/lib/hospital-bridge";
 import { buildDre, parseBridgeDreLines } from "@/lib/fin/dre";
 import { accountsToClassify, validateMappingCode } from "@/lib/fin/account-mapping";
 import { compareDre, monthsEnding } from "@/lib/fin/dre-compare";
+import { linhasDosTitulos } from "@/lib/fin/dre-titulos";
 
 /** Mês AAAA-MM → primeiro e último dia. */
 function monthRange(month: string) {
@@ -26,6 +27,32 @@ async function loadSavedMapping(clinicId: string): Promise<Record<string, string
     select: { mapeamentos: { where: { origem: "ERP" }, select: { contaOrigemId: true, planoCodigo: true } } },
   });
   return Object.fromEntries((entidade?.mapeamentos ?? []).map((m) => [m.contaOrigemId, m.planoCodigo]));
+}
+
+/** Contas lançadas no Conecta (B2), por competência, para cada mês pedido. Sem a tabela ainda
+ * (migration não aplicada) ou sem entidade, nada entra. */
+async function titulosPorMes(clinicId: string, meses: string[]) {
+  const vazio = () => linhasDosTitulos([]);
+  const saida = new Map(meses.map((m) => [m, vazio()]));
+  try {
+    const ent = await prisma.finEntidade.findUnique({ where: { clinicId }, select: { id: true } });
+    if (!ent) return saida;
+    const aps = await prisma.finTituloApropriacao.findMany({
+      where: { entidadeId: ent.id, competencia: { in: meses.map((m) => new Date(`${m}-01T00:00:00Z`)) } },
+      select: { competencia: true, valorCentavos: true, rateio: { select: { conta: { select: { codigo: true, nome: true } }, titulo: { select: { natureza: true, etapa: true } } } } },
+    });
+    for (const m of meses) {
+      const doMes = aps.filter((a) => a.competencia.toISOString().slice(0, 7) === m);
+      saida.set(
+        m,
+        linhasDosTitulos(doMes.map((a) => ({ etapa: a.rateio.titulo.etapa, natureza: a.rateio.titulo.natureza, codigo: a.rateio.conta.codigo, nome: a.rateio.conta.nome, centavos: Number(a.valorCentavos) }))),
+      );
+    }
+    return saida;
+  } catch (e) {
+    if (isMissingTable(e)) return saida;
+    throw e;
+  }
 }
 
 /** Relatórios › DRE: o plano de contas da clínica (ERP) classificado no plano padrão.
@@ -47,13 +74,15 @@ export async function getOwnerDre(month: string, entidadeId?: string) {
   }
 
   const { linhas, descartadas } = parseBridgeDreLines(raw.data.linhas ?? []);
+  const conecta = (await titulosPorMes(clinicId, [safeMonth])).get(safeMonth)!;
   await recordAudit({ clinicId, userId, action: "owner_panel.view", entity: "Clinic", entityId: clinicId, before: null, after: { month: safeMonth, aba: "dre" } }).catch(() => {});
   return {
     month: safeMonth,
     ok: true as const,
     descartadas,
-    dre: buildDre(linhas, salvos),
+    dre: buildDre([...linhas, ...conecta.linhas], { ...salvos, ...conecta.mapa }),
     contas: accountsToClassify(linhas, salvos),
+    conecta: { lancadoCentavos: conecta.lancadoCentavos, previstoCentavos: conecta.previstoCentavos },
   };
 }
 
@@ -79,10 +108,12 @@ export async function getOwnerDreComparison(month: string, meses: number, entida
 
   let descartadas = 0;
   const pendentes = new Set<string>();
+  const conecta = await titulosPorMes(clinicId, lista);
   const colunas = respostas.map((r, i) => {
     const parsed = parseBridgeDreLines(r.ok ? (r.data.linhas ?? []) : []);
     descartadas += parsed.descartadas;
-    const dre = buildDre(parsed.linhas, salvos);
+    const c = conecta.get(lista[i])!;
+    const dre = buildDre([...parsed.linhas, ...c.linhas], { ...salvos, ...c.mapa });
     for (const c of dre.naoClassificado.contas) pendentes.add(c.contaId);
     return { month: lista[i], dre };
   });

@@ -46,6 +46,7 @@ import { DreTab } from "@/components/clinic/bi/dre-tab";
 import { FiscalTab } from "@/components/clinic/bi/fiscal-tab";
 import { FiscalNotas } from "@/components/clinic/bi/fiscal-notas";
 import { CadastrosTab } from "@/components/clinic/bi/cadastros-tab";
+import { ContasPagarTab } from "@/components/clinic/bi/contas-pagar-tab";
 import { StockTab } from "@/components/clinic/bi/stock-tab";
 import { MarcadoresTab } from "@/components/clinic/bi/marcadores-tab";
 import { OccupancyTab, parseOccupancyPeriod } from "@/components/clinic/bi/occupancy-tab";
@@ -210,6 +211,18 @@ export default async function ClinicReportPage({
         <ReportTabs active="notas" isManager />
         <Suspense fallback={<p className="text-sm text-slate-500">Lendo as notas…</p>}>
           <FiscalNotas />
+        </Suspense>
+      </ReportCanvas>
+    );
+  }
+  if (params.aba === "pagar") {
+    if (!isManager) return <ManagerOnly />;
+    return (
+      <ReportCanvas gap="space-y-6">
+        <PageHeader title="Relatórios" subtitle="Contas a pagar com rateio e competência, aprovação pela gestão. Só a gestão vê esta aba." />
+        <ReportTabs active="pagar" isManager />
+        <Suspense fallback={<p className="text-sm text-slate-500">Lendo as contas…</p>}>
+          <ContasPagarTab />
         </Suspense>
       </ReportCanvas>
     );
