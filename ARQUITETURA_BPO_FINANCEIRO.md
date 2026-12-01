@@ -334,6 +334,169 @@ Uma regra = condições sobre a linha do extrato + ação.
 
 Além do mês fechado do plano: `fin_bloqueios_periodo` trava lançamentos até uma data (ex.: "tudo até 31/10 está com o contador"). O sócio pode abrir uma **liberação temporária** de até 24 h, com motivo, e ela fica no histórico.
 
+### 4.9 Pedidos do consultor, onde o Nibo trava (01/12/2026)
+
+#### a) Centro de custo em árvore: empresa → filial → setor
+
+**No Nibo:** a lista de centros de custo é plana. Não dá para pôr setores dentro de uma filial.
+
+**No Conecta:** cada centro pode ter um centro "pai", em quantos níveis forem necessários (exemplo abaixo). O lançamento pode cair em qualquer nível. Os relatórios somam de baixo para cima: a DRE da Filial Centro já inclui os setores dela, e a da empresa inclui todas as filiais.
+
+```
+Casa Matriz (EMPRESA)
+├── Filial Centro (FILIAL, CNPJ 0002)
+│   ├── Produção (SETOR)
+│   └── Loja (SETOR)
+└── Filial Shopping (FILIAL, CNPJ 0003)
+    └── Loja (SETOR)          ← o mesmo nome pode se repetir em outra filial
+```
+
+- **Proteções no banco:**
+  - um centro não pode ficar dentro dele mesmo;
+  - o pai tem de ser da mesma empresa;
+  - o nome é único só entre os centros que têm o mesmo pai.
+- **Duas formas de cadastrar filiais**, e o consultor escolhe por cliente:
+  1. **Filial como centro de custo**, dentro de uma só entidade. Serve quando as contas bancárias e o caixa são os mesmos.
+  2. **Filial como entidade própria**, ligada à matriz por `grupo_id`. Serve quando cada CNPJ tem banco, fechamento e acesso próprios. Neste caso, um relatório consolidado soma as entidades do grupo.
+
+#### b) Impostos: contas editáveis, automação pelo "papel" da conta
+
+**No Nibo:** as contas de imposto ficam travadas. Não dá para renomear, mover nem organizar, porque o lançamento de pagamento está amarrado nelas.
+
+**No Conecta:** a amarração é pelo **papel** da conta (`papel_sistema`), não pela conta em si. O papel funciona como uma etiqueta: "esta é a conta do imposto sobre a receita", "esta é a do ISS retido".
+- **O que pode:** renomear a conta, mudar de lugar, criar subcontas e reordenar. Também dá para mudar o papel de conta.
+- **O que não pode:** apagar uma conta enquanto ela tem papel. Cada papel aponta para uma única conta por empresa.
+
+Três automações usam esses papéis:
+
+| Automação | Como funciona | O que aparece na DRE |
+|---|---|---|
+| **Imposto sobre a receita** (DAS do Simples, ou ISS/PIS/COFINS no Presumido) | Ao fechar a receita do mês, o sistema calcula receita bruta × alíquota efetiva. A alíquota vem da mesma tabela de regime da precificação (§5.7). Ele cria um título **a pagar em rascunho** (`origem = 'IMPOSTO'`), com vencimento no dia 20 do mês seguinte para o Simples, já na conta de papel `IMPOSTO_SOBRE_RECEITA`. O analista confere com a guia do contador: **o valor da guia prevalece** e a diferença fica registrada | O imposto aparece **no mês da receita**, mesmo antes de ser pago |
+| **Retenções na nota recebida** (o cliente da clínica retém ISS, IR, PIS, COFINS, CSLL ou INSS) | O título a receber guarda o valor **bruto**. As retenções ficam em `fin_titulo_retencoes`, e a parcela a receber é o **líquido**. Com o XML da NFS-e (B3), tudo isso é preenchido sozinho | Receita bruta cheia; cada retenção na conta de dedução do seu papel |
+| **Retenção em pagamento** (a empresa paga um prestador e retém IR ou INSS) | Ao pagar o líquido ao prestador, o sistema cria o título **a recolher** (DARF ou GPS) para o órgão público, com o vencimento legal | A despesa cheia com o prestador; o imposto retido fica como obrigação, não como despesa |
+
+O Conecta **não emite guia**: quem emite é o contador. O sistema prevê, lança e confere.
+
+#### c) Rateio por percentual **ou** por valor, na mesma tela
+
+**No Nibo:** só dá para ratear por valor. Para dividir a energia entre produção e administrativo, o consultor cria duas categorias e faz a conta à mão.
+
+**No Conecta:** cada linha do rateio tem categoria, centro de custo, **%** e **R$**.
+- **Digitar um preenche o outro.** Ao digitar o percentual, o valor aparece; ao digitar o valor, aparece o percentual.
+- **Regra:** as linhas em valor ficam fixas, e as linhas em percentual dividem **o que sobra**. Exemplos:
+  - Energia de R$ 1.000,00: Produção 70% e Administrativo 30% → R$ 700,00 e R$ 300,00.
+  - Conta de R$ 1.000,00: Filial Centro R$ 200,00 fixos; o resto, R$ 800,00, fica 60% Produção e 40% Loja → R$ 480,00 e R$ 320,00.
+- **Os centavos fecham sempre.** A soma é exata, pelo método do maior resto. Exemplo: R$ 1.000,01 em três partes de 33,33% fica R$ 333,33 + R$ 333,34 + R$ 333,34.
+- **Enquanto o rateio não fecha,** a tela mostra "faltam R$ x" ou "percentuais somam 90%", e o banco recusa salvar.
+- **Rateio padrão por conta** (`fin_rateio_modelos`): a energia já vem dividida 70/30, e o analista só confirma.
+- **Recomendação ao consultor:** use **uma categoria "Energia"** e divida **por centro de custo** (Produção/Administrativo), em vez de criar "Energia" e "Energia Produção". A DRE continua mostrando quanto se gasta de energia no total, e o relatório por centro mostra a divisão. As duas formas funcionam, porque cada linha tem a sua própria categoria.
+
+#### d) Competência dividida em meses (IPTU, seguro anual, licença anual)
+
+**No Nibo:** uma despesa anual paga uma vez cai inteira na DRE do mês em que foi lançada.
+
+**No Conecta:** no título há a opção **"Dividir a competência por [12] meses a partir de [jan/2027]"** (de 1 a 60 meses). Atalhos prontos: IPTU, seguro e licença anual.
+- **O pagamento e a DRE são independentes.** O IPTU pago em cota única sai do caixa uma vez; o IPTU pago em 10 cotas sai em 10 vezes. Nos dois casos, a DRE recebe 1/12 por mês.
+- **Combina com o rateio.** Cada linha do rateio é dividida pelos meses. Exemplo: IPTU de R$ 1.200,00 dividido 50/50 entre duas filiais dá R$ 50,00 por filial por mês.
+- **Lançado com atraso:** se o IPTU de jan–dez for lançado em março e janeiro e fevereiro já estiverem fechados, a parte desses dois meses entra em março, como ajuste. O mês fechado não muda.
+- **Centavos exatos:** R$ 1.000,00 ÷ 12 dá meses de R$ 83,33 e R$ 83,34, com soma exata.
+- Fica gravado em `fin_titulo_apropriacoes`, uma linha por rateio e por mês. **A DRE por competência lê dessa tabela.**
+
+#### e) DRE de competência que mostra o que é devido, pago ou não
+
+**No Nibo:** o Painel de acompanhamento ("DRE por competência") deixa de fora o que ainda não foi pago. Se um boleto da competência atrasa, ele some da DRE e o resultado do mês parece melhor do que é.
+
+**No Conecta**, a DRE de competência lê `fin_titulo_apropriacoes` de **todo título não cancelado**, pago ou não. Competência é "a que mês pertence", não "quando saiu do caixa". O pagamento fica em `fin_movimentos` e aparece no relatório de caixa.
+
+| Situação do título | Entra na DRE de competência? | Como aparece |
+|---|---|---|
+| Pago e conciliado | Sim | normal |
+| Aberto, a vencer | Sim | normal |
+| **Aberto e vencido** (boleto atrasado) | **Sim** | valor normal + marcador "R$ x desta linha ainda não pago (y vencidos)", que abre a lista |
+| Aguardando aprovação ou rascunho | Sim, separado | linha "Previsto, ainda não aprovado", fora do total e somável com um clique |
+| Cancelado | Não | — |
+| **Não lançado** (o boleto nem chegou) | Não há o que somar | o alerta de **lançamento obrigatório** (B8) acusa "Energia de mar/2027 não lançada". As **recorrências** (aluguel, sistema, contador) criam o título antes do vencimento, para a DRE não ficar com buraco |
+
+No rodapé de cada mês, a DRE mostra a **diferença entre competência e caixa**: o quanto do resultado ainda não virou dinheiro e o quanto foi pago de meses anteriores. É a conta que o consultor hoje faz à mão.
+
+Para a Santa Clara e as clínicas com ERP, a DRE já é montada pela data de emissão dos títulos do ERP, pagos ou não (§1). Por isso ela não tem esse buraco do Nibo.
+
+#### Código de referência (JavaScript puro, testado)
+
+```js
+const BP = 10_000;
+
+/** Divide `total` centavos conforme `pesos`, pelo maior resto: a soma bate sempre. */
+export function dividir(total, pesos) {
+  const somaPesos = pesos.reduce((s, p) => s + p, 0);
+  if (somaPesos <= 0) throw new Error("Pesos somam zero");
+  const brutos = pesos.map((p) => (total * p) / somaPesos);
+  const partes = brutos.map(Math.floor);
+  let sobra = total - partes.reduce((s, v) => s + v, 0);
+  const ordem = brutos.map((b, i) => [b - Math.floor(b), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (let k = 0; sobra > 0; k++, sobra--) partes[ordem[k % ordem.length][1]] += 1;
+  return partes;
+}
+
+/** Linhas com `valor` ficam fixas; linhas com `bp` (pontos-base) dividem o resto. */
+export function ratear(total, linhas) {
+  if (!linhas.length) throw new Error("Rateio sem linhas");
+  const fixos = linhas.reduce((s, l) => s + (l.valor ?? 0), 0);
+  const pct = linhas.filter((l) => l.valor == null);
+  const resto = total - fixos;
+  if (resto < 0) throw new Error(`Valores fixos (${fixos}) passam do total (${total})`);
+  if (!pct.length) {
+    if (resto !== 0) throw new Error(`Faltam ${resto} centavos para fechar o total`);
+    return linhas.map((l) => ({ ...l, valorFinal: l.valor }));
+  }
+  const somaBp = pct.reduce((s, l) => s + l.bp, 0);
+  if (somaBp !== BP) throw new Error(`Percentuais somam ${somaBp / 100}%, precisam somar 100%`);
+  const partes = dividir(resto, pct.map((l) => l.bp));
+  let i = 0;
+  return linhas.map((l) => ({ ...l, valorFinal: l.valor ?? partes[i++] }));
+}
+
+const mesMais = (ym, n) => {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+
+/** Espalha `valor` por `meses` competências; a parte de meses fechados entra no primeiro mês aberto. */
+export function apropriar(valor, meses, inicio, primeiroMesAberto = null) {
+  if (!Number.isInteger(meses) || meses < 1 || meses > 60) throw new Error("Meses entre 1 e 60");
+  const linhas = dividir(valor, Array(meses).fill(1)).map((v, k) => ({ competencia: mesMais(inicio, k), valor: v }));
+  if (!primeiroMesAberto) return linhas;
+  const atraso = linhas.filter((l) => l.competencia < primeiroMesAberto).reduce((s, l) => s + l.valor, 0);
+  const abertas = linhas.filter((l) => l.competencia >= primeiroMesAberto);
+  if (!atraso) return abertas;
+  const alvo = abertas.find((l) => l.competencia === primeiroMesAberto);
+  if (alvo) alvo.valor += atraso;
+  else abertas.unshift({ competencia: primeiroMesAberto, valor: atraso, ajuste: true });
+  return abertas;
+}
+
+/** Grade rateio × competência: é o que vai para fin_titulo_apropriacoes. */
+export function grade(total, linhas, meses, inicio, primeiroMesAberto) {
+  return ratear(total, linhas).flatMap((l) =>
+    apropriar(l.valorFinal, meses, inicio, primeiroMesAberto).map((a) => ({ conta: l.conta, centro: l.centro, ...a })),
+  );
+}
+```
+
+Testes que já passam com este código:
+- 70/30 de R$ 1.000,00;
+- 33,33% × 3 de R$ 1.000,01 com soma exata;
+- valor fixo + percentual do resto;
+- recusa de rateio que não fecha, que passa de 100% ou cujos valores fixos passam do total;
+- IPTU ÷ 12;
+- R$ 1.000,00 ÷ 12 com centavos exatos;
+- lançamento em março com janeiro e fevereiro fechados;
+- virada de ano;
+- grade de 2 filiais × 12 meses.
+
+Esses testes entram em `src/modules/financeiro/core/rateio.test.ts` no B2.
+
 ---
 
 ## 5. Motor de precificação
@@ -525,6 +688,18 @@ ALTER TABLE fin_plano_contas ADD COLUMN modelo text NOT NULL DEFAULT 'SAUDE';
 DROP INDEX fin_plano_contas_modelo_codigo_key;
 CREATE UNIQUE INDEX fin_plano_contas_modelo_codigo_key ON fin_plano_contas (modelo, codigo) WHERE entidade_id IS NULL;
 
+-- Filiais com CNPJ, banco e fechamento próprios: entidades ligadas à matriz (§4.9 a).
+ALTER TABLE fin_entidades ADD COLUMN grupo_id text REFERENCES fin_entidades(id);
+
+-- Papel do sistema (§4.9 b): a automação procura a conta pelo papel, não pelo código.
+-- A conta pode ser renomeada, movida e ganhar subcontas; só não pode ser apagada enquanto tiver papel.
+ALTER TABLE fin_plano_contas ADD COLUMN papel_sistema text CHECK (papel_sistema IN (
+  'IMPOSTO_SOBRE_RECEITA','IMPOSTO_SOBRE_LUCRO',
+  'RETENCAO_ISS','RETENCAO_IRRF','RETENCAO_PIS','RETENCAO_COFINS','RETENCAO_CSLL','RETENCAO_INSS',
+  'TARIFA_BANCARIA','TAXA_CARTAO','JUROS_PAGOS','JUROS_RECEBIDOS','DESCONTO_CONCEDIDO','DESCONTO_OBTIDO'));
+CREATE UNIQUE INDEX fin_plano_contas_papel_key
+  ON fin_plano_contas (COALESCE(entidade_id, 'MODELO:' || modelo), papel_sistema) WHERE papel_sistema IS NOT NULL;
+
 CREATE TABLE fin_entidade_modulos (
   entidade_id text NOT NULL REFERENCES fin_entidades(id) ON DELETE CASCADE,
   modulo text NOT NULL CHECK (modulo IN ('BPO_OPERACAO','PRECIFICACAO','COBRANCA','SAUDE_REPASSE','SAUDE_TISS')),
@@ -539,13 +714,17 @@ CREATE TABLE fin_entidade_modulos (
 CREATE TABLE fin_centros_custo (
   id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
   entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  pai_id text REFERENCES fin_centros_custo(id),            -- árvore: empresa → filial → setor (§4.9 a)
   nome text NOT NULL,
-  tipo text NOT NULL CHECK (tipo IN ('UNIDADE','ESPECIALIDADE','PROFISSIONAL','SALA','PROJETO','ADMINISTRATIVO')),
+  codigo text,
+  tipo text NOT NULL CHECK (tipo IN ('EMPRESA','FILIAL','SETOR','UNIDADE','ESPECIALIDADE','PROFISSIONAL','SALA','PROJETO','ADMINISTRATIVO')),
+  documento text,                                          -- CNPJ da filial, quando houver
   clinic_room_id text REFERENCES clinic_rooms(id) ON DELETE SET NULL,
   origem text NOT NULL DEFAULT 'CONECTA', origem_id text,
   ativo boolean NOT NULL DEFAULT true,
-  UNIQUE (entidade_id, nome)
+  UNIQUE NULLS NOT DISTINCT (entidade_id, pai_id, nome)    -- "Loja" pode repetir em filiais diferentes
 );
+CREATE INDEX fin_centros_custo_pai_idx ON fin_centros_custo (pai_id);
 
 CREATE TABLE fin_profissionais (
   id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
@@ -600,6 +779,7 @@ CREATE TABLE fin_titulos (
   documento_numero text,
   data_emissao date NOT NULL,
   data_competencia date NOT NULL,
+  apropriacao_meses int NOT NULL DEFAULT 1 CHECK (apropriacao_meses BETWEEN 1 AND 60),  -- IPTU = 12 (§4.9 d)
   valor_centavos bigint NOT NULL CHECK (valor_centavos > 0),
   status text NOT NULL DEFAULT 'ABERTO' CHECK (status IN ('RASCUNHO','ABERTO','PARCIAL','QUITADO','CANCELADO')),
   etapa text NOT NULL DEFAULT 'RASCUNHO' CHECK (etapa IN (
@@ -608,7 +788,7 @@ CREATE TABLE fin_titulos (
     'GUIA_EMITIDA','LOTE_ENVIADO','PAGO_PARCIAL','GLOSADO','EM_RECURSO')),
   aprovado_por text REFERENCES users(id), aprovado_em timestamptz,
   aprovacao_regra text,                        -- 'ALCADA' | 'GESTOR' | 'SOCIO_DELEGADO'
-  origem text NOT NULL DEFAULT 'CONECTA' CHECK (origem IN ('CONECTA','NIBO','ERP','AGENDA','TISS','DOCUMENTO','RECORRENCIA','PACOTE')),
+  origem text NOT NULL DEFAULT 'CONECTA' CHECK (origem IN ('CONECTA','NIBO','ERP','AGENDA','TISS','DOCUMENTO','RECORRENCIA','PACOTE','IMPOSTO')),
   origem_id text,
   documento_id text,                           -- FK para fin_documentos (abaixo)
   appointment_id text REFERENCES appointments(id) ON DELETE SET NULL,
@@ -629,9 +809,45 @@ CREATE TABLE fin_titulo_rateios (
   conta_id text NOT NULL REFERENCES fin_plano_contas(id),
   centro_custo_id text REFERENCES fin_centros_custo(id),
   profissional_id text REFERENCES fin_profissionais(id),
-  valor_centavos bigint NOT NULL CHECK (valor_centavos > 0)
+  percentual_bp int CHECK (percentual_bp BETWEEN 1 AND 10000),  -- null = valor fixo; senão parte do resto (§4.9 c)
+  valor_centavos bigint NOT NULL CHECK (valor_centavos > 0)     -- sempre gravado, já arredondado pelo maior resto
 );
 CREATE INDEX ON fin_titulo_rateios (titulo_id);
+
+-- Competência dividida (§4.9 d): uma linha por rateio e por mês. A DRE por competência lê daqui.
+CREATE TABLE fin_titulo_apropriacoes (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  rateio_id text NOT NULL REFERENCES fin_titulo_rateios(id) ON DELETE CASCADE,
+  competencia date NOT NULL CHECK (extract(day FROM competencia) = 1),
+  valor_centavos bigint NOT NULL CHECK (valor_centavos > 0),
+  ajuste_de_meses_fechados boolean NOT NULL DEFAULT false,
+  UNIQUE (rateio_id, competencia)
+);
+CREATE INDEX fin_titulo_apropriacoes_comp_idx ON fin_titulo_apropriacoes (entidade_id, competencia);
+
+-- Retenções na nota (§4.9 b): título guarda o bruto, parcela é o líquido.
+CREATE TABLE fin_titulo_retencoes (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  titulo_id text NOT NULL REFERENCES fin_titulos(id) ON DELETE CASCADE,
+  tipo text NOT NULL CHECK (tipo IN ('ISS','IRRF','PIS','COFINS','CSLL','INSS')),
+  base_centavos bigint NOT NULL CHECK (base_centavos > 0),
+  aliquota_bp int NOT NULL CHECK (aliquota_bp BETWEEN 0 AND 10000),
+  valor_centavos bigint NOT NULL CHECK (valor_centavos >= 0),
+  recolher_titulo_id text REFERENCES fin_titulos(id),   -- DARF/GPS gerado quando a empresa é quem retém
+  UNIQUE (titulo_id, tipo)
+);
+
+-- Rateio padrão por conta (energia 70/30 já vem pronta).
+CREATE TABLE fin_rateio_modelos (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  nome text NOT NULL,
+  conta_id text REFERENCES fin_plano_contas(id),   -- preenchido = sugerido ao escolher esta conta
+  linhas jsonb NOT NULL,                           -- [{conta_id, centro_custo_id, bp | valor}]
+  ativo boolean NOT NULL DEFAULT true,
+  UNIQUE (entidade_id, nome)
+);
 
 CREATE TABLE fin_parcelas (
   id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
@@ -1054,6 +1270,49 @@ BEGIN
 END $$;
 CREATE TRIGGER fin_titulos_periodo BEFORE INSERT OR UPDATE ON fin_titulos FOR EACH ROW EXECUTE FUNCTION fin_checar_periodo('data_competencia');
 CREATE TRIGGER fin_movimentos_periodo BEFORE INSERT ON fin_movimentos FOR EACH ROW EXECUTE FUNCTION fin_checar_periodo('data_caixa');
+CREATE TRIGGER fin_apropriacoes_periodo BEFORE INSERT OR UPDATE ON fin_titulo_apropriacoes FOR EACH ROW EXECUTE FUNCTION fin_checar_periodo('competencia');
+
+-- As apropriações de cada linha do rateio somam o valor dela (fim da transação).
+CREATE OR REPLACE FUNCTION fin_checar_apropriacao() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r text := COALESCE(NEW.rateio_id, OLD.rateio_id); soma bigint; valor bigint;
+BEGIN
+  SELECT valor_centavos INTO valor FROM fin_titulo_rateios WHERE id = r;
+  IF valor IS NULL THEN RETURN NULL; END IF;
+  SELECT COALESCE(sum(valor_centavos), 0) INTO soma FROM fin_titulo_apropriacoes WHERE rateio_id = r;
+  IF soma <> valor THEN RAISE EXCEPTION 'Meses de competência (%) diferentes da linha do rateio (%)', soma, valor; END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER fin_apropriacao_soma AFTER INSERT OR UPDATE OR DELETE ON fin_titulo_apropriacoes
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fin_checar_apropriacao();
+
+-- Centro de custo: sem ciclo e pai da mesma empresa.
+CREATE OR REPLACE FUNCTION fin_centro_valido() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.pai_id IS NULL THEN RETURN NEW; END IF;
+  IF (SELECT entidade_id FROM fin_centros_custo WHERE id = NEW.pai_id) IS DISTINCT FROM NEW.entidade_id THEN
+    RAISE EXCEPTION 'O centro pai é de outra empresa';
+  END IF;
+  IF EXISTS (
+    WITH RECURSIVE sobe(id, pai_id) AS (
+      SELECT id, pai_id FROM fin_centros_custo WHERE id = NEW.pai_id
+      UNION SELECT c.id, c.pai_id FROM fin_centros_custo c JOIN sobe s ON c.id = s.pai_id)
+    SELECT 1 FROM sobe WHERE id = NEW.id) THEN
+    RAISE EXCEPTION 'Um centro de custo não pode ficar dentro dele mesmo';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER fin_centros_custo_valido BEFORE INSERT OR UPDATE OF pai_id, entidade_id ON fin_centros_custo
+  FOR EACH ROW EXECUTE FUNCTION fin_centro_valido();
+
+-- Conta com papel do sistema não pode ser apagada (pode ser renomeada e movida).
+CREATE OR REPLACE FUNCTION fin_conta_papel_protegida() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.papel_sistema IS NOT NULL THEN
+    RAISE EXCEPTION 'A conta "%" tem o papel %: passe o papel para outra conta antes de apagar', OLD.nome, OLD.papel_sistema;
+  END IF;
+  RETURN OLD;
+END $$;
+CREATE TRIGGER fin_plano_contas_papel BEFORE DELETE ON fin_plano_contas FOR EACH ROW EXECUTE FUNCTION fin_conta_papel_protegida();
 
 -- Rateio soma o valor do título (checado no fim da transação).
 CREATE OR REPLACE FUNCTION fin_checar_rateio() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -1074,7 +1333,8 @@ CREATE CONSTRAINT TRIGGER fin_rateio_soma AFTER INSERT OR UPDATE OR DELETE ON fi
 DO $$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY[
     'fin_entidade_modulos','fin_centros_custo','fin_profissionais','fin_contrapartes','fin_contas_bancarias',
-    'fin_titulos','fin_titulo_rateios','fin_parcelas','fin_movimentos','fin_recorrencias',
+    'fin_titulos','fin_titulo_rateios','fin_titulo_apropriacoes','fin_titulo_retencoes','fin_rateio_modelos',
+    'fin_parcelas','fin_movimentos','fin_recorrencias',
     'fin_documentos','fin_eventos','fin_alcadas',
     'fin_extrato_importacoes','fin_extrato_linhas','fin_regras_conciliacao','fin_conciliacoes',
     'fin_fechamentos_mensais','fin_bloqueios_periodo',
@@ -1110,13 +1370,14 @@ Cada entrega termina no ar, com testes, e o usuário aplica a migration quando h
 
 | # | Entrega | Pronto quando |
 |---|---|---|
-| B1 | Cadastros: contas bancárias, contrapartes, centros de custo | analista cadastra um cliente de teste |
-| B2 | Títulos a pagar manuais + `workflow.ts` + alçada + portal `/financeiro/aprovar` | gestor de teste aprova pelo celular; evento gravado |
+| B1 | Cadastros: contas bancárias, contrapartes, centros de custo **em árvore** (empresa → filial → setor), grupo de entidades para filiais com CNPJ próprio, papéis do sistema no plano de contas | analista cadastra um cliente com 2 filiais e setores; DRE da filial soma os setores |
+| B2 | Títulos a pagar manuais com **rateio por % ou valor** (rateio padrão por conta) e **competência dividida em meses** (`rateio.ts`, §4.9) + `workflow.ts` + alçada + portal `/financeiro/aprovar` | IPTU de 12 meses aparece 1/12 por mês na DRE; energia 70/30 fecha no centavo; gestor de teste aprova pelo celular |
 | B3 | Caixa de entrada: upload e foto no portal, depois WhatsApp; extração (linha digitável por algoritmo, XML de NFS-e, IA no resto) | boleto por foto vira título em rascunho com os dados certos |
 | B4 | Baixa em lote na própria linha (valor, data, conta) com desconto, comprovante, extrato OFX, conciliação manual e em lote + regras SE/ENTÃO por tipo (CNPJ/CPF, descrição, valor) + "bloquear saldo" por conta + prova "diferença = 0" | um mês real de um cliente conciliado com diferença zero |
 | B5 | Recorrências, parcelas, contas a receber, régua de cobrança pelo WhatsApp | aluguel gerado sozinho; lembrete de parcela vencida enviado |
 | B6 | `/bpo/hoje` e fechamento mensal com os três portões; o mês fechado guarda os extratos e o relatório gerado | mês de teste fechado e travado |
 | B8 | Gestão vinda da planilha do consultor: lançamento obrigatório por conta (alerta na carteira), palavras-chave e rateio padrão por conta, metas por conta, DRE × mesmo mês do ano anterior, margem de contribuição, custo do cheque especial no "pior momento", quantidade de lançamentos na carteira | carteira acusa "aluguel não lançado"; DRE mostra a meta e o Δ% contra o ano anterior |
+| B9 | Impostos automáticos (§4.9 b): provisão do imposto sobre a receita no mês da receita, retenções da NFS-e recebida, DARF/GPS a recolher quando a empresa retém | DRE de teste mostra o DAS no mês certo; guia do contador confere com diferença registrada |
 | B7 | Importador do Nibo e migração cliente a cliente (mês em paralelo, diferença zero, corte por data) | primeiro cliente fora do Nibo |
 
 ### Fase Saúde
