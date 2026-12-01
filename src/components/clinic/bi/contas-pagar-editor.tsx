@@ -9,6 +9,7 @@ import { previaRateio, mesMais, dividir } from "@/lib/fin/rateio";
 import { ROTULO_ETAPA, ROTULO_EVENTO, type EtapaPagar, type EventoPagar } from "@/lib/fin/workflow";
 import { formatBRL, toCentavos } from "@/lib/fin/money";
 import { biCard as card, brDate, monthLabel } from "./shared";
+import { CaixaEntrada, type Caixa, type DocCaixa } from "./caixa-entrada";
 
 type Dados = Extract<ContasPagarData, { ok: true }>;
 type Titulo = Dados["titulos"][number];
@@ -56,8 +57,8 @@ function lerReais(s: string): number | null {
 const pctTxt = (bp: number) => (bp / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 const reaisTxt = (c: number) => formatBRL(c).replace(/^R\$\s?/, "");
 
-export function ContasPagarEditor({ dados, entidadeId }: { dados: Dados; entidadeId?: string }) {
-  const [form, setForm] = useState<Titulo | "novo" | null>(null);
+export function ContasPagarEditor({ dados, entidadeId, caixa }: { dados: Dados; entidadeId?: string; caixa?: Caixa | null }) {
+  const [form, setForm] = useState<Titulo | "novo" | { doc: DocCaixa } | null>(null);
   const [filtro, setFiltro] = useState<EtapaPagar | "">("");
   const contagem = useMemo(() => {
     const c: Partial<Record<EtapaPagar, number>> = {};
@@ -68,6 +69,17 @@ export function ContasPagarEditor({ dados, entidadeId }: { dados: Dados; entidad
 
   return (
     <div className="space-y-5">
+      {caixa && (
+        <CaixaEntrada
+          caixa={caixa}
+          entidadeId={entidadeId}
+          podeLancar={dados.podeLancar}
+          lancar={(doc) => {
+            setForm({ doc });
+            setTimeout(() => document.getElementById("form-conta")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+          }}
+        />
+      )}
       <section className={card}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
@@ -83,7 +95,16 @@ export function ContasPagarEditor({ dados, entidadeId }: { dados: Dados; entidad
             </button>
           )}
         </div>
-        {form && <TituloForm dados={dados} entidadeId={entidadeId} inicial={form === "novo" ? null : form} fechar={() => setForm(null)} />}
+        {form && (
+          <TituloForm
+            key={form === "novo" ? "novo" : "doc" in form ? `doc-${form.doc.id}` : form.id}
+            dados={dados}
+            entidadeId={entidadeId}
+            inicial={form === "novo" || "doc" in form ? null : form}
+            documento={form !== "novo" && "doc" in form ? form.doc : null}
+            fechar={() => setForm(null)}
+          />
+        )}
         <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por etapa">
           <Chip ativo={filtro === ""} onClick={() => setFiltro("")}>
             Todas (sem canceladas)
@@ -206,18 +227,20 @@ function LinhaTitulo({ t, entidadeId, editar, papel }: { t: Titulo; entidadeId?:
 
 type Linha = { contaId: string; centroCustoId: string; modo: "bp" | "valor"; txt: string };
 
-function TituloForm({ dados, entidadeId, inicial, fechar }: { dados: Dados; entidadeId?: string; inicial: Titulo | null; fechar: () => void }) {
+function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: Dados; entidadeId?: string; inicial: Titulo | null; documento?: DocCaixa | null; fechar: () => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [descricao, setDescricao] = useState(inicial?.descricao ?? "");
-  const [contraparteId, setContraparteId] = useState(inicial?.contraparteId ?? "");
-  const [doc, setDoc] = useState(inicial?.documentoNumero ?? "");
-  const [emissao, setEmissao] = useState(inicial?.dataEmissao ?? hoje());
-  const [vencimento, setVencimento] = useState(inicial?.vencimento ?? hoje());
-  const [forma, setForma] = useState(inicial?.forma ?? "BOLETO");
-  const [linhaDig, setLinhaDig] = useState(inicial?.linhaDigitavel ?? "");
-  const [valorTxt, setValorTxt] = useState(inicial ? reaisTxt(inicial.valorCentavos) : "");
-  const [competencia, setCompetencia] = useState(inicial?.competencia ?? hoje().slice(0, 7));
+  // Conta nova a partir de documento da caixa: vem com o que foi lido (B3).
+  const sug = !inicial ? (documento?.sugestao ?? null) : null;
+  const [descricao, setDescricao] = useState(inicial?.descricao ?? sug?.descricao ?? "");
+  const [contraparteId, setContraparteId] = useState(inicial?.contraparteId ?? sug?.contraparteId ?? "");
+  const [doc, setDoc] = useState(inicial?.documentoNumero ?? sug?.documentoNumero ?? "");
+  const [emissao, setEmissao] = useState(inicial?.dataEmissao ?? sug?.emissao ?? hoje());
+  const [vencimento, setVencimento] = useState(inicial?.vencimento ?? sug?.vencimento ?? hoje());
+  const [forma, setForma] = useState(inicial?.forma ?? (sug ? (sug.forma ?? "PIX") : "BOLETO"));
+  const [linhaDig, setLinhaDig] = useState(inicial?.linhaDigitavel ?? sug?.linhaDigitavel ?? "");
+  const [valorTxt, setValorTxt] = useState(inicial ? reaisTxt(inicial.valorCentavos) : sug?.valorCentavos ? reaisTxt(sug.valorCentavos) : "");
+  const [competencia, setCompetencia] = useState(inicial?.competencia ?? sug?.competencia ?? hoje().slice(0, 7));
   const [meses, setMeses] = useState(inicial?.meses ?? 1);
   const [padrao, setPadrao] = useState(false);
   const [linhas, setLinhas] = useState<Linha[]>(
@@ -280,18 +303,33 @@ function TituloForm({ dados, entidadeId, inicial, fechar }: { dados: Dados; enti
       meses,
       linhas: entrada.map((l) => ({ contaId: l.conta, centroCustoId: l.centro, bp: l.bp, valor: l.valor })),
       salvarComoPadrao: padrao,
+      documentoId: documento?.id ?? null,
     };
     start(async () => {
       const r = await salvarTitulo(input, entidadeId);
       if (!r.ok) return void toast.error(r.error);
-      toast.success(inicial ? "Conta corrigida (em rascunho)." : "Conta lançada em rascunho. Use Enviar para seguir à aprovação.");
+      toast.success(inicial ? "Conta corrigida (em rascunho)." : documento ? "Documento virou conta em rascunho." : "Conta lançada em rascunho. Use Enviar para seguir à aprovação.");
       fechar();
       router.refresh();
     });
   };
 
   return (
-    <form onSubmit={salvar} className="mt-4 space-y-4 rounded-xl bg-slate-50 p-4 dark:bg-white/5">
+    <form id="form-conta" onSubmit={salvar} className="mt-4 scroll-mt-24 space-y-4 rounded-xl bg-slate-50 p-4 dark:bg-white/5">
+      {documento && (
+        <p className="text-xs text-slate-600 dark:text-slate-400">
+          Do documento{" "}
+          {documento.url ? (
+            <a href={documento.url} target="_blank" rel="noreferrer" className="font-medium underline">
+              {documento.nome}
+            </a>
+          ) : (
+            <span className="font-medium">{documento.nome}</span>
+          )}
+          . Confira os dados lidos, escolha a conta do plano e salve.
+          {documento.extraido?.emissorCnpj && !sug?.contraparteId && ` Fornecedor com CNPJ ${documento.extraido.emissorCnpj} ainda não cadastrado (aba Cadastros).`}
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-4">
         <Rotulo texto="Descrição" className="sm:col-span-2">
           <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Energia — dezembro" className={campo} required />

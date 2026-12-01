@@ -9,6 +9,7 @@ import { recordAudit } from "@/lib/audit-server";
 import { consumeSecondFactor } from "@/lib/second-factor";
 import { arvoreCentros, ROTULO_TIPO_CONTRAPARTE, type TipoCentro, type TipoContraparte } from "@/lib/fin/cadastros";
 import { grade, type LinhaRateio } from "@/lib/fin/rateio";
+import { lerBoleto } from "@/lib/fin/boleto";
 import { acoesPossiveis, ALCADA_PADRAO, aoEnviar, precisa2fa, transicao, ETAPAS_PAGAR, type Alcada, type EtapaPagar, type EventoPagar } from "@/lib/fin/workflow";
 
 /** Contas a pagar (B2): título com rateio por % ou valor e competência dividida em meses,
@@ -153,6 +154,8 @@ export type TituloInput = {
   linhas: LinhaModelo[];
   /** Grava este rateio como o padrão da conta da 1ª linha. */
   salvarComoPadrao?: boolean;
+  /** Documento da caixa de entrada que vira esta conta (B3). Só na criação. */
+  documentoId?: string | null;
 };
 
 /** Cria ou corrige uma conta a pagar (só em rascunho ou rejeitada). Rejeitada volta a rascunho. */
@@ -170,7 +173,11 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
   if (!Number.isInteger(input.meses) || input.meses < 1 || input.meses > 60) return { ok: false, error: "Dividir a competência em 1 a 60 meses." };
   const forma = input.forma && (FORMAS as readonly string[]).includes(input.forma) ? input.forma : null;
   const linhaDigitavel = (input.linhaDigitavel ?? "").replace(/\D/g, "") || null;
-  if (linhaDigitavel && !/^\d{44,48}$/.test(linhaDigitavel)) return { ok: false, error: "Linha digitável com 44 a 48 números." };
+  if (linhaDigitavel) {
+    const b = lerBoleto(linhaDigitavel);
+    if (!b.ok) return { ok: false, error: `Linha digitável: ${b.erro}` };
+  }
+  if (input.documentoId && input.id) return { ok: false, error: "O documento só vira conta nova." };
   if (!Array.isArray(input.linhas) || !input.linhas.length || input.linhas.length > 30) return { ok: false, error: "O rateio precisa de 1 a 30 linhas." };
 
   // As contas, centros e fornecedor precisam ser desta empresa (o banco confere de novo).
@@ -232,9 +239,22 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
         if (anterior.etapa === "REJEITADO")
           await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: tituloId, evento: "corrigir", de: "REJEITADO", para: "RASCUNHO", papel: ctx.papel, userId: ctx.userId } });
       } else {
-        const t = await tx.finTitulo.create({ data: { ...dados, entidadeId: ctx.entidadeId, natureza: "PAGAR", criadoPor: ctx.userId }, select: { id: true } });
+        const t = await tx.finTitulo.create({
+          data: { ...dados, entidadeId: ctx.entidadeId, natureza: "PAGAR", criadoPor: ctx.userId, ...(input.documentoId ? { origem: "DOCUMENTO", origemId: input.documentoId } : {}) },
+          select: { id: true },
+        });
         tituloId = t.id;
         await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: tituloId, evento: "criar", para: "RASCUNHO", papel: ctx.papel, userId: ctx.userId } });
+        if (input.documentoId) {
+          // O documento da caixa vira esta conta (só se ainda estava pendente).
+          const doc = await tx.finDocumento.findFirst({ where: { id: input.documentoId, entidadeId: ctx.entidadeId }, select: { status: true } });
+          const r = await tx.finDocumento.updateMany({
+            where: { id: input.documentoId, entidadeId: ctx.entidadeId, status: { in: ["RECEBIDO", "LIDO", "PENDENTE_INFO"] } },
+            data: { status: "CLASSIFICADO", tituloId },
+          });
+          if (!r.count || !doc) throw new Error("DOC_INDISPONIVEL");
+          await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "DOCUMENTO", alvoId: input.documentoId, evento: "classificar", de: doc.status, para: "CLASSIFICADO", papel: ctx.papel, userId: ctx.userId } });
+        }
       }
       const porIndice = new Map<number, typeof celulas>();
       for (const c of celulas) porIndice.set(c.indice, [...(porIndice.get(c.indice) ?? []), c]);
@@ -288,6 +308,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
     return { ok: true, id };
   } catch (e) {
     if (e instanceof Error && e.message === "CONFLITO") return { ok: false, error: "Outra pessoa mudou esta conta agora. Recarregue a tela." };
+    if (e instanceof Error && e.message === "DOC_INDISPONIVEL") return { ok: false, error: "Este documento já virou conta ou foi descartado. Recarregue a tela." };
     if (isUnique(e)) return { ok: false, error: "Este boleto (linha digitável) já foi lançado." };
     const m = msgBanco(e);
     if (m) return { ok: false, error: m };

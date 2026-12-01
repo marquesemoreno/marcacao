@@ -135,6 +135,28 @@ describe("aiChat — barreira LGPD", () => {
     expect(log).toMatchObject({ event: "ai_call", feature: "documento", unmaskable: { image: 1 } });
   });
 
+  it("PDF (parte file) também passa e fica registrado como não mascarável", async () => {
+    const { client } = fakeClient({ content: "ok" });
+    __setAiClientForTests(client);
+    await aiChat(
+      { feature: "financeiro-documento" },
+      {
+        model: "m",
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "Leia o boleto" },
+              { type: "file", file: { filename: "b.pdf", file_data: "data:application/pdf;base64,AAA" } },
+            ],
+          },
+        ],
+      },
+    );
+    const log = JSON.parse(String(info.mock.calls.at(-1)?.[0]));
+    expect(log).toMatchObject({ event: "ai_call", feature: "financeiro-documento", unmaskable: { file: 1 } });
+  });
+
   it("registra a chamada só com contagens — nunca o conteúdo", async () => {
     const { client } = fakeClient({ content: "ok" });
     __setAiClientForTests(client);

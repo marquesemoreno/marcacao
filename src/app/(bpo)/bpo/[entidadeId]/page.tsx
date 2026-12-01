@@ -11,6 +11,8 @@ import { ContasPagarTab } from "@/components/clinic/bi/contas-pagar-tab";
 import { biCard as card } from "@/components/clinic/bi/shared";
 
 export const metadata = { title: "Cliente · BPO financeiro" };
+/** Caixa de entrada do financeiro lê foto/PDF pela IA dentro da server action (B3). */
+export const maxDuration = 60;
 
 /** Um cliente da carteira: as mesmas abas DRE e Financeiro da gestão da clínica, lidas pelo
  * escritório (acesso conferido por fin-access em cada leitura). */

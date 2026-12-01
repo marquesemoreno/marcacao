@@ -153,35 +153,35 @@ enum MessageType {
 }
 
 model User {
-  id                 String   @id @default(cuid())
+  id                 String    @id @default(cuid())
   name               String
-  email              String   @unique
+  email              String    @unique
   phone              String?
-  role               UserRole @default(PATIENT)
-  passwordHash       String   @map("password_hash")
-  clinicId           String?  @map("clinic_id")
-  maxConcurrentChats Int      @default(5) @map("max_concurrent_chats")
+  role               UserRole  @default(PATIENT)
+  passwordHash       String    @map("password_hash")
+  clinicId           String?   @map("clinic_id")
+  maxConcurrentChats Int       @default(5) @map("max_concurrent_chats")
   /// false = login só de gerência: não aparece pra atribuir/transferir, não recebe conversa automática nem entra no desempenho da equipe.
-  isAttendant        Boolean  @default(true) @map("is_attendant")
+  isAttendant        Boolean   @default(true) @map("is_attendant")
   /// Gestão: vê Relatórios e Configurações (preços, horários, ticket, regras, investimento).
   /// Recepção (false) usa chat, agenda, pacientes, CRM e disparos. Ver requireClinicManager.
-  isManager          Boolean  @default(false) @map("is_manager")
+  isManager          Boolean   @default(false) @map("is_manager")
   /// RECEPCAO | MARKETING | GESTAO (src/lib/clinic-permissions.ts). isManager = espelho de GESTAO.
-  clinicRole         String   @default("RECEPCAO") @map("clinic_role")
+  clinicRole         String    @default("RECEPCAO") @map("clinic_role")
   /// Função MEDICO: nome do médico como vem da agenda (ponte/Conecta) — filtra "Meus pacientes".
-  doctorName         String?  @map("doctor_name")
-  active             Boolean  @default(true)
+  doctorName         String?   @map("doctor_name")
+  active             Boolean   @default(true)
   /// Sobe a cada troca de senha / "encerrar sessões" — JWT com versão antiga deixa de valer.
-  sessionVersion     Int      @default(0) @map("session_version")
+  sessionVersion     Int       @default(0) @map("session_version")
   /// Segredo TOTP (verificação em duas etapas), criptografado (token-crypto). Vale só com totpEnabledAt.
-  totpSecret         String?  @map("totp_secret")
+  totpSecret         String?   @map("totp_secret")
   totpEnabledAt      DateTime? @map("totp_enabled_at")
   /// Último passo de 30 s aceito no login — o mesmo código não vale duas vezes (auditoria B3).
-  totpLastStep       Int?     @map("totp_last_step")
+  totpLastStep       Int?      @map("totp_last_step")
   /// Códigos de reserva do 2FA (SHA-256); cada um vale uma vez.
-  totpRecoveryCodes  String[] @default([]) @map("totp_recovery_codes")
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+  totpRecoveryCodes  String[]  @default([]) @map("totp_recovery_codes")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
 
   clinic Clinic? @relation(fields: [clinicId], references: [id])
 
@@ -272,17 +272,17 @@ model Clinic {
   finEntidade          FinEntidade?
 
   /// Vaga aberta (cancelou/faltou) é oferecida sozinha pelo WhatsApp à lista de espera.
-  autoWaitlistOffer Boolean @default(false) @map("auto_waitlist_offer")
+  autoWaitlistOffer        Boolean @default(false) @map("auto_waitlist_offer")
   /// Marca a conversa com "🚨 Urgência Clínica" quando o paciente relata sintoma grave (gestão liga/desliga).
-  urgencyTagEnabled Boolean @default(false) @map("urgency_tag_enabled")
+  urgencyTagEnabled        Boolean @default(false) @map("urgency_tag_enabled")
   /// Fora do expediente, a IA completa o pedido de marcação com o paciente (src/lib/after-hours-booking.ts).
   afterHoursBookingEnabled Boolean @default(false) @map("after_hours_booking_enabled")
   /// Nível 1 do 4.1: a IA também adianta o pedido no horário comercial, depois de 5 min sem resposta.
   bookingAssistEnabled     Boolean @default(false) @map("booking_assist_enabled")
   /// Ponto da clínica pro QR de chegada no celular (src/lib/geo-fence.ts). Null = sem trava.
-  arrivalLat       Float?  @map("arrival_lat")
-  arrivalLng       Float?  @map("arrival_lng")
-  arrivalRadiusM   Int     @default(150) @map("arrival_radius_m")
+  arrivalLat               Float?  @map("arrival_lat")
+  arrivalLng               Float?  @map("arrival_lng")
+  arrivalRadiusM           Int     @default(150) @map("arrival_radius_m")
 
   @@map("clinics")
 }
@@ -366,7 +366,7 @@ model HospitalIntegration {
   /// 2º lembrete no dia da consulta, X horas antes, só para quem não respondeu ao D-1
   /// (src/lib/second-reminder.ts). Null = desligado.
   secondReminderHours  Int?      @map("second_reminder_hours")
-  lastCheckedAt       DateTime? @map("last_checked_at")
+  lastCheckedAt        DateTime? @map("last_checked_at")
   lastCheckOk          Boolean?  @map("last_check_ok")
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
@@ -498,8 +498,8 @@ model ClinicProcedure {
   requiresAppointment Boolean         @default(true) @map("requires_appointment")
   appointmentType     AppointmentType @default(SCHEDULED) @map("appointment_type")
 
-  clinic       Clinic        @relation(fields: [clinicId], references: [id])
-  procedure    Procedure     @relation(fields: [procedureId], references: [id])
+  clinic       Clinic          @relation(fields: [clinicId], references: [id])
+  procedure    Procedure       @relation(fields: [procedureId], references: [id])
   appointments Appointment[]
   itensFiscais FinItemFiscal[]
 
@@ -689,16 +689,16 @@ model Conversation {
   createdAt               DateTime                @default(now()) @map("created_at")
   updatedAt               DateTime                @updatedAt @map("updated_at")
 
-  clinic       Clinic                    @relation(fields: [clinicId], references: [id])
-  contact      Contact                   @relation(fields: [contactId], references: [id])
-  assignedUser User?                     @relation("ConversationAssignee", fields: [assignedUserId], references: [id])
-  messages     Message[]
-  aiLogs       AiInteractionLog[]
-  triages      MessageTriage[]
-  qualityAudit ConversationQualityAudit?
-  stageChanges ConversationStageChange[]
+  clinic         Clinic                    @relation(fields: [clinicId], references: [id])
+  contact        Contact                   @relation(fields: [contactId], references: [id])
+  assignedUser   User?                     @relation("ConversationAssignee", fields: [assignedUserId], references: [id])
+  messages       Message[]
+  aiLogs         AiInteractionLog[]
+  triages        MessageTriage[]
+  qualityAudit   ConversationQualityAudit?
+  stageChanges   ConversationStageChange[]
   receptionTasks ReceptionTask[]
-  adClick      AdClick?
+  adClick        AdClick?
 
   @@index([clinicId, status])
   @@index([contactId])
@@ -991,57 +991,57 @@ enum BroadcastRecipientStatus {
 /// poucos pelo cron em src/app/api/cron/broadcast-dispatch — nunca de uma vez só,
 /// pra não parecer spam e arriscar banimento do número (ver src/lib/broadcast.ts).
 model BroadcastCampaign {
-  id                    String                  @id @default(cuid())
-  clinicId              String                  @map("clinic_id")
-  name                  String
-  messageTemplate       String                  @map("message_template") @db.Text
+  id                      String                  @id @default(cuid())
+  clinicId                String                  @map("clinic_id")
+  name                    String
+  messageTemplate         String                  @map("message_template") @db.Text
   /// Até 2 variações além de messageTemplate; cada destinatário recebe uma, sorteada
   /// (pickBroadcastVariant em src/lib/broadcast-variants.ts) — contra bloqueio de número.
-  messageVariants       String[]                @default([]) @map("message_variants")
+  messageVariants         String[]                @default([]) @map("message_variants")
   /// API oficial: modelo aprovado pela Meta usado no lugar do texto livre (null = Evolution).
-  cloudTemplateName     String?                 @map("cloud_template_name")
-  cloudTemplateLanguage String?                 @map("cloud_template_language")
+  cloudTemplateName       String?                 @map("cloud_template_name")
+  cloudTemplateLanguage   String?                 @map("cloud_template_language")
   /// Corpo do modelo com {{1}}, {{2}}… — só para prévia e relatório.
-  cloudTemplateBody     String?                 @map("cloud_template_body")
+  cloudTemplateBody       String?                 @map("cloud_template_body")
   /// O que vai em cada {{n}}: variável da planilha ({{nome}}) e/ou texto fixo.
-  cloudTemplateParams   String[]                @default([]) @map("cloud_template_params")
+  cloudTemplateParams     String[]                @default([]) @map("cloud_template_params")
   /// Até 2 modelos aprovados a mais, sorteados por destinatário (teste A/B/C): [{name, language, body}].
   /// Usam os mesmos cloudTemplateParams; o corpo de cada um também vai em messageVariants (lista/relatório).
-  cloudTemplateVariants Json                    @default("[]") @map("cloud_template_variants")
+  cloudTemplateVariants   Json                    @default("[]") @map("cloud_template_variants")
   /// Canal de envio. WHATSAPP é o fluxo original (src/lib/broadcast.ts); SMS e EMAIL são
   /// despachados por src/lib/channel-broadcast.ts e, nesses dois, BroadcastRecipient.phone
   /// guarda o ENDEREÇO do destinatário (número com DDI 55 no SMS, e-mail no EMAIL).
-  channel               BroadcastChannel        @default(WHATSAPP)
+  channel                 BroadcastChannel        @default(WHATSAPP)
   /// Assunto do e-mail (só EMAIL); aceita {{variaveis}} como o texto.
-  subject               String?
+  subject                 String?
   /// Caminho no bucket privado do Supabase Storage (mesmo bucket do inbox, ver
   /// src/lib/whatsapp-media.ts) — null quando a campanha é só texto.
-  imagePath             String?                 @map("image_path")
-  imageMimeType         String?                 @map("image_mime_type")
+  imagePath               String?                 @map("image_path")
+  imageMimeType           String?                 @map("image_mime_type")
   /// Anexo da campanha = imagem OU documento (PDF, Word, Excel): imagePath/imageMimeType guardam o
   /// arquivo (nomes antigos). Aqui o nome que o paciente vê no WhatsApp (ex.: "Tabela de valores.pdf");
   /// null em campanha antiga só com imagem (ver broadcastMediaFile em src/lib/broadcast-attachment.ts).
-  attachmentName        String?                 @map("attachment_name")
-  status                BroadcastCampaignStatus @default(DRAFT)
+  attachmentName          String?                 @map("attachment_name")
+  status                  BroadcastCampaignStatus @default(DRAFT)
   /// Quando setada, o dispatcher (src/lib/broadcast.ts) aplica essa tag na Conversation
   /// do destinatário logo após o envio bem-sucedido, e reabre a conversa (status OPEN)
   /// pra ela voltar a aparecer na fila — usado pelo aviso de remarcação em massa
   /// (ver RESCHEDULE_PENDING_TAG em conversation-tags.ts). Null pra campanhas comuns.
-  tagOnSend             String?                 @map("tag_on_send")
+  tagOnSend               String?                 @map("tag_on_send")
   /// Baixa prioridade (campanha longa, ex.: Outubro Rosa): pausa sozinha enquanto houver
   /// lembrete de confirmação ou outra campanha da clínica na fila (lowPriorityMustYield).
-  lowPriority           Boolean                 @default(false) @map("low_priority")
+  lowPriority             Boolean                 @default(false) @map("low_priority")
   /// "Lara responde": IA discreta só para quem responder a esta campanha (src/lib/campaign-ai.ts).
-  aiFollowUp            Boolean                 @default(false) @map("ai_follow_up")
+  aiFollowUp              Boolean                 @default(false) @map("ai_follow_up")
   /// Campanha criada pela régua automática (AutomationRule.id); null = campanha manual.
-  automationRuleId      String?                 @map("automation_rule_id")
+  automationRuleId        String?                 @map("automation_rule_id")
   /// Gestão liberou o envio também para quem NÃO deu consentimento de marketing (decisão da
   /// clínica, com aviso de risco LGPD/Meta). Opt-out ("sair") continua valendo. Null = só com consentimento.
-  consentOverrideAt     DateTime?               @map("consent_override_at")
-  consentOverrideByUserId String?               @map("consent_override_by_user_id")
-  createdByUserId       String                  @map("created_by_user_id")
-  createdAt             DateTime                @default(now()) @map("created_at")
-  updatedAt             DateTime                @updatedAt @map("updated_at")
+  consentOverrideAt       DateTime?               @map("consent_override_at")
+  consentOverrideByUserId String?                 @map("consent_override_by_user_id")
+  createdByUserId         String                  @map("created_by_user_id")
+  createdAt               DateTime                @default(now()) @map("created_at")
+  updatedAt               DateTime                @updatedAt @map("updated_at")
 
   clinic     Clinic               @relation(fields: [clinicId], references: [id])
   recipients BroadcastRecipient[]
@@ -1793,9 +1793,9 @@ model QueueTicket {
   /// Dia (AAAA-MM-DD, fuso da clínica).
   day               String
   /// Série da numeração (C, CP, E… ou N/P sem serviço) — ver seriesFor.
-  series             String    @default("")
-  serviceId          String?   @map("service_id")
-  serviceName        String?   @map("service_name")
+  series            String    @default("")
+  serviceId         String?   @map("service_id")
+  serviceName       String?   @map("service_name")
   type              String
   number            Int
   code              String
@@ -2052,16 +2052,16 @@ model FinEntidade {
   ativo                 Boolean   @default(true)
   createdAt             DateTime  @default(now()) @map("created_at")
 
-  escritorio  FinEscritorio?      @relation(fields: [escritorioId], references: [id])
-  clinic      Clinic?             @relation(fields: [clinicId], references: [id])
-  acessos     FinEntidadeAcesso[]
-  planoContas FinPlanoConta[]
-  mapeamentos FinMapeamentoConta[]
-  itensFiscais FinItemFiscal[]
-  notasFiscais FinNotaFiscal[]
-  achadosFiscais FinFiscalAchado[]
-  grupo           FinEntidade?       @relation("FinEntidadeGrupo", fields: [grupoId], references: [id], onDelete: Restrict)
-  filiais         FinEntidade[]      @relation("FinEntidadeGrupo")
+  escritorio      FinEscritorio?         @relation(fields: [escritorioId], references: [id])
+  clinic          Clinic?                @relation(fields: [clinicId], references: [id])
+  acessos         FinEntidadeAcesso[]
+  planoContas     FinPlanoConta[]
+  mapeamentos     FinMapeamentoConta[]
+  itensFiscais    FinItemFiscal[]
+  notasFiscais    FinNotaFiscal[]
+  achadosFiscais  FinFiscalAchado[]
+  grupo           FinEntidade?           @relation("FinEntidadeGrupo", fields: [grupoId], references: [id], onDelete: Restrict)
+  filiais         FinEntidade[]          @relation("FinEntidadeGrupo")
   centrosCusto    FinCentroCusto[]
   contrapartes    FinContraparte[]
   contasBancarias FinContaBancaria[]
@@ -2070,6 +2070,7 @@ model FinEntidade {
   rateioModelos   FinRateioModelo[]
   eventos         FinEvento[]
   alcada          FinAlcada?
+  documentos      FinDocumento[]
 
   @@index([escritorioId])
   @@index([grupoId])
@@ -2111,10 +2112,10 @@ model FinPlanoConta {
   papelSistema     String? @map("papel_sistema")
 
   /// Restrict: apagar a entidade nunca pode transformar as contas dela em modelo padrão.
-  entidade FinEntidade?    @relation(fields: [entidadeId], references: [id], onDelete: Restrict)
-  pai      FinPlanoConta?  @relation("FinPlanoContaArvore", fields: [paiId], references: [id])
-  filhas   FinPlanoConta[] @relation("FinPlanoContaArvore")
-  rateios  FinTituloRateio[]
+  entidade      FinEntidade?      @relation(fields: [entidadeId], references: [id], onDelete: Restrict)
+  pai           FinPlanoConta?    @relation("FinPlanoContaArvore", fields: [paiId], references: [id])
+  filhas        FinPlanoConta[]   @relation("FinPlanoContaArvore")
+  rateios       FinTituloRateio[]
   rateioModelos FinRateioModelo[]
 
   @@unique([entidadeId, codigo])
@@ -2245,26 +2246,26 @@ model FinFiscalAliquotaRef {
 
 /// Ficha fiscal de um serviço/produto da entidade (F2, §5.8): conferida uma vez, usada em toda nota.
 model FinItemFiscal {
-  id                 String           @id @default(cuid())
-  entidadeId         String           @map("entidade_id")
+  id                 String    @id @default(cuid())
+  entidadeId         String    @map("entidade_id")
   /// SERVICO | PRODUTO
-  tipo               String           @default("SERVICO")
+  tipo               String    @default("SERVICO")
   nome               String
-  clinicProcedureId  String?          @map("clinic_procedure_id")
+  clinicProcedureId  String?   @map("clinic_procedure_id")
   tuss               String?
   nbs                String?
   ncm                String?
-  itemLc116          String?          @map("item_lc116")
-  cclasstrib         String?          @db.Char(6)
+  itemLc116          String?   @map("item_lc116")
+  cclasstrib         String?   @db.Char(6)
   /// TABELA | IA | ANALISTA | ERP
-  sugeridoPor        String?          @map("sugerido_por")
-  conferidoPorUserId String?          @map("conferido_por_user_id")
-  conferidoEm        DateTime?        @map("conferido_em")
-  createdAt          DateTime         @default(now()) @map("created_at")
-  updatedAt          DateTime         @updatedAt @map("updated_at")
+  sugeridoPor        String?   @map("sugerido_por")
+  conferidoPorUserId String?   @map("conferido_por_user_id")
+  conferidoEm        DateTime? @map("conferido_em")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
 
-  entidade        FinEntidade      @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
-  clinicProcedure ClinicProcedure? @relation(fields: [clinicProcedureId], references: [id], onDelete: SetNull)
+  entidade        FinEntidade       @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  clinicProcedure ClinicProcedure?  @relation(fields: [clinicProcedureId], references: [id], onDelete: SetNull)
   notaItens       FinNotaItem[]
   achados         FinFiscalAchado[]
 
@@ -2276,34 +2277,34 @@ model FinItemFiscal {
 /// Nota fiscal lida do XML (F3): NFS-e nacional enviada pela gestão/BPO, depois ADN e ERP.
 /// Tomador pessoa física fica só como "PF": CPF e nome do paciente não são guardados.
 model FinNotaFiscal {
-  id                 String   @id @default(cuid())
-  entidadeId         String   @map("entidade_id")
+  id                 String    @id @default(cuid())
+  entidadeId         String    @map("entidade_id")
   /// EMITIDA | RECEBIDA
-  direcao            String   @default("EMITIDA")
+  direcao            String    @default("EMITIDA")
   /// NFSE | NFE | NFCE
   modelo             String
   /// UPLOAD | ADN | ERP
-  origem             String   @default("UPLOAD")
+  origem             String    @default("UPLOAD")
   chave              String
   numero             String?
-  emissao            DateTime @db.Date
+  emissao            DateTime  @db.Date
   competencia        DateTime? @db.Date
   /// PF | PJ | EXTERIOR
-  tomadorTipo        String?  @map("tomador_tipo")
-  tomadorDocumento   String?  @map("tomador_documento")
-  tomadorNome        String?  @map("tomador_nome")
-  valorTotalCentavos BigInt   @map("valor_total_centavos")
-  issCentavos        BigInt   @default(0) @map("iss_centavos")
-  issRetido          Boolean  @default(false) @map("iss_retido")
-  cbsCentavos        BigInt   @default(0) @map("cbs_centavos")
-  ibsUfCentavos      BigInt   @default(0) @map("ibs_uf_centavos")
-  ibsMunCentavos     BigInt   @default(0) @map("ibs_mun_centavos")
-  temGrupoIbscbs     Boolean  @map("tem_grupo_ibscbs")
+  tomadorTipo        String?   @map("tomador_tipo")
+  tomadorDocumento   String?   @map("tomador_documento")
+  tomadorNome        String?   @map("tomador_nome")
+  valorTotalCentavos BigInt    @map("valor_total_centavos")
+  issCentavos        BigInt    @default(0) @map("iss_centavos")
+  issRetido          Boolean   @default(false) @map("iss_retido")
+  cbsCentavos        BigInt    @default(0) @map("cbs_centavos")
+  ibsUfCentavos      BigInt    @default(0) @map("ibs_uf_centavos")
+  ibsMunCentavos     BigInt    @default(0) @map("ibs_mun_centavos")
+  temGrupoIbscbs     Boolean   @map("tem_grupo_ibscbs")
   /// NORMAL | CANCELADA | SUBSTITUIDA
-  situacao           String   @default("NORMAL")
-  importadaPorUserId String?  @map("importada_por_user_id")
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+  situacao           String    @default("NORMAL")
+  importadaPorUserId String?   @map("importada_por_user_id")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
 
   entidade FinEntidade       @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
   itens    FinNotaItem[]
@@ -2316,26 +2317,26 @@ model FinNotaFiscal {
 
 /// Item da nota (a NFS-e tem um; a NF-e, vários). Alíquotas e reduções em pontos-base.
 model FinNotaItem {
-  id              String  @id @default(cuid())
-  notaId          String  @map("nota_id")
-  numero          Int
-  itemFiscalId    String? @map("item_fiscal_id")
-  descricao       String?
-  nbs             String?
-  ncm             String?
-  itemLc116       String? @map("item_lc116")
-  cst             String? @db.Char(3)
-  cclasstrib      String? @db.Char(6)
-  baseCentavos    BigInt  @map("base_centavos")
-  aliquotaCbsBp   Int?    @map("aliquota_cbs_bp")
-  aliquotaIbsUfBp Int?    @map("aliquota_ibs_uf_bp")
-  aliquotaIbsMunBp Int?   @map("aliquota_ibs_mun_bp")
-  reducaoCbsBp    Int?    @map("reducao_cbs_bp")
-  reducaoIbsUfBp  Int?    @map("reducao_ibs_uf_bp")
-  reducaoIbsMunBp Int?    @map("reducao_ibs_mun_bp")
-  cbsCentavos     BigInt  @default(0) @map("cbs_centavos")
-  ibsUfCentavos   BigInt  @default(0) @map("ibs_uf_centavos")
-  ibsMunCentavos  BigInt  @default(0) @map("ibs_mun_centavos")
+  id               String  @id @default(cuid())
+  notaId           String  @map("nota_id")
+  numero           Int
+  itemFiscalId     String? @map("item_fiscal_id")
+  descricao        String?
+  nbs              String?
+  ncm              String?
+  itemLc116        String? @map("item_lc116")
+  cst              String? @db.Char(3)
+  cclasstrib       String? @db.Char(6)
+  baseCentavos     BigInt  @map("base_centavos")
+  aliquotaCbsBp    Int?    @map("aliquota_cbs_bp")
+  aliquotaIbsUfBp  Int?    @map("aliquota_ibs_uf_bp")
+  aliquotaIbsMunBp Int?    @map("aliquota_ibs_mun_bp")
+  reducaoCbsBp     Int?    @map("reducao_cbs_bp")
+  reducaoIbsUfBp   Int?    @map("reducao_ibs_uf_bp")
+  reducaoIbsMunBp  Int?    @map("reducao_ibs_mun_bp")
+  cbsCentavos      BigInt  @default(0) @map("cbs_centavos")
+  ibsUfCentavos    BigInt  @default(0) @map("ibs_uf_centavos")
+  ibsMunCentavos   BigInt  @default(0) @map("ibs_mun_centavos")
 
   nota       FinNotaFiscal  @relation(fields: [notaId], references: [id], onDelete: Cascade)
   itemFiscal FinItemFiscal? @relation(fields: [itemFiscalId], references: [id], onDelete: SetNull)
@@ -2346,29 +2347,29 @@ model FinNotaItem {
 
 /// Achados das conferências fiscais (§5.8): cadastro, nota, apuração e oportunidades.
 model FinFiscalAchado {
-  id               String    @id @default(cuid())
-  entidadeId       String    @map("entidade_id")
+  id                 String    @id @default(cuid())
+  entidadeId         String    @map("entidade_id")
   /// CADASTRO | NOTA | APURACAO | OPORTUNIDADE
-  tipo             String
+  tipo               String
   /// PAGANDO_A_MAIOR, SEM_GRUPO_IBSCBS, VALOR_DIVERGENTE…
-  regra            String
+  regra              String
   /// ERRO | RISCO | ALERTA | OPORTUNIDADE
-  nivel            String
+  nivel              String
   /// AAAA-MM
-  competencia      String?   @db.Char(7)
-  itemFiscalId     String?   @map("item_fiscal_id")
-  notaId           String?   @map("nota_id")
-  texto            String
+  competencia        String?   @db.Char(7)
+  itemFiscalId       String?   @map("item_fiscal_id")
+  notaId             String?   @map("nota_id")
+  texto              String
   /// + paga a mais / economia; risco também positivo (valor que pode ser cobrado).
-  impactoCentavos  BigInt?   @map("impacto_centavos")
-  premissas        Json      @default("{}")
-  baseFiscalVersao Int?      @map("base_fiscal_versao")
+  impactoCentavos    BigInt?   @map("impacto_centavos")
+  premissas          Json      @default("{}")
+  baseFiscalVersao   Int?      @map("base_fiscal_versao")
   /// ABERTO | COM_CONTADOR | RESOLVIDO | DESCARTADO
-  status           String    @default("ABERTO")
-  resolvidoPorUserId String? @map("resolvido_por_user_id")
-  resolvidoEm      DateTime? @map("resolvido_em")
-  notaResolucao    String?   @map("nota_resolucao")
-  createdAt        DateTime  @default(now()) @map("created_at")
+  status             String    @default("ABERTO")
+  resolvidoPorUserId String?   @map("resolvido_por_user_id")
+  resolvidoEm        DateTime? @map("resolvido_em")
+  notaResolucao      String?   @map("nota_resolucao")
+  createdAt          DateTime  @default(now()) @map("created_at")
 
   entidade   FinEntidade    @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
   itemFiscal FinItemFiscal? @relation(fields: [itemFiscalId], references: [id], onDelete: SetNull)
@@ -2397,9 +2398,9 @@ model FinCentroCusto {
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
-  entidade FinEntidade      @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
-  pai      FinCentroCusto?  @relation("FinCentroCustoArvore", fields: [paiId], references: [id], onDelete: NoAction)
-  filhos   FinCentroCusto[] @relation("FinCentroCustoArvore")
+  entidade FinEntidade       @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  pai      FinCentroCusto?   @relation("FinCentroCustoArvore", fields: [paiId], references: [id], onDelete: NoAction)
+  filhos   FinCentroCusto[]  @relation("FinCentroCustoArvore")
   rateios  FinTituloRateio[]
 
   @@index([entidadeId])
@@ -2497,6 +2498,7 @@ model FinTitulo {
   contraparte FinContraparte?   @relation(fields: [contraparteId], references: [id], onDelete: NoAction)
   rateios     FinTituloRateio[]
   parcelas    FinParcela[]
+  documentos  FinDocumento[]
 
   @@unique([entidadeId, origem, origemId])
   @@index([entidadeId, natureza, etapa])
@@ -2616,4 +2618,45 @@ model FinAlcada {
   entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
 
   @@map("fin_alcadas")
+}
+
+/// Caixa de entrada do financeiro (B3, §4.1/§6.3): foto, PDF ou XML que vira conta a pagar.
+/// Arquivo no bucket privado (fin/<entidadeId>/...); o mesmo arquivo (sha256) não entra duas vezes.
+model FinDocumento {
+  id                 String    @id @default(cuid())
+  entidadeId         String    @map("entidade_id")
+  /// WHATSAPP | PORTAL | UPLOAD | EMAIL | NIBO
+  canal              String
+  /// BOLETO | NFSE | NFE | RECIBO | COMPROVANTE | FATURA_CARTAO | CONTRATO | OUTRO
+  tipo               String?
+  /// IMAGEM | PDF | XML
+  formato            String
+  nomeArquivo        String    @map("nome_arquivo")
+  mime               String
+  tamanhoBytes       Int       @map("tamanho_bytes")
+  storagePath        String    @map("storage_path")
+  sha256             String
+  enviadoPorUserId   String?   @map("enviado_por_user_id")
+  enviadoPorTelefone String?   @map("enviado_por_telefone")
+  /// {tipo, valorCentavos, vencimento, emissao, linhaDigitavel, emissorCnpj, emissorNome, numero, fontes}
+  extraido           Json?
+  confiancaBp        Int?      @map("confianca_bp")
+  avisos             String[]  @default([])
+  /// RECEBIDO | LIDO | PENDENTE_INFO | CLASSIFICADO | DUPLICADO | DESCARTADO
+  status             String    @default("RECEBIDO")
+  pendenciaTexto     String?   @map("pendencia_texto")
+  descartadoMotivo   String?   @map("descartado_motivo")
+  tituloId           String?   @map("titulo_id")
+  /// Documento fiscal: guarda legal de 5 anos (§4.7).
+  guardaAte          DateTime? @map("guarda_ate") @db.Date
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  titulo   FinTitulo?  @relation(fields: [tituloId], references: [id], onDelete: SetNull)
+
+  @@unique([entidadeId, sha256])
+  @@index([entidadeId, status, createdAt])
+  @@index([tituloId])
+  @@map("fin_documentos")
 }

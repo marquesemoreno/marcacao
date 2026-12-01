@@ -112,6 +112,8 @@ const card = "glass-surface";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+/** Caixa de entrada do financeiro lê foto/PDF pela IA dentro da server action (B3). */
+export const maxDuration = 60;
 
 type RelatorioPageProps = {
   searchParams: Promise<{

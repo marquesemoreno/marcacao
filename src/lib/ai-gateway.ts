@@ -37,7 +37,8 @@ export type AiFeature =
   | "processos"
   | "prospeccao"
   | "intencao"
-  | "escriba";
+  | "escriba"
+  | "financeiro-documento";
 
 export interface AiCallContext {
   feature: AiFeature;
@@ -108,7 +109,7 @@ function deepMap(value: unknown, fn: (s: string) => string): unknown {
   return value;
 }
 
-function maskMessages(s: PromptSanitizer, messages: ChatCompletionMessageParam[], unmaskable: { image: number }) {
+function maskMessages(s: PromptSanitizer, messages: ChatCompletionMessageParam[], unmaskable: { image: number; file: number }) {
   return messages.map((m) => {
     const copy = { ...m } as Record<string, unknown>;
     // Mensagem de ferramenta costuma ser JSON — mascara campo a campo para não quebrar.
@@ -118,6 +119,7 @@ function maskMessages(s: PromptSanitizer, messages: ChatCompletionMessageParam[]
       copy.content = (copy.content as Array<Record<string, unknown>>).map((part) => {
         if (part.type === "text" && typeof part.text === "string") return { ...part, text: s.mask(part.text) };
         if (part.type === "image_url") unmaskable.image += 1;
+        if (part.type === "file") unmaskable.file += 1; // PDF: o conteúdo vai como está
         return part;
       });
     }
@@ -150,7 +152,7 @@ export async function aiChat(ctx: AiCallContext, params: ChatCompletionCreatePar
   if (!api) throw new Error("IA não configurada (falta OPENAI_API_KEY).");
 
   const s = newSanitizer(ctx);
-  const unmaskable = { image: 0 };
+  const unmaskable = { image: 0, file: 0 };
   let messages = maskMessages(s, params.messages, unmaskable);
   if (s.size > 0) messages = withPrivacyNote(messages);
 
@@ -159,7 +161,7 @@ export async function aiChat(ctx: AiCallContext, params: ChatCompletionCreatePar
   logCall(ctx, {
     model: params.model,
     masked: s.counts(),
-    ...(unmaskable.image ? { unmaskable } : {}),
+    ...(unmaskable.image || unmaskable.file ? { unmaskable: Object.fromEntries(Object.entries(unmaskable).filter(([, n]) => n > 0)) } : {}),
     ms: Date.now() - started,
   });
 
