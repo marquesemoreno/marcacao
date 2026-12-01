@@ -2133,3 +2133,91 @@ model ClinicScribeSettings {
 
   @@map("clinic_scribe_settings")
 }
+
+// ── Fiscal da reforma (CBS/IBS) — tabelas oficiais da Receita, iguais para todos ──────────
+// Carregadas por scripts/fin-fiscal-carga.ts (ARQUITETURA_BPO_FINANCEIRO.md §5.8). Só leitura no app.
+
+/// Versão da base da calculadora da Receita que está carregada (VERSAO_BASE_DADO).
+model FinFiscalVersao {
+  versao       Int      @id
+  /// "V0074"
+  codigo       String
+  publicadaEm  DateTime @map("publicada_em") @db.Date
+  descricao    String?
+  /// Commit do repositório ReceitaFederal/calculadora-rtc-regime-regular lido.
+  commitOrigem String   @map("commit_origem")
+  carregadaEm  DateTime @default(now()) @map("carregada_em")
+
+  @@map("fin_fiscal_versoes")
+}
+
+/// Nomenclatura Brasileira de Serviços.
+model FinFiscalNbs {
+  codigo         String                      @id
+  descricao      String
+  itemLc116      String?                     @map("item_lc116")
+  inicio         DateTime                    @db.Date
+  fim            DateTime?                   @db.Date
+  classificacoes FinFiscalNbsClassificacao[]
+
+  @@map("fin_fiscal_nbs")
+}
+
+/// Classificação tributária (cClassTrib) — uma linha por vigência.
+model FinFiscalCClassTrib {
+  codigo       String             @db.Char(6)
+  inicio       DateTime           @db.Date
+  fim          DateTime?          @db.Date
+  cst          String             @db.Char(3)
+  descricao    String
+  tipoAliquota String?            @map("tipo_aliquota")
+  nomenclatura String?
+  reducoes     FinFiscalReducao[]
+
+  @@id([codigo, inicio])
+  @@map("fin_fiscal_cclasstrib")
+}
+
+/// % de redução da alíquota por cClassTrib e tributo (saúde 200029 = 60).
+model FinFiscalReducao {
+  cclasstrib       String    @db.Char(6)
+  cclasstribInicio DateTime  @map("cclasstrib_inicio") @db.Date
+  /// CBS | IBS_UF | IBS_MUN | IS
+  tributo          String
+  percentual       Decimal   @db.Decimal(7, 4)
+  inicio           DateTime  @db.Date
+  fim              DateTime? @db.Date
+
+  classificacao FinFiscalCClassTrib @relation(fields: [cclasstrib, cclasstribInicio], references: [codigo, inicio], onDelete: Cascade)
+
+  @@id([cclasstrib, cclasstribInicio, tributo, inicio])
+  @@map("fin_fiscal_reducoes")
+}
+
+/// NBS × item da lista do ISS (LC 116) × cClassTrib.
+model FinFiscalNbsClassificacao {
+  nbs        String
+  itemLc116  String    @map("item_lc116")
+  cclasstrib String    @db.Char(6)
+  inicio     DateTime  @db.Date
+  fim        DateTime? @db.Date
+
+  nbsRef FinFiscalNbs @relation(fields: [nbs], references: [codigo], onDelete: Cascade)
+
+  @@id([nbs, itemLc116, cclasstrib, inicio])
+  @@index([cclasstrib])
+  @@map("fin_fiscal_nbs_classificacao")
+}
+
+/// Alíquota de referência (em %, 0,9 = 0,9%). ente "" = nacional.
+model FinFiscalAliquotaRef {
+  /// CBS | IBS_UF | IBS_MUN | IS
+  tributo  String
+  ente     String    @default("")
+  aliquota Decimal   @db.Decimal(7, 4)
+  inicio   DateTime  @db.Date
+  fim      DateTime? @db.Date
+
+  @@id([tributo, ente, inicio])
+  @@map("fin_fiscal_aliquotas_ref")
+}

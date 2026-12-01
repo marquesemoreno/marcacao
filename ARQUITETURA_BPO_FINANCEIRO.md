@@ -1518,37 +1518,46 @@ CREATE CONSTRAINT TRIGGER fin_rateio_soma AFTER INSERT OR UPDATE OR DELETE ON fi
 -- 6.9  Fiscal da reforma (§5.8). Tabelas fin_fiscal_* = dados abertos da Receita (MIT),
 --      iguais para todos: sem entidade_id, carregadas por script, só leitura para o app.
 -- ════════════════════════════════════════════════════════════════════════════
+-- F1 FEITA (01/12/2026): migration 20261201090000_fin_fiscal_tabelas é a fonte da verdade.
+-- Achado na base real: um cClassTrib tem mais de uma vigência (000001 muda de CST em 2027),
+-- então a chave é (codigo, inicio) e a redução aponta para a vigência da classificação.
+-- A Receita repete NBS×ISS×cClassTrib por indicador de operação: 3.280 linhas viram 2.214.
 CREATE TABLE fin_fiscal_versoes (
-  versao int PRIMARY KEY,                     -- VERSAO_BASE_DADO da calculadora (ex.: 74)
+  versao int PRIMARY KEY,                     -- VERSAO_BASE_DADO (74 = "V0074", 26/11/2026)
+  codigo text NOT NULL,
   publicada_em date NOT NULL,
   descricao text,
-  commit_origem text,                         -- commit do repositório ReceitaFederal lido
+  commit_origem text NOT NULL,                -- commit do repositório ReceitaFederal lido
   carregada_em timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE fin_fiscal_nbs (
   codigo text PRIMARY KEY,
   descricao text NOT NULL,
+  item_lc116 text,
   inicio date NOT NULL, fim date
 );
 CREATE TABLE fin_fiscal_cclasstrib (
-  codigo char(6) PRIMARY KEY,
+  codigo char(6) NOT NULL,
+  inicio date NOT NULL, fim date,
   cst char(3) NOT NULL,
   descricao text NOT NULL,
-  tipo_aliquota text,                          -- 'Padrão', 'Uniforme nacional (referência)', 'Sem alíquota'…
-  nomenclatura text CHECK (nomenclatura IN ('NBS','NCM')),
-  inicio date NOT NULL, fim date
+  tipo_aliquota text,                          -- 'Padrão', 'Uniforme setorial', 'Sem alíquota'…
+  nomenclatura text,                           -- 'NBS', 'NCM', 'NBS ou NCM', 'Não possui'
+  PRIMARY KEY (codigo, inicio)
 );
 CREATE TABLE fin_fiscal_reducoes (
-  cclasstrib char(6) NOT NULL REFERENCES fin_fiscal_cclasstrib(codigo),
+  cclasstrib char(6) NOT NULL,
+  cclasstrib_inicio date NOT NULL,
   tributo text NOT NULL CHECK (tributo IN ('CBS','IBS_UF','IBS_MUN','IS')),
   percentual numeric(7,4) NOT NULL CHECK (percentual BETWEEN 0 AND 100),
   inicio date NOT NULL, fim date,
-  PRIMARY KEY (cclasstrib, tributo, inicio)
+  PRIMARY KEY (cclasstrib, cclasstrib_inicio, tributo, inicio),
+  FOREIGN KEY (cclasstrib, cclasstrib_inicio) REFERENCES fin_fiscal_cclasstrib(codigo, inicio) ON DELETE CASCADE
 );
 CREATE TABLE fin_fiscal_nbs_classificacao (    -- NBS × item da lista do ISS × cClassTrib
-  nbs text NOT NULL REFERENCES fin_fiscal_nbs(codigo),
+  nbs text NOT NULL REFERENCES fin_fiscal_nbs(codigo) ON DELETE CASCADE,
   item_lc116 text NOT NULL,
-  cclasstrib char(6) NOT NULL REFERENCES fin_fiscal_cclasstrib(codigo),
+  cclasstrib char(6) NOT NULL,
   inicio date NOT NULL, fim date,
   PRIMARY KEY (nbs, item_lc116, cclasstrib, inicio)
 );
@@ -1570,7 +1579,7 @@ CREATE TABLE fin_itens_fiscais (
   nbs text REFERENCES fin_fiscal_nbs(codigo),
   ncm text,
   item_lc116 text,
-  cclasstrib char(6) REFERENCES fin_fiscal_cclasstrib(codigo),
+  cclasstrib char(6),                          -- conferido contra fin_fiscal_cclasstrib vigente na data
   cnae text,
   sugerido_por text CHECK (sugerido_por IN ('IA','TABELA','ANALISTA','ERP')),
   conferido_por text REFERENCES users(id), conferido_em timestamptz,
@@ -1689,7 +1698,7 @@ Cada entrega termina no ar, com testes, e o usuário aplica a migration quando h
 
 | # | Entrega | Pronto quando |
 |---|---|---|
-| F1 | Tabelas oficiais da Receita em `fin_fiscal_*`: script que lê a última versão do repositório `calculadora-rtc-regime-regular` (MIT), grava a versão e é rodado pelo usuário; testes de gabarito contra a API Java | NBS de consulta clínica devolve 200029 com 60%; versão 74 registrada |
+| F1 ✅ 01/12 | Tabelas oficiais da Receita em `fin_fiscal_*`: script que lê a última versão do repositório `calculadora-rtc-regime-regular` (MIT), grava a versão e é rodado pelo usuário (`scripts/fin-fiscal-carga.ts`); gabarito conferido antes de gravar | NBS de consulta clínica devolve 200029 com 60%; versão 74 registrada |
 | F2 | Ficha fiscal por serviço/procedimento com sugestão (IA + tabela) e `conferirServico` | os procedimentos da demo têm ficha conferida; um 000001 de propósito vira "pagando a mais" |
 | F3 | Leitura do XML da NFS-e e NF-e (caixa de entrada, ERP, ADN nacional), recálculo por item e achados por nota | nota de teste sem grupo IBS/CBS acusada; valor recalculado igual ao da calculadora |
 | F4 | Apuração do Simples (alíquota efetiva, fator R, segregação) × DAS conciliado; Presumido com equiparação hospitalar | diferença de DAS de teste acusada com evidência |
