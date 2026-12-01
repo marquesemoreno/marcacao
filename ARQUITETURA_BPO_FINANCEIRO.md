@@ -705,6 +705,144 @@ Tabelas **versionadas por vigência** (`fin_prec_regimes`), porque mudam por lei
 
 **Conferir com o contador da entidade antes de publicar qualquer tabela de preços.** O motor faz a conta com os parâmetros que receber e não decide enquadramento fiscal.
 
+### 5.8 Reforma tributária: calcular, conferir o cadastro e reduzir imposto (01/12/2026)
+
+#### O que a Receita publicou no GitHub
+
+A organização `github.com/ReceitaFederal` tem três repositórios, todos com **licença MIT**: podemos usar código e dados, mantendo o aviso de copyright.
+
+| Repositório | O que é | Como entra no Conecta |
+|---|---|---|
+| `calculadora-rtc-regime-regular` | API Java 25 + SQLite: calcula CBS, IBS e Imposto Seletivo do regime geral, gera e valida o grupo IBS/CBS do XML da NF-e e da NFS-e. Traz as **tabelas oficiais** em SQL versionado (75 scripts, base V0074 de 26/11/2026): CST, cClassTrib (202), NBS (1.237), NCM (15.162), percentuais de redução, alíquotas de referência por ente, fundamentação legal e o cruzamento **NBS × item da lista do ISS × cClassTrib** (1.677 linhas) | **As tabelas entram no nosso Postgres** (`fin_fiscal_*`), por um script que lê a última versão do repositório. As fórmulas ficam guardadas como expressões no banco: reescrevemos em TypeScript só os tratamentos que os nossos clientes usam. A API Java serve de **gabarito nos testes**: os mesmos casos têm de dar o mesmo valor |
+| `calculadora-rtc-simples-nacional` | API Java: CBS e IBS para quem está no Simples, com atividades por anexo e fator R | Mesmo uso: tabelas e casos de teste |
+| `calculadora-rtc-gerador-danfse` | Serviço em Go que gera o PDF (DANFSe) a partir do XML da NFS-e | Só se um dia emitirmos nota. Hoje a nota sai do ERP ou da prefeitura |
+
+Não vamos rodar Java na Vercel. As tabelas e a lógica que interessam são pequenas; o resto (Imposto Seletivo, combustíveis, Zona Franca) não é do nosso público.
+
+**O que as tabelas oficiais mostram para clínicas** (consultado na base V0074):
+- **Consulta, especialidade, odontologia, fisioterapia, psicologia, enfermagem, exames de laboratório e imagem**: as NBS `1.2301…` levam ao **cClassTrib 200029** ("serviços de saúde humana", Anexo III da LC 214/2025), CST 200, com **redução de 60%** na CBS, no IBS estadual e no IBS municipal.
+- **Profissões intelectuais**: cClassTrib 200052, redução de 30%. Na saúde humana, o certo é o 200029 (60%). Usar o 200052 numa consulta é pagar a mais.
+- **Dispositivos médicos** (Anexo IV) têm 60% de redução, e **medicamentos registrados na Anvisa**, também 60% (200032). Em alguns casos de compra pública e emergência, a redução é de 100%.
+- **Planos de saúde** (011002): alíquota uniforme reduzida, diferente da clínica. Isso conta para o convênio, não para a nota da clínica.
+- **2026 é ano de teste**: CBS de 0,9% e IBS de 0,1% destacados na nota (tabela de alíquotas de referência). O cronograma dos anos seguintes fica numa tabela por vigência, nunca no código.
+
+**Por que o Nibo não traz os campos novos:** ele guarda o lançamento financeiro, não a nota. Os campos da reforma (CST, cClassTrib, NBS, base, redução, vCBS, vIBS-UF, vIBS-Mun) estão no **XML da nota**. Por isso, a conferência lê o XML: da NFS-e nacional, do ERP ou enviado na caixa de entrada.
+
+#### Três conferências (o que a gestão vê)
+
+**1. O cadastro do serviço está certo?** É a conferência do item ou serviço, feita antes de emitir.
+- Cada procedimento da clínica, ou serviço/produto de outra empresa, ganha uma **ficha fiscal** (`fin_itens_fiscais`): NBS, item da lista do ISS, cClassTrib e CST; para produto, NCM.
+- O sistema confere a ficha com as tabelas oficiais (código abaixo) e aponta:
+  - NBS que não existe ou venceu;
+  - item do ISS que não combina com a NBS;
+  - cClassTrib que **deixa de usar uma redução permitida**, com o valor pago a mais;
+  - cClassTrib que **usa uma redução que não cabe**, com o risco de autuação.
+- **Sugestão automática:** pelo nome do procedimento e pela especialidade, a IA propõe a NBS; a tabela oficial dá as classificações possíveis. O analista confirma uma vez por item, não nota a nota.
+
+**2. A nota saiu como o cadastro manda?** É a conferência de cada nota emitida.
+- O XML de cada nota emitida é lido (`fin_notas_fiscais` + `fin_nota_itens`) e cada item é comparado com a ficha.
+- O sistema aponta:
+  - nota sem o grupo IBS/CBS;
+  - CST ou cClassTrib diferente da ficha;
+  - base ou valor que não bate com a conta;
+  - ISS retido que também foi pago no DAS.
+- O valor recalculado sai das tabelas oficiais da data da nota.
+
+**3. O imposto pago bate com o devido?** É a conferência da apuração.
+- **Simples:** o sistema recalcula a alíquota efetiva pela receita bruta de 12 meses e pelo fator R (folha + pró-labore ÷ receita). Também confere a **segregação das receitas**: ISS retido, receita de produto monofásico e locação. Depois compara com o DAS pago, que é a baixa conciliada da guia.
+- **Presumido:** confere IRPJ e CSLL na base presumida (8%/12% com equiparação hospitalar, 32% sem), além de PIS/COFINS até a extinção e do ISS.
+- A diferença acima do limite vira achado (`fin_fiscal_achados`), com a evidência: notas, guia e conta.
+
+#### Redução de imposto: simulações para o contador decidir
+
+O sistema **calcula e mostra**; quem decide e executa é o contador. Cada oportunidade sai com o valor estimado, a premissa usada e o aviso "conferir com o contador".
+
+| Oportunidade | Como o sistema identifica | Dado que usa |
+|---|---|---|
+| **Fator R** (Anexo V → III) | Calcula a folha que falta para 28% e compara a economia no DAS com o custo do pró-labore a mais. Exemplo dos testes: receita de 12 meses de R$ 1,2 mi e folha de 20% → mais R$ 8.000/mês de pró-labore → DAS R$ 72,6 mil menor no ano, custo estimado R$ 10,6 mil, **ganho de cerca de R$ 62 mil/ano** | DRE (receita), folha classificada no plano, DAS conciliado |
+| **Redução de 60% da saúde** | Notas com cClassTrib sem redução numa NBS de saúde | XML das notas + ficha fiscal |
+| **Equiparação hospitalar** (Presumido: base de 8% e 12% em vez de 32%) | Checklist: sociedade empresária, normas da Anvisa, procedimentos que se enquadram. Calcula a diferença | Receita por procedimento (agenda/ERP) |
+| **Comparação anual de regime** (Simples × Presumido × Real) | Simula os três com a receita e a folha dos últimos 12 meses, antes de janeiro | DRE, folha, notas |
+| **ISS retido pago duas vezes** | Nota com ISS retido pelo tomador e receita sem a segregação no DAS | XML + DAS |
+| **Monofásico** (revenda de medicamento ou produto) | Receita de NCM monofásico sem a segregação de PIS/COFINS no Simples (até a extinção) | Notas de produto |
+| **CBS/IBS fora do DAS** (opção do Simples na reforma) | Só faz sentido quando a maior parte dos clientes é empresa que aproveita crédito. O sistema mostra a parte da receita que vem de PJ (convênios e empresas) e a de PF | Contrapartes das notas |
+| **Pró-labore × lucros** | Mostra quanto saiu como pró-labore e quanto como lucro no ano, para o contador conferir com a regra de tributação de dividendos em vigor | Movimentos nas contas de papel `PRO_LABORE` e `DISTRIBUICAO_LUCROS` |
+
+#### Automação: o máximo sem perder controle
+
+| Nível | O quê |
+|---|---|
+| **Automático, sem pedir** | Carga e atualização das tabelas oficiais da Receita (versão nova no GitHub → script → registro em `fin_fiscal_versoes`); leitura do XML de toda nota; recálculo de cada nota; conferência da ficha × tabela; cálculo do fator R e da alíquota efetiva todo mês; provisão do imposto do mês (§4.9 b); achados com impacto em R$ |
+| **Sugere, o analista confirma uma vez** | NBS e cClassTrib de cada procedimento novo (IA + tabela oficial); segregação das receitas do mês; casar a guia paga com a apuração |
+| **Mostra, o contador decide** | Troca de regime, mudança de pró-labore, opção de CBS/IBS fora do DAS, equiparação hospitalar, retificação de declaração |
+| **Nunca** | Emitir guia, transmitir declaração, mudar o cadastro na prefeitura ou na Receita. É serviço do contador, com a senha dele |
+
+#### Código de referência (JavaScript puro, testado com recortes reais das tabelas)
+
+```js
+const BP = 10_000;
+const vigente = (linha, data) => linha.inicio <= data && (!linha.fim || data <= linha.fim);
+
+/** Confere um serviço contra as tabelas oficiais (fin_fiscal_*). aliquotaRefBp = CBS + IBS na data. */
+export function conferirServico({ nbs, itemLc116, cClassTrib, data, baseCentavos = 0 }, tabelas, aliquotaRefBp) {
+  const achados = [];
+  if (!nbs) return [{ nivel: "ERRO", regra: "NBS_AUSENTE", texto: "Serviço sem código NBS: a nota da reforma exige." }];
+  if (!tabelas.nbs.some((n) => n.codigo === nbs && vigente(n, data)))
+    return [{ nivel: "ERRO", regra: "NBS_INVALIDA", texto: `NBS ${nbs} não existe ou não vale em ${data}.` }];
+  const opcoes = tabelas.classif.filter((c) => c.nbs === nbs && vigente(c, data));
+  if (itemLc116 && opcoes.length && !opcoes.some((c) => c.itemLc116 === itemLc116)) {
+    const itens = [...new Set(opcoes.map((c) => c.itemLc116))].join(", ");
+    achados.push({ nivel: "ALERTA", regra: "LC116_NAO_COMBINA", texto: `Item ${itemLc116} da lista do ISS não combina com a NBS ${nbs} (esperado: ${itens}).` });
+  }
+  const esperados = [...new Set(opcoes.map((c) => c.cClassTrib))];
+  if (!esperados.length) return achados;
+  const red = (c) => tabelas.reducao[c] ?? 0;
+  if (!cClassTrib) {
+    achados.push({ nivel: "ERRO", regra: "CCLASSTRIB_AUSENTE", texto: `Sem classificação tributária. Para esta NBS: ${esperados.join(", ")}.` });
+    return achados;
+  }
+  if (!esperados.includes(cClassTrib)) {
+    const melhor = esperados.reduce((a, b) => (red(b) > red(a) ? b : a));
+    const dif = red(melhor) - red(cClassTrib);
+    const impacto = Math.round((baseCentavos * aliquotaRefBp * dif) / BP / BP);
+    if (dif > 0) achados.push({ nivel: "ERRO", regra: "PAGANDO_A_MAIOR", impactoCentavos: impacto,
+      texto: `Classificação ${cClassTrib} sem a redução de ${dif / 100}% que a NBS ${nbs} permite (${melhor}).` });
+    else if (dif < 0) achados.push({ nivel: "RISCO", regra: "REDUCAO_INDEVIDA", impactoCentavos: -impacto,
+      texto: `Classificação ${cClassTrib} dá redução maior que a prevista para a NBS ${nbs}: risco de autuação.` });
+    else achados.push({ nivel: "ALERTA", regra: "CCLASSTRIB_DIVERGENTE", texto: `Classificação ${cClassTrib} não é a prevista para a NBS ${nbs}.` });
+  }
+  return achados;
+}
+
+/** Fator R: folha que falta para 28% e o ganho líquido no ano (custo do pró-labore a conferir). */
+export function simularFatorR({ rbt12, folha12, custoProLaboreBp = 1100 }) {
+  const fatorR = rbt12 > 0 ? folha12 / rbt12 : 0;
+  const efetivaV = aliquotaEfetivaBp(rbt12, ANEXO_V);     // tabelas da §5.7
+  const efetivaIII = aliquotaEfetivaBp(rbt12, ANEXO_III);
+  if (fatorR >= 0.28) return { fatorR, anexo: "III", efetivaBp: efetivaIII, acao: null };
+  const aumentoAno = Math.ceil(0.28 * rbt12) - folha12;
+  const economiaDas = Math.round(((efetivaV - efetivaIII) * rbt12) / BP);
+  const custoExtra = Math.round((aumentoAno * custoProLaboreBp) / BP);
+  return { fatorR, anexo: "V", efetivaBp: efetivaV, efetivaIIIBp: efetivaIII, acao: {
+    aumentoProLaboreMesCentavos: Math.ceil(aumentoAno / 12), economiaDasAnoCentavos: economiaDas,
+    custoExtraAnoCentavos: custoExtra, ganhoLiquidoAnoCentavos: economiaDas - custoExtra, vale: economiaDas > custoExtra } };
+}
+```
+
+Testes que já passam:
+- consulta bem cadastrada (200029) sem achado;
+- consulta em tributação integral → pagando a mais R$ 600 em R$ 100 mil (ano-teste);
+- consulta como profissão intelectual → a mais R$ 300;
+- 60% num serviço que não é de saúde → risco;
+- odontologia (4.12) com NBS de clínica médica → item do ISS não combina;
+- NBS ausente, NBS inválida e cClassTrib ausente;
+- fator R no Anexo V com ganho líquido;
+- fator R já no III.
+
+**Cuidados:**
+- Legislação e tabelas mudam. Por isso tudo é dado com vigência (`inicio`/`fim`) e a versão da base oficial usada fica gravada em cada achado.
+- O texto de cada achado diz "conferir com o contador" e nunca afirma que a empresa deve; o sistema mostra a diferença e a evidência.
+
 ---
 
 ## 6. DDL PostgreSQL
@@ -744,7 +882,8 @@ ALTER TABLE fin_entidades ADD COLUMN grupo_id text REFERENCES fin_entidades(id);
 ALTER TABLE fin_plano_contas ADD COLUMN papel_sistema text CHECK (papel_sistema IN (
   'IMPOSTO_SOBRE_RECEITA','IMPOSTO_SOBRE_LUCRO',
   'RETENCAO_ISS','RETENCAO_IRRF','RETENCAO_PIS','RETENCAO_COFINS','RETENCAO_CSLL','RETENCAO_INSS',
-  'TARIFA_BANCARIA','TAXA_CARTAO','JUROS_PAGOS','JUROS_RECEBIDOS','DESCONTO_CONCEDIDO','DESCONTO_OBTIDO'));
+  'TARIFA_BANCARIA','TAXA_CARTAO','JUROS_PAGOS','JUROS_RECEBIDOS','DESCONTO_CONCEDIDO','DESCONTO_OBTIDO',
+  'PRO_LABORE','DISTRIBUICAO_LUCROS'));
 CREATE UNIQUE INDEX fin_plano_contas_papel_key
   ON fin_plano_contas (COALESCE(entidade_id, 'MODELO:' || modelo), papel_sistema) WHERE papel_sistema IS NOT NULL;
 
@@ -1376,7 +1515,123 @@ CREATE CONSTRAINT TRIGGER fin_rateio_soma AFTER INSERT OR UPDATE OR DELETE ON fi
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fin_checar_rateio();
 
 -- ════════════════════════════════════════════════════════════════════════════
--- 6.9  RLS em todas (a trava do CI exige no mesmo arquivo do CREATE TABLE)
+-- 6.9  Fiscal da reforma (§5.8). Tabelas fin_fiscal_* = dados abertos da Receita (MIT),
+--      iguais para todos: sem entidade_id, carregadas por script, só leitura para o app.
+-- ════════════════════════════════════════════════════════════════════════════
+CREATE TABLE fin_fiscal_versoes (
+  versao int PRIMARY KEY,                     -- VERSAO_BASE_DADO da calculadora (ex.: 74)
+  publicada_em date NOT NULL,
+  descricao text,
+  commit_origem text,                         -- commit do repositório ReceitaFederal lido
+  carregada_em timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE fin_fiscal_nbs (
+  codigo text PRIMARY KEY,
+  descricao text NOT NULL,
+  inicio date NOT NULL, fim date
+);
+CREATE TABLE fin_fiscal_cclasstrib (
+  codigo char(6) PRIMARY KEY,
+  cst char(3) NOT NULL,
+  descricao text NOT NULL,
+  tipo_aliquota text,                          -- 'Padrão', 'Uniforme nacional (referência)', 'Sem alíquota'…
+  nomenclatura text CHECK (nomenclatura IN ('NBS','NCM')),
+  inicio date NOT NULL, fim date
+);
+CREATE TABLE fin_fiscal_reducoes (
+  cclasstrib char(6) NOT NULL REFERENCES fin_fiscal_cclasstrib(codigo),
+  tributo text NOT NULL CHECK (tributo IN ('CBS','IBS_UF','IBS_MUN','IS')),
+  percentual numeric(7,4) NOT NULL CHECK (percentual BETWEEN 0 AND 100),
+  inicio date NOT NULL, fim date,
+  PRIMARY KEY (cclasstrib, tributo, inicio)
+);
+CREATE TABLE fin_fiscal_nbs_classificacao (    -- NBS × item da lista do ISS × cClassTrib
+  nbs text NOT NULL REFERENCES fin_fiscal_nbs(codigo),
+  item_lc116 text NOT NULL,
+  cclasstrib char(6) NOT NULL REFERENCES fin_fiscal_cclasstrib(codigo),
+  inicio date NOT NULL, fim date,
+  PRIMARY KEY (nbs, item_lc116, cclasstrib, inicio)
+);
+CREATE TABLE fin_fiscal_aliquotas_ref (
+  tributo text NOT NULL CHECK (tributo IN ('CBS','IBS_UF','IBS_MUN','IS')),
+  ente text NOT NULL DEFAULT '',               -- '' = referência nacional; UF ou código IBGE do município
+  aliquota numeric(7,4) NOT NULL,              -- em %, com 4 casas (0,9000 = 0,9%)
+  inicio date NOT NULL, fim date,
+  PRIMARY KEY (tributo, ente, inicio)
+);
+
+-- Ficha fiscal de cada serviço/produto da entidade (conferida uma vez, usada em toda nota).
+CREATE TABLE fin_itens_fiscais (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  tipo text NOT NULL CHECK (tipo IN ('SERVICO','PRODUTO')),
+  nome text NOT NULL,
+  procedimento_id text REFERENCES fin_prec_procedimentos(id),
+  nbs text REFERENCES fin_fiscal_nbs(codigo),
+  ncm text,
+  item_lc116 text,
+  cclasstrib char(6) REFERENCES fin_fiscal_cclasstrib(codigo),
+  cnae text,
+  sugerido_por text CHECK (sugerido_por IN ('IA','TABELA','ANALISTA','ERP')),
+  conferido_por text REFERENCES users(id), conferido_em timestamptz,
+  UNIQUE (entidade_id, tipo, nome)
+);
+
+-- Notas emitidas e recebidas, lidas do XML (NFS-e nacional, ERP ou caixa de entrada).
+CREATE TABLE fin_notas_fiscais (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  direcao text NOT NULL CHECK (direcao IN ('EMITIDA','RECEBIDA')),
+  modelo text NOT NULL CHECK (modelo IN ('NFSE','NFE','NFCE')),
+  chave text NOT NULL,
+  numero text,
+  emissao date NOT NULL,
+  contraparte_id text REFERENCES fin_contrapartes(id),
+  valor_total_centavos bigint NOT NULL,
+  iss_centavos bigint NOT NULL DEFAULT 0, iss_retido boolean NOT NULL DEFAULT false,
+  cbs_centavos bigint NOT NULL DEFAULT 0, ibs_uf_centavos bigint NOT NULL DEFAULT 0, ibs_mun_centavos bigint NOT NULL DEFAULT 0,
+  tem_grupo_ibscbs boolean NOT NULL,
+  titulo_id text REFERENCES fin_titulos(id),
+  documento_id text REFERENCES fin_documentos(id),  -- o XML guardado
+  situacao text NOT NULL DEFAULT 'NORMAL' CHECK (situacao IN ('NORMAL','CANCELADA','SUBSTITUIDA')),
+  UNIQUE (entidade_id, chave)
+);
+CREATE INDEX fin_notas_fiscais_emissao_idx ON fin_notas_fiscais (entidade_id, emissao);
+
+CREATE TABLE fin_nota_itens (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  nota_id text NOT NULL REFERENCES fin_notas_fiscais(id) ON DELETE CASCADE,
+  numero int NOT NULL,
+  item_fiscal_id text REFERENCES fin_itens_fiscais(id),
+  descricao text,
+  nbs text, ncm text, item_lc116 text, cst char(3), cclasstrib char(6),
+  base_centavos bigint NOT NULL,
+  reducao numeric(7,4),
+  cbs_centavos bigint NOT NULL DEFAULT 0, ibs_uf_centavos bigint NOT NULL DEFAULT 0, ibs_mun_centavos bigint NOT NULL DEFAULT 0,
+  UNIQUE (nota_id, numero)
+);
+
+-- Achados das três conferências e das simulações de redução (§5.8).
+CREATE TABLE fin_fiscal_achados (
+  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  tipo text NOT NULL CHECK (tipo IN ('CADASTRO','NOTA','APURACAO','OPORTUNIDADE')),
+  regra text NOT NULL,                         -- PAGANDO_A_MAIOR, REDUCAO_INDEVIDA, FATOR_R…
+  nivel text NOT NULL CHECK (nivel IN ('ERRO','RISCO','ALERTA','OPORTUNIDADE')),
+  competencia char(7),
+  item_fiscal_id text REFERENCES fin_itens_fiscais(id),
+  nota_id text REFERENCES fin_notas_fiscais(id),
+  impacto_centavos bigint,                     -- + paga a mais / economia; − risco
+  premissas jsonb NOT NULL DEFAULT '{}',
+  base_fiscal_versao int REFERENCES fin_fiscal_versoes(versao),
+  status text NOT NULL DEFAULT 'ABERTO' CHECK (status IN ('ABERTO','COM_CONTADOR','RESOLVIDO','DESCARTADO')),
+  resolvido_por text REFERENCES users(id), resolvido_em timestamptz, nota_resolucao text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX fin_fiscal_achados_aberto_idx ON fin_fiscal_achados (entidade_id, status, tipo);
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 6.10 RLS em todas (a trava do CI exige no mesmo arquivo do CREATE TABLE)
 -- ════════════════════════════════════════════════════════════════════════════
 DO $$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY[
@@ -1388,7 +1643,9 @@ DO $$ DECLARE t text; BEGIN
     'fin_fechamentos_mensais','fin_bloqueios_periodo',
     'fin_prec_regimes','fin_prec_parametros','fin_prec_insumos','fin_prec_procedimentos','fin_prec_procedimento_insumos',
     'fin_prec_tabelas','fin_prec_tabela_itens','fin_prec_pacotes',
-    'fin_regras_repasse','fin_repasses','fin_repasse_itens','fin_guias_tiss','fin_glosas','fin_auditoria']
+    'fin_regras_repasse','fin_repasses','fin_repasse_itens','fin_guias_tiss','fin_glosas','fin_auditoria',
+    'fin_fiscal_versoes','fin_fiscal_nbs','fin_fiscal_cclasstrib','fin_fiscal_reducoes','fin_fiscal_nbs_classificacao',
+    'fin_fiscal_aliquotas_ref','fin_itens_fiscais','fin_notas_fiscais','fin_nota_itens','fin_fiscal_achados']
   LOOP EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t); END LOOP;
 END $$;
 ```
@@ -1428,6 +1685,16 @@ Cada entrega termina no ar, com testes, e o usuário aplica a migration quando h
 | B9 | Impostos automáticos (§4.9 b): provisão do imposto sobre a receita no mês da receita, retenções da NFS-e recebida, DARF/GPS a recolher quando a empresa retém | DRE de teste mostra o DAS no mês certo; guia do contador confere com diferença registrada |
 | B7 | Importador do Nibo e migração cliente a cliente (mês em paralelo, diferença zero, corte por data) | primeiro cliente fora do Nibo |
 
+### Fase Fiscal (reforma tributária, §5.8)
+
+| # | Entrega | Pronto quando |
+|---|---|---|
+| F1 | Tabelas oficiais da Receita em `fin_fiscal_*`: script que lê a última versão do repositório `calculadora-rtc-regime-regular` (MIT), grava a versão e é rodado pelo usuário; testes de gabarito contra a API Java | NBS de consulta clínica devolve 200029 com 60%; versão 74 registrada |
+| F2 | Ficha fiscal por serviço/procedimento com sugestão (IA + tabela) e `conferirServico` | os procedimentos da demo têm ficha conferida; um 000001 de propósito vira "pagando a mais" |
+| F3 | Leitura do XML da NFS-e e NF-e (caixa de entrada, ERP, ADN nacional), recálculo por item e achados por nota | nota de teste sem grupo IBS/CBS acusada; valor recalculado igual ao da calculadora |
+| F4 | Apuração do Simples (alíquota efetiva, fator R, segregação) × DAS conciliado; Presumido com equiparação hospitalar | diferença de DAS de teste acusada com evidência |
+| F5 | Painel de oportunidades (fator R, regime, equiparação, ISS retido, monofásico, CBS/IBS fora do DAS) com "conferir com o contador" | simulação de fator R da Santa Clara (dados até ago/26) |
+
 ### Fase Saúde
 
 | # | Entrega |
@@ -1435,6 +1702,24 @@ Cada entrega termina no ar, com testes, e o usuário aplica a migration quando h
 | H1 | Repasse médico: regras, extrato do profissional, aprovação, título a pagar |
 | H2 | Guias TISS e glosas, com estorno do repasse por glosa e prazo médio por convênio |
 | H3 | NFS-e (PJ) e Receita Saúde (PF) **por parceiro**; nunca integração própria com prefeitura |
+
+### Anotado para depois (pedidos de 01/12/2026)
+
+- **V1. Análise de vendas para a gestão.** Pergunta: qual procedimento, serviço ou produto vai bem ou mal, e onde focar?
+  - **Curva ABC** por procedimento, médico, convênio e unidade.
+  - **Margem por procedimento**, com o custo do motor de preço (§5). Volume alto com margem baixa aparece separado de volume baixo com margem alta.
+  - **Tendência e sazonalidade**: mês contra mês e contra o mesmo mês do ano anterior.
+  - **Ticket médio**, retorno, cancelamento e falta (a agenda do Conecta já tem os dados).
+  - **Convênio que paga menos que o custo** (P4).
+  - **Saída:** uma lista "foque aqui" com 3 a 5 ações sugeridas pela IA a partir dos números, que a gestão aceita ou descarta.
+- **V2. Análise de mercado para precificação.**
+  - **Concorrência por especialidade e bairro:** dados abertos do CNES/DataSUS (estabelecimentos e profissionais por município e especialidade).
+  - **Público:** população e renda pelo IBGE (censo e PNAD) na área da clínica.
+  - **Preços de referência:**
+    - tabela que os convênios pagam (guias do ERP);
+    - CBHPM como teto de referência;
+    - preços que a própria clínica pesquisa e registra (concorrente, data, fonte). Sem raspagem de sites.
+  - **Saída:** posição do preço da clínica na faixa do mercado, junto do piso de custo (§5.3). A pergunta é "estou abaixo do custo, na faixa ou acima, e quanto dá para subir".
 
 ### Fora deste plano
 
