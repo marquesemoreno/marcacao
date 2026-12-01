@@ -44,6 +44,7 @@ import { BillingTab } from "@/components/clinic/bi/billing-tab";
 import { FinanceTab } from "@/components/clinic/bi/finance-tab";
 import { DreTab } from "@/components/clinic/bi/dre-tab";
 import { FiscalTab } from "@/components/clinic/bi/fiscal-tab";
+import { FiscalNotas } from "@/components/clinic/bi/fiscal-notas";
 import { StockTab } from "@/components/clinic/bi/stock-tab";
 import { MarcadoresTab } from "@/components/clinic/bi/marcadores-tab";
 import { OccupancyTab, parseOccupancyPeriod } from "@/components/clinic/bi/occupancy-tab";
@@ -196,6 +197,18 @@ export default async function ClinicReportPage({
         <ReportTabs active="fiscal" isManager />
         <Suspense fallback={<p className="text-sm text-slate-500">Conferindo as fichas…</p>}>
           <FiscalTab />
+        </Suspense>
+      </ReportCanvas>
+    );
+  }
+  if (params.aba === "notas") {
+    if (!isManager) return <ManagerOnly />;
+    return (
+      <ReportCanvas gap="space-y-6">
+        <PageHeader title="Relatórios" subtitle="Notas fiscais emitidas, lidas do XML e conferidas nota a nota. Só a gestão vê esta aba." />
+        <ReportTabs active="notas" isManager />
+        <Suspense fallback={<p className="text-sm text-slate-500">Lendo as notas…</p>}>
+          <FiscalNotas />
         </Suspense>
       </ReportCanvas>
     );

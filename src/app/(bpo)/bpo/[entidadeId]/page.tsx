@@ -5,6 +5,7 @@ import { getPortfolioClient } from "@/actions/bpo";
 import { DreTab } from "@/components/clinic/bi/dre-tab";
 import { FinanceTab } from "@/components/clinic/bi/finance-tab";
 import { FiscalTab } from "@/components/clinic/bi/fiscal-tab";
+import { FiscalNotas } from "@/components/clinic/bi/fiscal-notas";
 import { biCard as card } from "@/components/clinic/bi/shared";
 
 export const metadata = { title: "Cliente · BPO financeiro" };
@@ -23,7 +24,7 @@ export default async function BpoClientPage({
   const cliente = await getPortfolioClient(entidadeId).catch(() => null);
   if (!cliente) notFound();
 
-  const aba = sp.aba === "financeiro" || sp.aba === "fiscal" ? sp.aba : "dre";
+  const aba = sp.aba === "financeiro" || sp.aba === "fiscal" || sp.aba === "notas" ? sp.aba : "dre";
   const basePath = `/bpo/${cliente.id}`;
   const scope = { entidadeId: cliente.id, basePath };
   const tab = (key: string, label: string) => (
@@ -53,6 +54,7 @@ export default async function BpoClientPage({
           <nav aria-label="Abas do cliente" className="flex gap-1">
             {tab("dre", "DRE")}
             {tab("financeiro", "Financeiro")}
+            {tab("notas", "Notas fiscais")}
             {tab("fiscal", "Fiscal")}
           </nav>
           <Suspense key={`${aba}-${sp.mes ?? ""}-${sp.meses ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo o sistema da clínica…</p>}>
@@ -60,6 +62,8 @@ export default async function BpoClientPage({
               <DreTab month={sp.mes} meses={sp.meses} scope={scope} />
             ) : aba === "fiscal" ? (
               <FiscalTab scope={scope} />
+            ) : aba === "notas" ? (
+              <FiscalNotas entidadeId={scope.entidadeId} />
             ) : (
               <FinanceTab month={sp.mes} scope={scope} />
             )}
