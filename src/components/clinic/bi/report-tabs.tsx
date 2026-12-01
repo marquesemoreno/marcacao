@@ -4,17 +4,12 @@ const TABS = [
   { key: "atendimento", label: "Atendimento", href: "/clinic/relatorio", managerOnly: false },
   { key: "marcadores", label: "Marcadores", href: "/clinic/relatorio?aba=marcadores", managerOnly: false },
   { key: "faturamento", label: "Faturamento", href: "/clinic/relatorio?aba=faturamento", managerOnly: true },
-  { key: "financeiro", label: "Financeiro", href: "/clinic/relatorio?aba=financeiro", managerOnly: true },
-  { key: "pagar", label: "Contas a pagar", href: "/clinic/relatorio?aba=pagar", managerOnly: true },
-  { key: "notas", label: "Notas fiscais", href: "/clinic/relatorio?aba=notas", managerOnly: true },
-  { key: "cadastros", label: "Cadastros", href: "/clinic/relatorio?aba=cadastros", managerOnly: true },
-  { key: "dre", label: "DRE", href: "/clinic/relatorio?aba=dre", managerOnly: true },
-  { key: "fiscal", label: "Fiscal", href: "/clinic/relatorio?aba=fiscal", managerOnly: true },
   { key: "estoque", label: "Estoque", href: "/clinic/relatorio?aba=estoque", managerOnly: true },
   { key: "ocupacao", label: "Ocupação", href: "/clinic/relatorio?aba=ocupacao", managerOnly: true },
 ] as const;
 
-/** Abas do Relatório. Faturamento, Financeiro e Estoque (e as próximas do BI) só aparecem para a gestão. */
+/** Abas do Relatório. Faturamento, Estoque e Ocupação só aparecem para a gestão.
+ * O financeiro (contas, caixa, fluxo, DRE, notas, fiscal, cadastros) virou módulo próprio em /clinic/financeiro. */
 export function ReportTabs({ active, isManager }: { active: string; isManager: boolean }) {
   const tabs = TABS.filter((t) => isManager || !t.managerOnly);
   if (tabs.length < 2) return null;

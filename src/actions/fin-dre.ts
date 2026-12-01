@@ -159,7 +159,7 @@ export async function saveAccountMapping(entries: MappingInput[], entidadeId?: s
   });
   const after = await loadSavedMapping(clinicId);
   await recordAudit({ clinicId, userId, action: "fin.mapping.save", entity: "FinMapeamentoConta", entityId: clinicId, before, after }).catch(() => {});
-  revalidatePath("/clinic/relatorio");
+  revalidatePath("/clinic/financeiro", "layout");
   revalidatePath("/bpo", "layout");
   return { ok: true as const, saved: entries.length };
 }

@@ -13,6 +13,7 @@ import {
   BarChart3,
   Megaphone,
   Sparkles,
+  Wallet,
   type LucideIcon, ListTodo, Ticket, Hourglass } from "lucide-react";
 import { isSettingsRoute } from "@/components/clinic/settings-sections";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -50,6 +51,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/clinic/disparos", label: "Disparos", icon: Megaphone, perm: "disparos" },
       { href: "/clinic/relatorio", label: "Relatórios", icon: BarChart3, perm: "relatorios" },
+      { href: "/clinic/financeiro", label: "Financeiro", icon: Wallet, perm: "financeiro" },
       { href: "/clinic/ia", label: "Ações da IA", icon: Sparkles },
       // Hub (16/11/2026): WhatsApp, Preços e horários, Retorno, Ficha prévia, TV, Acessos e
       // Processos viraram cartões em /clinic/configuracoes (ver settings-sections.ts). Sem

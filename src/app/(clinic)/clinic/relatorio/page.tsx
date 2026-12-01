@@ -41,12 +41,6 @@ import { getHoursSavedReport } from "@/actions/hours-saved";
 import { WeekForecastSection } from "@/components/clinic/week-forecast-card";
 import { ReportTabs } from "@/components/clinic/bi/report-tabs";
 import { BillingTab } from "@/components/clinic/bi/billing-tab";
-import { FinanceTab } from "@/components/clinic/bi/finance-tab";
-import { DreTab } from "@/components/clinic/bi/dre-tab";
-import { FiscalTab } from "@/components/clinic/bi/fiscal-tab";
-import { FiscalNotas } from "@/components/clinic/bi/fiscal-notas";
-import { CadastrosTab } from "@/components/clinic/bi/cadastros-tab";
-import { ContasPagarTab } from "@/components/clinic/bi/contas-pagar-tab";
 import { StockTab } from "@/components/clinic/bi/stock-tab";
 import { MarcadoresTab } from "@/components/clinic/bi/marcadores-tab";
 import { OccupancyTab, parseOccupancyPeriod } from "@/components/clinic/bi/occupancy-tab";
@@ -58,6 +52,7 @@ import { ReportAiSummary } from "@/components/clinic/report-ai-summary";
 import { AgendaRiskBlock, FunnelCard, PatientsCard, WeeklyTrendCard } from "@/components/clinic/report-insights-blocks";
 import { buildInsightFacts, computeFunnel } from "@/lib/report-insights";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { isProcedureAgenda } from "@/lib/doctor-names";
 import { formatDurationHuman, SLA_CRITICAL_MINUTES, SLA_WARNING_MINUTES } from "@/lib/sla-calculator";
 import { ReportDelta } from "@/components/clinic/report-delta";
@@ -112,8 +107,16 @@ const card = "glass-surface";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-/** Caixa de entrada do financeiro lê foto/PDF pela IA dentro da server action (B3). */
-export const maxDuration = 60;
+
+/** Abas que se mudaram para o módulo Financeiro (01/12/2026): links antigos continuam valendo. */
+const MUDOU_PARA_FINANCEIRO: Record<string, string> = {
+  financeiro: "fluxo",
+  pagar: "pagar",
+  notas: "notas",
+  cadastros: "cadastros",
+  dre: "dre",
+  fiscal: "fiscal",
+};
 
 type RelatorioPageProps = {
   searchParams: Promise<{
@@ -179,9 +182,16 @@ export default async function ClinicReportPage({
   searchParams,
 }: RelatorioPageProps) {
   const params = await searchParams;
+  const novaAba = params.aba ? MUDOU_PARA_FINANCEIRO[params.aba] : undefined;
+  if (novaAba) {
+    const q = new URLSearchParams({ aba: novaAba });
+    if (params.mes) q.set("mes", params.mes);
+    if (params.meses) q.set("meses", params.meses);
+    redirect(`/clinic/financeiro?${q}`);
+  }
   if (!(await currentUserCan("relatorios"))) return <ManagerOnly />;
   const isManager = await currentUserIsManager();
-  const biTab = params.aba === "faturamento" || params.aba === "financeiro" || params.aba === "dre" || params.aba === "estoque" ? params.aba : null;
+  const biTab = params.aba === "faturamento" || params.aba === "estoque" ? params.aba : null;
   if (params.aba === "marcadores") {
     return (
       <ReportCanvas gap="space-y-6">
@@ -189,54 +199,6 @@ export default async function ClinicReportPage({
         <ReportTabs active="marcadores" isManager={isManager} />
         <Suspense key={`marcadores-${params.periodo ?? params.days ?? ""}`} fallback={<p className="text-sm text-slate-500">Carregando…</p>}>
           <MarcadoresTab periodo={params.periodo} days={params.days} />
-        </Suspense>
-      </ReportCanvas>
-    );
-  }
-  if (params.aba === "fiscal") {
-    if (!isManager) return <ManagerOnly />;
-    return (
-      <ReportCanvas gap="space-y-6">
-        <PageHeader title="Relatórios" subtitle="Ficha fiscal dos serviços pela reforma tributária. Só a gestão vê esta aba." />
-        <ReportTabs active="fiscal" isManager />
-        <Suspense fallback={<p className="text-sm text-slate-500">Conferindo as fichas…</p>}>
-          <FiscalTab />
-        </Suspense>
-      </ReportCanvas>
-    );
-  }
-  if (params.aba === "notas") {
-    if (!isManager) return <ManagerOnly />;
-    return (
-      <ReportCanvas gap="space-y-6">
-        <PageHeader title="Relatórios" subtitle="Notas fiscais emitidas, lidas do XML e conferidas nota a nota. Só a gestão vê esta aba." />
-        <ReportTabs active="notas" isManager />
-        <Suspense fallback={<p className="text-sm text-slate-500">Lendo as notas…</p>}>
-          <FiscalNotas />
-        </Suspense>
-      </ReportCanvas>
-    );
-  }
-  if (params.aba === "pagar") {
-    if (!isManager) return <ManagerOnly />;
-    return (
-      <ReportCanvas gap="space-y-6">
-        <PageHeader title="Relatórios" subtitle="Contas a pagar com rateio e competência, aprovação pela gestão. Só a gestão vê esta aba." />
-        <ReportTabs active="pagar" isManager />
-        <Suspense fallback={<p className="text-sm text-slate-500">Lendo as contas…</p>}>
-          <ContasPagarTab />
-        </Suspense>
-      </ReportCanvas>
-    );
-  }
-  if (params.aba === "cadastros") {
-    if (!isManager) return <ManagerOnly />;
-    return (
-      <ReportCanvas gap="space-y-6">
-        <PageHeader title="Relatórios" subtitle="Cadastros do financeiro: centros de custo, contas bancárias, contrapartes e filiais. Só a gestão vê esta aba." />
-        <ReportTabs active="cadastros" isManager />
-        <Suspense fallback={<p className="text-sm text-slate-500">Lendo os cadastros…</p>}>
-          <CadastrosTab />
         </Suspense>
       </ReportCanvas>
     );
@@ -261,15 +223,7 @@ export default async function ClinicReportPage({
         <PageHeader title="Relatórios" subtitle="Lido do sistema da clínica (só leitura). Só a gestão vê esta aba." />
         <ReportTabs active={biTab} isManager />
         <Suspense key={`${biTab}-${params.mes ?? ""}-${params.meses ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo o sistema da clínica…</p>}>
-          {biTab === "faturamento" ? (
-            <BillingTab month={params.mes} />
-          ) : biTab === "financeiro" ? (
-            <FinanceTab month={params.mes} />
-          ) : biTab === "dre" ? (
-            <DreTab month={params.mes} meses={params.meses} />
-          ) : (
-            <StockTab />
-          )}
+          {biTab === "faturamento" ? <BillingTab month={params.mes} /> : <StockTab />}
         </Suspense>
       </ReportCanvas>
     );

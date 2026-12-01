@@ -24,7 +24,7 @@ const hojeBahia = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(
 const PAPEIS_ENVIAM = new Set(["SOCIO", "ANALISTA", "GESTOR"]);
 
 function revalidar() {
-  revalidatePath("/clinic/relatorio");
+  revalidatePath("/clinic/financeiro", "layout");
   revalidatePath("/bpo", "layout");
 }
 

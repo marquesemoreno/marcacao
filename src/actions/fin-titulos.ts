@@ -25,7 +25,7 @@ const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const FORMAS = ["PIX", "BOLETO", "CARTAO_CREDITO", "CARTAO_DEBITO", "DINHEIRO", "TRANSFERENCIA", "DEBITO_AUTOMATICO"] as const;
 
 function revalidar() {
-  revalidatePath("/clinic/relatorio");
+  revalidatePath("/clinic/financeiro", "layout");
   revalidatePath("/clinic/financeiro/aprovar");
   revalidatePath("/bpo", "layout");
 }

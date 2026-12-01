@@ -57,7 +57,8 @@ function lerReais(s: string): number | null {
 const pctTxt = (bp: number) => (bp / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 const reaisTxt = (c: number) => formatBRL(c).replace(/^R\$\s?/, "");
 
-export function ContasPagarEditor({ dados, entidadeId, caixa }: { dados: Dados; entidadeId?: string; caixa?: Caixa | null }) {
+/** `modo`: "caixa" mostra só a caixa de entrada (e o formulário ao lançar), "pagar" só as contas; "tudo" junta (carteira do BPO). */
+export function ContasPagarEditor({ dados, entidadeId, caixa, modo = "tudo" }: { dados: Dados; entidadeId?: string; caixa?: Caixa | null; modo?: "tudo" | "caixa" | "pagar" }) {
   const [form, setForm] = useState<Titulo | "novo" | { doc: DocCaixa } | null>(null);
   const [filtro, setFiltro] = useState<EtapaPagar | "">("");
   const contagem = useMemo(() => {
@@ -69,7 +70,7 @@ export function ContasPagarEditor({ dados, entidadeId, caixa }: { dados: Dados; 
 
   return (
     <div className="space-y-5">
-      {caixa && (
+      {caixa && modo !== "pagar" && (
         <CaixaEntrada
           caixa={caixa}
           entidadeId={entidadeId}
@@ -80,6 +81,19 @@ export function ContasPagarEditor({ dados, entidadeId, caixa }: { dados: Dados; 
           }}
         />
       )}
+      {modo === "caixa" && form && (
+        <section className={card}>
+          <TituloForm
+            key={form === "novo" ? "novo" : "doc" in form ? `doc-${form.doc.id}` : form.id}
+            dados={dados}
+            entidadeId={entidadeId}
+            inicial={null}
+            documento={form !== "novo" && "doc" in form ? form.doc : null}
+            fechar={() => setForm(null)}
+          />
+        </section>
+      )}
+      {modo !== "caixa" && (
       <section className={card}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
@@ -141,7 +155,8 @@ export function ContasPagarEditor({ dados, entidadeId, caixa }: { dados: Dados; 
           </div>
         )}
       </section>
-      <AlcadaCard dados={dados} entidadeId={entidadeId} />
+      )}
+      {modo !== "caixa" && <AlcadaCard dados={dados} entidadeId={entidadeId} />}
     </div>
   );
 }

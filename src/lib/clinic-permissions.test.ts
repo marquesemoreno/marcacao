@@ -29,6 +29,10 @@ describe("can", () => {
     expect(can("MARKETING", "tv")).toBe(false);
     expect(can("MEDICO", "tv")).toBe(false);
   });
+  it("módulo Financeiro (contas, caixa de entrada, DRE): só a gestão (01/12)", () => {
+    expect(can("GESTAO", "financeiro")).toBe(true);
+    for (const r of ["RECEPCAO", "MARKETING", "MEDICO"] as const) expect(can(r, "financeiro")).toBe(false);
+  });
   it("recepção também chama na TV; marketing não", () => {
     expect(can("RECEPCAO", "chamar")).toBe(true);
     expect(can("MARKETING", "chamar")).toBe(false);

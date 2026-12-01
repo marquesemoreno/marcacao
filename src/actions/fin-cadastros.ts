@@ -35,7 +35,7 @@ const opcional = (s: unknown, max: number) => limpar(s, max) || null;
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
 function revalidar() {
-  revalidatePath("/clinic/relatorio");
+  revalidatePath("/clinic/financeiro", "layout");
   revalidatePath("/bpo", "layout");
 }
 

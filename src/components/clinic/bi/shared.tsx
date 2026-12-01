@@ -3,7 +3,8 @@ export const biCard = "glass-surface p-5";
 
 /** Mesma aba aberta fora do painel da clínica: a carteira do BPO lendo um cliente. */
 export type FinScope = { entidadeId: string; basePath: string };
-export const basePathOf = (scope?: FinScope) => scope?.basePath ?? "/clinic/relatorio";
+/** Sem escopo: o módulo Financeiro do painel da clínica (saiu de Relatórios em 01/12/2026). */
+export const basePathOf = (scope?: FinScope) => scope?.basePath ?? "/clinic/financeiro";
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 /** "202610" ou "2026-10" → "out/26" */
 export const monthLabel = (ym: string) => {

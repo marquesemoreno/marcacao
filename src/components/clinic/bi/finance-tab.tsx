@@ -15,7 +15,7 @@ export async function FinanceTab({ month, scope }: { month?: string; scope?: Fin
           {finance.ok && ` · última baixa ${brDate(finance.data.ultimaBaixa)} · último movimento ${brDate(finance.data.ultimoMovimento)}`}
         </p>
       </div>
-      <MonthPicker aba="financeiro" month={m} basePath={basePathOf(scope)} />
+      <MonthPicker aba={scope ? "financeiro" : "fluxo"} month={m} basePath={basePathOf(scope)} />
     </div>
   );
   if (!finance.ok)

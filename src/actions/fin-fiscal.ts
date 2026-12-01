@@ -203,7 +203,7 @@ export async function saveFichasFiscais(entries: FichaInput[], entidadeId?: stri
     before: null,
     after: { itens: entries.map((e) => ({ id: e.clinicProcedureId, nbs: e.nbs, item: e.itemLc116, cclasstrib: e.cclasstrib })) },
   }).catch(() => {});
-  revalidatePath("/clinic/relatorio");
+  revalidatePath("/clinic/financeiro", "layout");
   revalidatePath("/bpo", "layout");
   return { ok: true as const, saved: entries.length };
 }
@@ -390,7 +390,7 @@ export async function importarNotasXml(arquivos: { nome: string; xml: string }[]
     before: null,
     after: { arquivos: arquivos.length, notas: daEmpresa.length, novas, comAchado, erros: erros.length },
   }).catch(() => {});
-  revalidatePath("/clinic/relatorio");
+  revalidatePath("/clinic/financeiro", "layout");
   revalidatePath("/bpo", "layout");
   return { ok: true as const, lidas: daEmpresa.length, novas, comAchado, erros };
 }
