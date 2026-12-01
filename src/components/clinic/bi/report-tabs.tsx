@@ -6,6 +6,7 @@ const TABS = [
   { key: "faturamento", label: "Faturamento", href: "/clinic/relatorio?aba=faturamento", managerOnly: true },
   { key: "financeiro", label: "Financeiro", href: "/clinic/relatorio?aba=financeiro", managerOnly: true },
   { key: "dre", label: "DRE", href: "/clinic/relatorio?aba=dre", managerOnly: true },
+  { key: "fiscal", label: "Fiscal", href: "/clinic/relatorio?aba=fiscal", managerOnly: true },
   { key: "estoque", label: "Estoque", href: "/clinic/relatorio?aba=estoque", managerOnly: true },
   { key: "ocupacao", label: "Ocupação", href: "/clinic/relatorio?aba=ocupacao", managerOnly: true },
 ] as const;

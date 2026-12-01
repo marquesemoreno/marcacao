@@ -1699,7 +1699,7 @@ Cada entrega termina no ar, com testes, e o usuário aplica a migration quando h
 | # | Entrega | Pronto quando |
 |---|---|---|
 | F1 ✅ 01/12 | Tabelas oficiais da Receita em `fin_fiscal_*`: script que lê a última versão do repositório `calculadora-rtc-regime-regular` (MIT), grava a versão e é rodado pelo usuário (`scripts/fin-fiscal-carga.ts`); gabarito conferido antes de gravar | NBS de consulta clínica devolve 200029 com 60%; versão 74 registrada |
-| F2 | Ficha fiscal por serviço/procedimento com sugestão (IA + tabela) e `conferirServico` | os procedimentos da demo têm ficha conferida; um 000001 de propósito vira "pagando a mais" |
+| F2 ✅ 01/12 | Ficha fiscal por procedimento (Relatórios › Fiscal e aba Fiscal do BPO): sugestão pelo nome + TUSS (regras, sem IA por enquanto), salvar = conferir, `conferirServico` com impacto por R$ 1.000 | os procedimentos da demo têm ficha conferida; um 000001 de propósito vira "pagando a mais" |
 | F3 | Leitura do XML da NFS-e e NF-e (caixa de entrada, ERP, ADN nacional), recálculo por item e achados por nota | nota de teste sem grupo IBS/CBS acusada; valor recalculado igual ao da calculadora |
 | F4 | Apuração do Simples (alíquota efetiva, fator R, segregação) × DAS conciliado; Presumido com equiparação hospitalar | diferença de DAS de teste acusada com evidência |
 | F5 | Painel de oportunidades (fator R, regime, equiparação, ISS retido, monofásico, CBS/IBS fora do DAS) com "conferir com o contador" | simulação de fator R da Santa Clara (dados até ago/26) |

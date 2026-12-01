@@ -43,6 +43,7 @@ import { ReportTabs } from "@/components/clinic/bi/report-tabs";
 import { BillingTab } from "@/components/clinic/bi/billing-tab";
 import { FinanceTab } from "@/components/clinic/bi/finance-tab";
 import { DreTab } from "@/components/clinic/bi/dre-tab";
+import { FiscalTab } from "@/components/clinic/bi/fiscal-tab";
 import { StockTab } from "@/components/clinic/bi/stock-tab";
 import { MarcadoresTab } from "@/components/clinic/bi/marcadores-tab";
 import { OccupancyTab, parseOccupancyPeriod } from "@/components/clinic/bi/occupancy-tab";
@@ -183,6 +184,18 @@ export default async function ClinicReportPage({
         <ReportTabs active="marcadores" isManager={isManager} />
         <Suspense key={`marcadores-${params.periodo ?? params.days ?? ""}`} fallback={<p className="text-sm text-slate-500">Carregando…</p>}>
           <MarcadoresTab periodo={params.periodo} days={params.days} />
+        </Suspense>
+      </ReportCanvas>
+    );
+  }
+  if (params.aba === "fiscal") {
+    if (!isManager) return <ManagerOnly />;
+    return (
+      <ReportCanvas gap="space-y-6">
+        <PageHeader title="Relatórios" subtitle="Ficha fiscal dos serviços pela reforma tributária. Só a gestão vê esta aba." />
+        <ReportTabs active="fiscal" isManager />
+        <Suspense fallback={<p className="text-sm text-slate-500">Conferindo as fichas…</p>}>
+          <FiscalTab />
         </Suspense>
       </ReportCanvas>
     );

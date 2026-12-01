@@ -501,6 +501,7 @@ model ClinicProcedure {
   clinic       Clinic        @relation(fields: [clinicId], references: [id])
   procedure    Procedure     @relation(fields: [procedureId], references: [id])
   appointments Appointment[]
+  itensFiscais FinItemFiscal[]
 
   @@unique([clinicId, procedureId])
   @@map("clinic_procedures")
@@ -2054,6 +2055,7 @@ model FinEntidade {
   acessos     FinEntidadeAcesso[]
   planoContas FinPlanoConta[]
   mapeamentos FinMapeamentoConta[]
+  itensFiscais FinItemFiscal[]
 
   @@index([escritorioId])
   @@map("fin_entidades")
@@ -2220,4 +2222,32 @@ model FinFiscalAliquotaRef {
 
   @@id([tributo, ente, inicio])
   @@map("fin_fiscal_aliquotas_ref")
+}
+
+/// Ficha fiscal de um serviço/produto da entidade (F2, §5.8): conferida uma vez, usada em toda nota.
+model FinItemFiscal {
+  id                 String           @id @default(cuid())
+  entidadeId         String           @map("entidade_id")
+  /// SERVICO | PRODUTO
+  tipo               String           @default("SERVICO")
+  nome               String
+  clinicProcedureId  String?          @map("clinic_procedure_id")
+  tuss               String?
+  nbs                String?
+  ncm                String?
+  itemLc116          String?          @map("item_lc116")
+  cclasstrib         String?          @db.Char(6)
+  /// TABELA | IA | ANALISTA | ERP
+  sugeridoPor        String?          @map("sugerido_por")
+  conferidoPorUserId String?          @map("conferido_por_user_id")
+  conferidoEm        DateTime?        @map("conferido_em")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  entidade        FinEntidade      @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  clinicProcedure ClinicProcedure? @relation(fields: [clinicProcedureId], references: [id], onDelete: SetNull)
+
+  @@unique([entidadeId, nome])
+  @@unique([entidadeId, clinicProcedureId])
+  @@map("fin_itens_fiscais")
 }
