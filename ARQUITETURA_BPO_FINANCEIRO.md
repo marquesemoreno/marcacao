@@ -72,7 +72,7 @@ O Nibo é proprietário: entra só como **referência de fluxo e de experiência
 | **pricing-calculator** | Tipos de componente: fixo, por faixa, por quantidade, por recurso; rascunho × publicado | Itens do pacote (§5.5) | O repositório inclui `venv` e banco SQLite no git |
 | **Nibo** (referência de uso) | Multiempresa com painel por cliente; caixa de entrada de documentos (app, e-mail, foto); aprovação de pagamento pelo cliente; conciliação que sugere o lançamento da linha do extrato; portal e app do cliente com a marca do escritório; tarefas recorrentes da equipe | §3 inteiro; carteira `/bpo` (feita); portal do gestor (§3.4) | DRE e indicadores de clínica, que o Nibo não tem: são diferencial nosso (análise do Nibo, §3) |
 
-**Telas do Nibo: vistas em 01/12/2026 (§2.3).** Para o importador do Nibo (B7) ainda falta a exportação (CSV ou Excel) das categorias e de um mês de lançamentos de um cliente.
+**Telas do Nibo vistas e exportação lida em 01/12/2026 (§2.3 e §2.4).**
 
 ### 2.3 O Nibo por dentro e a planilha Smart Finanças (01/12/2026)
 
@@ -119,6 +119,54 @@ Nomes, valores e documentos dos clientes ficaram de fora desta análise.
 **Licença.** A planilha é material comercial do consultor que a criou. Aproveitamos ideias de processo e de relatório; fórmulas, textos e layout não são copiados.
 
 **Conclusão.** O Nibo é forte na operação: baixa em lote, regras, extrato e arquivos do fechamento. A planilha é forte na gestão: metas, lançamento obrigatório, DRE contra o ano anterior, margem de contribuição e custo do cheque especial. Nenhum dos dois tem aprovação do cliente nem indicadores de clínica. O módulo do Conecta junta os dois e acrescenta os indicadores de saúde.
+
+### 2.4 Exportação do Nibo: o formato que o importador lê (B7)
+
+Exportado em 01/12/2026 da conta de um cliente real. Foram usados três arquivos, e abaixo só o **formato** deles; nomes e valores ficaram de fora:
+- categorias;
+- contas pagas de out/2026;
+- contas recebidas de out/2026.
+
+**Como exportar.** No Nibo, os relatórios Contas pagas e Contas recebidas têm o ícone de nuvem → "Baixar em XLS". As categorias ficam em Configurações › Categorias, no ícone de nuvem. O Nibo gera o arquivo e avisa no sino.
+
+**Categorias** (`Grupo | Subgrupo | Categoria | Tipo`):
+- **Grupo** são 5 fixos do Nibo:
+  - Receitas operacionais;
+  - Custos operacionais;
+  - Despesas operacionais e outras receitas;
+  - Atividades de investimento;
+  - Atividades de financiamento.
+- **Subgrupo** é do escritório e pode vir vazio.
+- **Tipo** é Entrada ou Saída.
+
+O importador cria a árvore no plano da entidade e propõe o `grupo_dre` de cada categoria pelo nome; o analista confirma, como já acontece no mapeamento das contas do ERP. Alguns casos são automáticos:
+- as categorias de imposto retido recebem o `papel_sistema` sozinhas (§4.9 b);
+- "Juros Pagos" e "Descontos Concedidos" também;
+- receitas por forma de pagamento (Cartão, Pix, Dinheiro…) são sinalizadas: o importador sugere juntar numa categoria de receita e mover a forma para `fin_parcelas.forma`.
+
+**Contas pagas e Contas recebidas** (uma aba `Table1`, cabeçalho na linha 1, uma linha por **categoria × centro de custo**):
+
+| Coluna do Nibo | Formato | Vai para |
+|---|---|---|
+| Id | inteiro, **repete quando o lançamento tem rateio** | agrupa as linhas num título; `origem='NIBO'`, `origem_id=Id` (reimportar não duplica) |
+| Vencimento | dd/mm/aaaa | `fin_parcelas.vencimento` |
+| Competência | dd/mm/aaaa | `fin_titulos.data_competencia` (difere da data de pagamento em 4% das contas pagas e 26% das recebidas) |
+| Previsto para | dd/mm/aaaa | data prevista no fluxo de caixa |
+| Data de pagamento | dd/mm/aaaa | `fin_movimentos.data_caixa` (baixa) |
+| CPF/CNPJ | quase sempre vazio | `fin_contrapartes.documento` quando houver; senão a contraparte é casada pelo nome |
+| Nome | texto ("FORNECEDOR AVULSO" e "CLIENTE AVULSO" são genéricos) | `fin_contrapartes` |
+| Descrição, Referência, Detalhamento | texto | `descricao`, `documento_numero` |
+| Categoria | nome, igual ao arquivo de categorias | `fin_titulo_rateios.conta_id` |
+| Centro de Custo | nome ou vazio | `centro_custo_id` (cria se não existir) |
+| Valor categoria/centro de custo | número; **negativo em contas pagas**, positivo em recebidas | valor absoluto da linha do rateio; a soma por Id é o valor do título |
+| Identificador | sempre "Sem identificador" neste cliente | ignorado |
+| Banco | apelido da conta ("Caixinha", banco…) | `fin_contas_bancarias` (cria pelo apelido) |
+| Número NFS-e | só em recebidas | `documento_numero` do título a receber |
+
+O que o arquivo mostrou:
+- **Rateio na prática:** 3 de 164 pagamentos têm mais de uma linha, sempre folha dividida por categoria (salário + horas extras, comissão + salário). Isso confirma o rateio por categoria do §4.9 c.
+- **Não vem no arquivo:** anexos (comprovantes e boletos), o status de conciliação e os títulos **em aberto**. Os títulos em aberto saem de outro relatório, Contas a pagar e Contas a receber, que tem o mesmo formato sem a data de pagamento.
+- **Ordem da migração de um cliente:** categorias → contas bancárias pelo saldo do dia do corte → contas pagas e recebidas do período de histórico → títulos em aberto na data do corte. Depois, comparar o saldo de cada banco com o extrato: a diferença tem de ser zero (§7, B7).
 
 ---
 
@@ -1366,7 +1414,7 @@ Cada entrega termina no ar, com testes, e o usuário aplica a migration quando h
 | **P5** | Pacotes | pacote de 10 sessões com desconto máximo |
 | **P6** | Tabela versionada + simulação de impacto + publicar | publicar mostra diferença de receita e linhas com margem negativa |
 
-### Fase BPO (telas do Nibo já vistas, §2.3; só o B7 depende da exportação)
+### Fase BPO (telas e exportação do Nibo vistas, §2.3 e §2.4)
 
 | # | Entrega | Pronto quando |
 |---|---|---|
