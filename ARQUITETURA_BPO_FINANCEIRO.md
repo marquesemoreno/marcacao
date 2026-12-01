@@ -72,11 +72,53 @@ O Nibo é proprietário: entra só como **referência de fluxo e de experiência
 | **pricing-calculator** | Tipos de componente: fixo, por faixa, por quantidade, por recurso; rascunho × publicado | Itens do pacote (§5.5) | O repositório inclui `venv` e banco SQLite no git |
 | **Nibo** (referência de uso) | Multiempresa com painel por cliente; caixa de entrada de documentos (app, e-mail, foto); aprovação de pagamento pelo cliente; conciliação que sugere o lançamento da linha do extrato; portal e app do cliente com a marca do escritório; tarefas recorrentes da equipe | §3 inteiro; carteira `/bpo` (feita); portal do gestor (§3.4) | DRE e indicadores de clínica, que o Nibo não tem: são diferencial nosso (análise do Nibo, §3) |
 
-**Para validar os fluxos do Nibo antes da fase BPO, vou precisar de quatro coisas suas**, sem dados reais de paciente:
-1. prints da caixa de entrada de documentos;
-2. prints da tela em que o cliente aprova pagamentos (app e web);
-3. prints da conciliação, com uma linha sugerida e uma linha sem sugestão;
-4. a exportação (CSV ou Excel) das categorias e de um mês de lançamentos de um cliente de teste. É a base do importador do Nibo.
+**Telas do Nibo: vistas em 01/12/2026 (§2.3).** Para o importador do Nibo (B7) ainda falta a exportação (CSV ou Excel) das categorias e de um mês de lançamentos de um cliente.
+
+### 2.3 O Nibo por dentro e a planilha Smart Finanças (01/12/2026)
+
+Duas fontes vistas por dentro, só lendo, sem alterar nada:
+- **o Nibo**, numa conta real de cliente (comércio, não saúde);
+- **a planilha "Smart Finanças" V22.3**, de outro consultor: arquivo `.xlsm` com 56 abas, lido sem rodar macros.
+
+Nomes, valores e documentos dos clientes ficaram de fora desta análise.
+
+**O que o Nibo faz, tela por tela**
+
+| Tela | Como funciona | O que muda no nosso plano |
+|---|---|---|
+| Menu | Início, Caixa de entrada, Gestão de caixa (Resumo, Contas & Extratos, Fluxo de caixa), Contatos (clientes, fornecedores, funcionários, sócios), Recebimentos, Pagamentos, Relatórios, Configurações, Fechamento de mês, Arquivo permanente | Mesmo agrupamento no `/bpo/[ent]`; "sócios" e "funcionários" viram tipos de contraparte |
+| Resumo | Duas colunas, a receber e a pagar, cada uma com as abas "próximos", "em aberto" e "vencido" e a lista por data | O nosso Financeiro já mostra isso com a idade do atraso; falta a lista "próximos" |
+| Caixa de entrada | Pastas "Manual" e "Notas fiscais"; abas Pendentes e Histórico (finalizado ou excluído, por período). **Neste cliente estava vazia**: o escritório lança tudo na mão | Confirma o B3 como diferencial. O Nibo tem a caixa, mas o escritório não usa porque dá trabalho; a nossa precisa nascer do WhatsApp do cliente |
+| Contas & Extratos | Lista de contas com saldo (inclui "Caixinha" em dinheiro), gráfico do saldo no mês e o extrato (data, nome, descrição, referência, identificador, entrada, saída, saldo). Ações: conciliar extrato, novo pagamento ou recebimento, transferência e **"Bloquear saldo"** | "Bloquear saldo" é o nosso bloqueio de período (§4.8), feito por conta. Adotar: travar por conta e data |
+| Conciliação | Modos "Manual" e "Em lote"; filtros por período, descrição, valor mínimo e máximo, e tipo; o extrato entra por **arquivo importado** | Igual ao B4. O modo em lote confirma a fila com seleção de várias linhas |
+| Regras de conciliação | Separadas por recebimento, pagamento e transferência. **SE** CNPJ/CPF da contraparte, descrição ou valor (operador e valor; várias condições) e a conta; **ENTÃO** preenche contato, categoria etc. | É exatamente `fin_regras_conciliacao` (§6). Acrescentar o tipo (recebimento, pagamento ou transferência) e o CNPJ/CPF da contraparte como campo de condição |
+| Pagar | Lista de títulos com o valor em aberto e **valor e data do pagamento editáveis na própria linha**; marca várias linhas, escolhe a conta, vê o total e clica em Pagar. Há também "Importar lançamentos" e "Pagamento não agendado" | Baixa em lote na linha (B4). **Não existe etapa de aprovação do cliente**: o operador paga direto. A nossa alçada (§4.3) é diferencial, não cópia |
+| Categorias | Três níveis: grupo fixo do sistema (Receitas operacionais, Custos operacionais, deduções…), subgrupo e categoria; alguns itens travados (impostos retidos); arrastar para reordenar; **"Criar com IA"**; exportar | O nosso plano padrão já é assim. Atenção: o cliente usou a **forma de pagamento** (cartão, Pix, dinheiro) como categoria de receita, e por isso a DRE não mostra de onde vem a receita. O nosso modelo separa natureza (categoria) de meio (forma de pagamento) |
+| Fechamento de mês | Por mês, uma pasta com os arquivos do mês (extratos OFX, PDFs de relatório) e o botão "Fechar mês" | B6: o fechamento guarda as provas do mês (extratos e relatório gerado) junto com o travamento |
+| Relatórios | Painel de acompanhamento (operacional, investimento, financiamento), análise vertical e horizontal, envelhecimento de contas a receber e a pagar, listas de contas | A nossa DRE comparativa já cobre a análise horizontal; falta o fluxo de caixa por atividade |
+| Usuários | Nome, e-mail e marca "admin". Não há perfis por função | Os nossos papéis (§3.4) vão além |
+
+**O que a planilha do consultor faz**
+
+| Aba(s) | Como funciona | O que aproveitar (ideia, não fórmula) |
+|---|---|---|
+| Plano Contas | Grupo, subgrupo e conta com código numérico por faixas (100–199 para entradas à vista etc.); colunas **palavras-chave** e **lançamento obrigatório?** | Palavras-chave por conta viram sugestão de classificação (já temos `account-suggest.ts`; passa a ser configurável por entidade). **Lançamento obrigatório** vira alerta: "o aluguel deste mês ainda não foi lançado" |
+| Obrigatório - Caixa e Competência | Matriz conta × mês marcando o que é obrigatório e quantos lançamentos houve | Novo alerta na carteira (`portfolio-health.ts`): conta obrigatória sem lançamento no mês fica amarela |
+| CARB e CAPG | Contas a receber e a pagar: conta, descrição, data da venda ou compra, cliente ou fornecedor, parcela, valor, centro, vencimento, **tipo de documento** (boleto, cheque, duplicata, cartão, nota, débito automático, depósito, transferência), data e valor do pagamento, **desconto concedido ou recebido**, saldo devedor | Desconto na baixa e baixa parcial já estão previstos (`fin_parcelas`). Acrescentar `tipo_documento` |
+| Rateios | Uma conta dividida em até 10 grupos por percentual | Igual a `fin_titulo_rateios`; acrescentar **rateio padrão por conta**, que aplica os percentuais sozinho |
+| Cad_Faturamento, Cad_CMV, Cadastro_Competencia | Faturamento e CMV informados à mão por mês e centro; percentuais de competência por conta | A DRE por competência passa a aceitar **lançamentos manuais de competência** quando o ERP não traz o dado (caso da Santa Clara desde set/26) |
+| DRE 22 x 21 | DRE mês a mês com **% sobre a receita e variação (Δ%) contra o mesmo mês do ano anterior** | A nossa DRE comparativa compara meses seguidos; falta "mesmo mês do ano anterior" |
+| Sintético e Analítico | Resultado de caixa: entradas (à vista, a prazo, antecipações, não operacionais, empréstimos) e saídas (variáveis, fixas, não operacionais, investimentos, amortização, aplicações, distribuição de lucros) | É o fluxo de caixa gerencial, com os mesmos grupos do painel do Nibo. Vira o relatório "Resultado de caixa" |
+| Controles (painel) | Faturamento, gasto variável (R$ e %), gasto fixo (R$ e %), margem de contribuição, lucro, lucratividade e lucratividade acumulada | Cartões de indicadores no topo da DRE; a margem de contribuição alimenta o ponto de equilíbrio da precificação |
+| Saldos-Conferência | Por banco e por dia: saldo da planilha × saldo real × diferença; **taxa do cheque especial ao mês** | Prova diária de saldo (já prevista no B4) e **custo do cheque especial** quando o saldo projetado fica negativo (no "pior momento" do Financeiro) |
+| RCA Diário | Por dia: vendas à vista e a prazo, entradas, pagamentos, saldo do dia, a receber e a pagar | Visão diária do caixa em `/bpo/[ent]` |
+| Cad_Metas e Rel_Metas | Meta global (faturamento, CMV) e metas por conta de saída; relatório meta × realizado | Nova entrega: **metas por conta** e DRE com coluna "meta" |
+| Relatório para Consultor | Quantidade de lançamentos, contas atrasadas (quantidade e total), a receber e recebido, a pagar e pago, caixa por mês, análise dos lançamentos do mês | É a nossa carteira `/bpo`; acrescentar a **quantidade de lançamentos no mês**, que mostra quando o cliente parou de mandar documentos |
+| Configuração e Controles | Perfis (Acesso total, Estratégico, Tático…) com LIBERADO ou BLOQUEADO por função; mês fechado bloqueia lançamento; exportação por e-mail ao consultor | Confirma os papéis e o fechamento. **Não copiar:** usuários e senhas ficam em células da própria planilha, legíveis por qualquer pessoa que abra o arquivo. Esse é um dos argumentos para levar o cliente ao sistema |
+
+**Licença.** A planilha é material comercial do consultor que a criou. Aproveitamos ideias de processo e de relatório; fórmulas, textos e layout não são copiados.
+
+**Conclusão.** O Nibo é forte na operação: baixa em lote, regras, extrato e arquivos do fechamento. A planilha é forte na gestão: metas, lançamento obrigatório, DRE contra o ano anterior, margem de contribuição e custo do cheque especial. Nenhum dos dois tem aprovação do cliente nem indicadores de clínica. O módulo do Conecta junta os dois e acrescenta os indicadores de saúde.
 
 ---
 
@@ -1064,16 +1106,17 @@ Cada entrega termina no ar, com testes, e o usuário aplica a migration quando h
 | **P5** | Pacotes | pacote de 10 sessões com desconto máximo |
 | **P6** | Tabela versionada + simulação de impacto + publicar | publicar mostra diferença de receita e linhas com margem negativa |
 
-### Fase BPO (depende dos prints e da exportação do Nibo, §2.2)
+### Fase BPO (telas do Nibo já vistas, §2.3; só o B7 depende da exportação)
 
 | # | Entrega | Pronto quando |
 |---|---|---|
 | B1 | Cadastros: contas bancárias, contrapartes, centros de custo | analista cadastra um cliente de teste |
 | B2 | Títulos a pagar manuais + `workflow.ts` + alçada + portal `/financeiro/aprovar` | gestor de teste aprova pelo celular; evento gravado |
 | B3 | Caixa de entrada: upload e foto no portal, depois WhatsApp; extração (linha digitável por algoritmo, XML de NFS-e, IA no resto) | boleto por foto vira título em rascunho com os dados certos |
-| B4 | Baixa, comprovante, extrato OFX, conciliação em passes + regras + prova "diferença = 0" | um mês real de um cliente conciliado com diferença zero |
+| B4 | Baixa em lote na própria linha (valor, data, conta) com desconto, comprovante, extrato OFX, conciliação manual e em lote + regras SE/ENTÃO por tipo (CNPJ/CPF, descrição, valor) + "bloquear saldo" por conta + prova "diferença = 0" | um mês real de um cliente conciliado com diferença zero |
 | B5 | Recorrências, parcelas, contas a receber, régua de cobrança pelo WhatsApp | aluguel gerado sozinho; lembrete de parcela vencida enviado |
-| B6 | `/bpo/hoje` e fechamento mensal com os três portões | mês de teste fechado e travado |
+| B6 | `/bpo/hoje` e fechamento mensal com os três portões; o mês fechado guarda os extratos e o relatório gerado | mês de teste fechado e travado |
+| B8 | Gestão vinda da planilha do consultor: lançamento obrigatório por conta (alerta na carteira), palavras-chave e rateio padrão por conta, metas por conta, DRE × mesmo mês do ano anterior, margem de contribuição, custo do cheque especial no "pior momento", quantidade de lançamentos na carteira | carteira acusa "aluguel não lançado"; DRE mostra a meta e o Δ% contra o ano anterior |
 | B7 | Importador do Nibo e migração cliente a cliente (mês em paralelo, diferença zero, corte por data) | primeiro cliente fora do Nibo |
 
 ### Fase Saúde
