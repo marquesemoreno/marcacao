@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { resolveFinClinic } from "@/lib/fin/fin-access";
 import { recordAudit } from "@/lib/audit-server";
 import { conferirServico, sugerirFicha, type Achado, type Ficha, type Sugestao, type TabelasConferencia } from "@/lib/fin/fiscal-conferencia";
+import { conferirNota, lerNfses, tabelasNaData, type NotaLida, type TabelasBrutas, type TabelasNota } from "@/lib/fin/fiscal-nota";
 
 /** Data de hoje em Brasília (AAAA-MM-DD). */
 const hojeBr = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
@@ -205,4 +206,270 @@ export async function saveFichasFiscais(entries: FichaInput[], entidadeId?: stri
   revalidatePath("/clinic/relatorio");
   revalidatePath("/bpo", "layout");
   return { ok: true as const, saved: entries.length };
+}
+
+// ───────────── F3: notas emitidas, lidas do XML ─────────────
+
+/** Tabelas oficiais inteiras, com vigência: cada nota é conferida pela regra do seu dia. */
+async function carregarTabelasBrutas(): Promise<{ bruto: TabelasBrutas; versao: number | null }> {
+  const [versao, nbs, classif, cclass, reducoes, aliquotas] = await Promise.all([
+    prisma.finFiscalVersao.findFirst({ orderBy: { versao: "desc" }, select: { versao: true } }),
+    prisma.finFiscalNbs.findMany({ select: { codigo: true, descricao: true, inicio: true, fim: true } }),
+    prisma.finFiscalNbsClassificacao.findMany({ select: { nbs: true, itemLc116: true, cclasstrib: true, inicio: true, fim: true } }),
+    prisma.finFiscalCClassTrib.findMany({ select: { codigo: true, cst: true, inicio: true, fim: true } }),
+    prisma.finFiscalReducao.findMany({ where: { tributo: { in: ["CBS", "IBS_UF", "IBS_MUN"] } } }),
+    prisma.finFiscalAliquotaRef.findMany({ where: { ente: "" } }),
+  ]);
+  return {
+    versao: versao?.versao ?? null,
+    bruto: {
+      nbs: nbs.map((n) => ({ codigo: n.codigo, descricao: n.descricao, inicio: ymd(n.inicio)!, fim: ymd(n.fim) })),
+      classif: classif.map((c) => ({ nbs: c.nbs, itemLc116: c.itemLc116, cclasstrib: c.cclasstrib.trim(), inicio: ymd(c.inicio)!, fim: ymd(c.fim) })),
+      cclasstrib: cclass.map((c) => ({ codigo: c.codigo.trim(), cst: c.cst.trim(), inicio: ymd(c.inicio)!, fim: ymd(c.fim) })),
+      reducoes: reducoes.map((r) => ({ cclasstrib: r.cclasstrib.trim(), tributo: r.tributo, percentual: Number(r.percentual), inicio: ymd(r.inicio)!, fim: ymd(r.fim) })),
+      aliquotas: aliquotas.map((a) => ({ tributo: a.tributo, aliquota: Number(a.aliquota), inicio: ymd(a.inicio)!, fim: ymd(a.fim) })),
+    },
+  };
+}
+
+const MAX_ARQUIVOS = 100;
+const MAX_BYTES = 2_000_000;
+const soDigitos = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "");
+
+/** Lê os XMLs de NFS-e emitidas, guarda a nota (sem dados do paciente) e confere cada uma na
+ * regra da data dela. Reenviar a mesma nota só atualiza: a chave é única por empresa. */
+export async function importarNotasXml(arquivos: { nome: string; xml: string }[], entidadeId?: string) {
+  const { clinicId, userId } = await resolveFinClinic(entidadeId, "fin.lancar");
+  if (!Array.isArray(arquivos) || arquivos.length === 0) return { ok: false as const, error: "Nenhum arquivo." };
+  if (arquivos.length > MAX_ARQUIVOS) return { ok: false as const, error: `Envie no máximo ${MAX_ARQUIVOS} arquivos por vez.` };
+
+  const erros: string[] = [];
+  const lidas: NotaLida[] = [];
+  for (const a of arquivos) {
+    const nome = String(a?.nome ?? "arquivo").slice(0, 120);
+    if (typeof a?.xml !== "string" || !a.xml || a.xml.length > MAX_BYTES) {
+      erros.push(`${nome}: arquivo grande demais ou vazio.`);
+      continue;
+    }
+    try {
+      const notas = lerNfses(a.xml);
+      if (!notas.length) erros.push(`${nome}: não é uma NFS-e nacional.`);
+      lidas.push(...notas);
+    } catch (e) {
+      erros.push(`${nome}: ${e instanceof Error ? e.message : "XML inválido."}`);
+    }
+  }
+
+  let carga: Awaited<ReturnType<typeof carregarTabelasBrutas>>;
+  try {
+    carga = await carregarTabelasBrutas();
+  } catch (e) {
+    if (isMissingTable(e)) return { ok: false as const, error: "Falta aplicar a atualização do banco do módulo fiscal." };
+    throw e;
+  }
+  if (!carga.versao) return { ok: false as const, error: "As tabelas oficiais da Receita ainda não foram carregadas." };
+
+  const clinic = await prisma.clinic.findUniqueOrThrow({ where: { id: clinicId }, select: { name: true, cnpj: true } });
+  const cnpj = soDigitos(clinic.cnpj);
+  const daEmpresa = lidas.filter((n) => {
+    if (cnpj.length === 14 && soDigitos(n.prestadorDocumento) !== cnpj) {
+      erros.push(`Nota ${n.numero ?? n.chave}: emitida por outro CNPJ (${n.prestadorDocumento ?? "—"}), não foi importada.`);
+      return false;
+    }
+    return true;
+  });
+
+  let entidade: { id: string; regimeTributario: string | null };
+  let itens: { id: string; nbs: string | null; cclasstrib: string | null }[];
+  try {
+    entidade = await prisma.finEntidade.upsert({
+      where: { clinicId },
+      create: { clinicId, tipo: "CLINICA_PJ", nome: clinic.name, fonteLancamentos: "ERP" },
+      update: {},
+      select: { id: true, regimeTributario: true },
+    });
+    itens = await prisma.finItemFiscal.findMany({
+      where: { entidadeId: entidade.id, conferidoEm: { not: null }, nbs: { not: null }, cclasstrib: { not: null } },
+      select: { id: true, nbs: true, cclasstrib: true },
+    });
+    await prisma.finNotaFiscal.count({ where: { entidadeId: entidade.id } }); // falha cedo se a migration da F3 faltar
+  } catch (e) {
+    if (isMissingTable(e)) return { ok: false as const, error: "Falta aplicar a atualização do banco do módulo fiscal." };
+    throw e;
+  }
+  const fichas = itens.length ? new Map<string, Set<string>>() : null;
+  const itemPorNbs = new Map<string, string>();
+  for (const i of itens) {
+    const nbs = i.nbs!;
+    const cc = i.cclasstrib!.trim();
+    const set = fichas!.get(nbs);
+    if (set) set.add(cc);
+    else fichas!.set(nbs, new Set([cc]));
+    if (!itemPorNbs.has(nbs)) itemPorNbs.set(nbs, i.id);
+  }
+
+  let novas = 0;
+  let comAchado = 0;
+  const tabelasPorDia = new Map<string, TabelasNota>();
+  for (const n of daEmpresa) {
+    const t = tabelasPorDia.get(n.emissao) ?? tabelasNaData(carga.bruto, n.emissao);
+    tabelasPorDia.set(n.emissao, t);
+    const achados = conferirNota(n, { regime: entidade.regimeTributario, fichas }, t);
+    if (achados.length) comAchado++;
+    const dados = {
+      modelo: n.modelo,
+      numero: n.numero,
+      emissao: new Date(`${n.emissao}T00:00:00Z`),
+      competencia: n.competencia && /^\d{4}-\d{2}-\d{2}$/.test(n.competencia) ? new Date(`${n.competencia}T00:00:00Z`) : null,
+      tomadorTipo: n.tomadorTipo,
+      tomadorDocumento: n.tomadorDocumento,
+      tomadorNome: n.tomadorNome?.slice(0, 200) ?? null,
+      valorTotalCentavos: BigInt(n.valorServicoCentavos),
+      issCentavos: BigInt(n.issCentavos),
+      issRetido: n.issRetido,
+      cbsCentavos: BigInt(n.cbsCentavos),
+      ibsUfCentavos: BigInt(n.ibsUfCentavos),
+      ibsMunCentavos: BigInt(n.ibsMunCentavos),
+      temGrupoIbscbs: n.temGrupoIbsCbs,
+      importadaPorUserId: userId,
+    };
+    await prisma.$transaction(async (tx) => {
+      const existente = await tx.finNotaFiscal.findUnique({ where: { entidadeId_chave: { entidadeId: entidade.id, chave: n.chave } }, select: { id: true } });
+      const nota = existente
+        ? await tx.finNotaFiscal.update({ where: { id: existente.id }, data: dados, select: { id: true } })
+        : await tx.finNotaFiscal.create({ data: { entidadeId: entidade.id, chave: n.chave, ...dados }, select: { id: true } });
+      if (!existente) novas++;
+      await tx.finNotaItem.deleteMany({ where: { notaId: nota.id } });
+      await tx.finNotaItem.create({
+        data: {
+          notaId: nota.id,
+          numero: 1,
+          itemFiscalId: (n.nbs && itemPorNbs.get(n.nbs)) || null,
+          descricao: n.descricao,
+          nbs: n.nbs,
+          itemLc116: n.itemLc116,
+          cst: n.cst,
+          cclasstrib: n.cclasstrib,
+          baseCentavos: BigInt(n.baseCentavos),
+          aliquotaCbsBp: n.aliquotaCbsBp,
+          aliquotaIbsUfBp: n.aliquotaIbsUfBp,
+          aliquotaIbsMunBp: n.aliquotaIbsMunBp,
+          reducaoCbsBp: n.reducaoCbsBp,
+          reducaoIbsUfBp: n.reducaoIbsUfBp,
+          reducaoIbsMunBp: n.reducaoIbsMunBp,
+          cbsCentavos: BigInt(n.cbsCentavos),
+          ibsUfCentavos: BigInt(n.ibsUfCentavos),
+          ibsMunCentavos: BigInt(n.ibsMunCentavos),
+        },
+      });
+      await tx.finFiscalAchado.deleteMany({ where: { notaId: nota.id, tipo: "NOTA" } });
+      if (achados.length)
+        await tx.finFiscalAchado.createMany({
+          data: achados.map((a) => ({
+            entidadeId: entidade.id,
+            tipo: "NOTA",
+            regra: a.regra,
+            nivel: a.nivel,
+            competencia: (n.competencia ?? n.emissao).slice(0, 7),
+            notaId: nota.id,
+            texto: a.texto,
+            impactoCentavos: a.impactoCentavos != null ? BigInt(a.impactoCentavos) : null,
+            premissas: { data: n.emissao, aliquotaBp: t.aliquotaBp },
+            baseFiscalVersao: carga.versao,
+          })),
+        });
+    });
+  }
+
+  await recordAudit({
+    clinicId,
+    userId,
+    action: "fin.fiscal.notas.import",
+    entity: "FinNotaFiscal",
+    entityId: entidade.id,
+    before: null,
+    after: { arquivos: arquivos.length, notas: daEmpresa.length, novas, comAchado, erros: erros.length },
+  }).catch(() => {});
+  revalidatePath("/clinic/relatorio");
+  revalidatePath("/bpo", "layout");
+  return { ok: true as const, lidas: daEmpresa.length, novas, comAchado, erros };
+}
+
+export type NotaResumo = {
+  id: string;
+  numero: string | null;
+  emissao: string;
+  tomadorTipo: string | null;
+  tomadorNome: string | null;
+  valorCentavos: number;
+  cbsIbsCentavos: number;
+  descricao: string | null;
+  cclasstrib: string | null;
+  achados: { regra: string; nivel: string; texto: string; impactoCentavos: number | null }[];
+};
+
+/** Notas emitidas já lidas, com os achados em aberto (as mais recentes primeiro). */
+export async function getNotasFiscais(entidadeId?: string) {
+  const { clinicId } = await resolveFinClinic(entidadeId, "fin.ver");
+  const vazio = { comErro: 0, semGrupo: 0, aMaiorCentavos: 0, divergentes: 0 };
+  try {
+    const entidade = await prisma.finEntidade.findUnique({ where: { clinicId }, select: { id: true } });
+    if (!entidade) return { ok: true as const, total: 0, notas: [] as NotaResumo[], resumo: vazio };
+    const [total, notas, grupos, comErro] = await Promise.all([
+      prisma.finNotaFiscal.count({ where: { entidadeId: entidade.id } }),
+      prisma.finNotaFiscal.findMany({
+        where: { entidadeId: entidade.id },
+        orderBy: [{ emissao: "desc" }, { numero: "desc" }],
+        take: 200,
+        select: {
+          id: true,
+          numero: true,
+          emissao: true,
+          tomadorTipo: true,
+          tomadorNome: true,
+          valorTotalCentavos: true,
+          cbsCentavos: true,
+          ibsUfCentavos: true,
+          ibsMunCentavos: true,
+          itens: { select: { descricao: true, cclasstrib: true }, take: 1 },
+          achados: { where: { status: "ABERTO" }, select: { regra: true, nivel: true, texto: true, impactoCentavos: true } },
+        },
+      }),
+      prisma.finFiscalAchado.groupBy({
+        by: ["regra"],
+        where: { entidadeId: entidade.id, tipo: "NOTA", status: "ABERTO" },
+        _count: { _all: true },
+        _sum: { impactoCentavos: true },
+      }),
+      prisma.finNotaFiscal.count({ where: { entidadeId: entidade.id, achados: { some: { status: "ABERTO", nivel: { in: ["ERRO", "RISCO"] } } } } }),
+    ]);
+    const g = (regra: string) => grupos.find((x) => x.regra === regra);
+    return {
+      ok: true as const,
+      total,
+      resumo: {
+        comErro,
+        semGrupo: g("SEM_GRUPO_IBSCBS")?._count._all ?? 0,
+        aMaiorCentavos: Number(g("PAGANDO_A_MAIOR")?._sum.impactoCentavos ?? 0),
+        divergentes: g("VALOR_DIVERGENTE")?._count._all ?? 0,
+      },
+      notas: notas.map(
+        (n): NotaResumo => ({
+          id: n.id,
+          numero: n.numero,
+          emissao: ymd(n.emissao)!,
+          tomadorTipo: n.tomadorTipo,
+          tomadorNome: n.tomadorNome,
+          valorCentavos: Number(n.valorTotalCentavos),
+          cbsIbsCentavos: Number(n.cbsCentavos + n.ibsUfCentavos + n.ibsMunCentavos),
+          descricao: n.itens[0]?.descricao ?? null,
+          cclasstrib: n.itens[0]?.cclasstrib?.trim() ?? null,
+          achados: n.achados.map((a) => ({ regra: a.regra, nivel: a.nivel, texto: a.texto, impactoCentavos: a.impactoCentavos != null ? Number(a.impactoCentavos) : null })),
+        }),
+      ),
+    };
+  } catch (e) {
+    if (isMissingTable(e)) return { ok: false as const, reason: "migration" as const };
+    throw e;
+  }
 }

@@ -1586,58 +1586,65 @@ CREATE TABLE fin_itens_fiscais (
   UNIQUE (entidade_id, tipo, nome)
 );
 
--- Notas emitidas e recebidas, lidas do XML (NFS-e nacional, ERP ou caixa de entrada).
+-- Notas emitidas e recebidas, lidas do XML (F3, migration 20261201150000_fin_notas_fiscais).
+-- Hoje: NFS-e nacional por upload. Depois: ADN, ERP, NF-e. Tomador PF fica só como 'PF' (sem
+-- CPF nem nome do paciente) e o XML não é guardado. Ligações com título, contraparte e documento
+-- entram quando essas tabelas existirem.
 CREATE TABLE fin_notas_fiscais (
-  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
-  entidade_id text NOT NULL REFERENCES fin_entidades(id),
-  direcao text NOT NULL CHECK (direcao IN ('EMITIDA','RECEBIDA')),
+  id text PRIMARY KEY,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id) ON DELETE CASCADE,
+  direcao text NOT NULL DEFAULT 'EMITIDA' CHECK (direcao IN ('EMITIDA','RECEBIDA')),
   modelo text NOT NULL CHECK (modelo IN ('NFSE','NFE','NFCE')),
+  origem text NOT NULL DEFAULT 'UPLOAD' CHECK (origem IN ('UPLOAD','ADN','ERP')),
   chave text NOT NULL,
   numero text,
-  emissao date NOT NULL,
-  contraparte_id text REFERENCES fin_contrapartes(id),
+  emissao date NOT NULL, competencia date,
+  tomador_tipo text CHECK (tomador_tipo IN ('PF','PJ','EXTERIOR')),
+  tomador_documento text, tomador_nome text,     -- só de empresa
   valor_total_centavos bigint NOT NULL,
   iss_centavos bigint NOT NULL DEFAULT 0, iss_retido boolean NOT NULL DEFAULT false,
   cbs_centavos bigint NOT NULL DEFAULT 0, ibs_uf_centavos bigint NOT NULL DEFAULT 0, ibs_mun_centavos bigint NOT NULL DEFAULT 0,
   tem_grupo_ibscbs boolean NOT NULL,
-  titulo_id text REFERENCES fin_titulos(id),
-  documento_id text REFERENCES fin_documentos(id),  -- o XML guardado
   situacao text NOT NULL DEFAULT 'NORMAL' CHECK (situacao IN ('NORMAL','CANCELADA','SUBSTITUIDA')),
+  importada_por_user_id text, created_at timestamp NOT NULL DEFAULT now(), updated_at timestamp NOT NULL,
   UNIQUE (entidade_id, chave)
 );
-CREATE INDEX fin_notas_fiscais_emissao_idx ON fin_notas_fiscais (entidade_id, emissao);
+CREATE INDEX ON fin_notas_fiscais (entidade_id, emissao);
 
 CREATE TABLE fin_nota_itens (
-  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  id text PRIMARY KEY,
   nota_id text NOT NULL REFERENCES fin_notas_fiscais(id) ON DELETE CASCADE,
   numero int NOT NULL,
-  item_fiscal_id text REFERENCES fin_itens_fiscais(id),
+  item_fiscal_id text REFERENCES fin_itens_fiscais(id) ON DELETE SET NULL,
   descricao text,
   nbs text, ncm text, item_lc116 text, cst char(3), cclasstrib char(6),
   base_centavos bigint NOT NULL,
-  reducao numeric(7,4),
+  aliquota_cbs_bp int, aliquota_ibs_uf_bp int, aliquota_ibs_mun_bp int,   -- como veio na nota
+  reducao_cbs_bp int, reducao_ibs_uf_bp int, reducao_ibs_mun_bp int,
   cbs_centavos bigint NOT NULL DEFAULT 0, ibs_uf_centavos bigint NOT NULL DEFAULT 0, ibs_mun_centavos bigint NOT NULL DEFAULT 0,
   UNIQUE (nota_id, numero)
 );
 
 -- Achados das três conferências e das simulações de redução (§5.8).
 CREATE TABLE fin_fiscal_achados (
-  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
-  entidade_id text NOT NULL REFERENCES fin_entidades(id),
+  id text PRIMARY KEY,
+  entidade_id text NOT NULL REFERENCES fin_entidades(id) ON DELETE CASCADE,
   tipo text NOT NULL CHECK (tipo IN ('CADASTRO','NOTA','APURACAO','OPORTUNIDADE')),
-  regra text NOT NULL,                         -- PAGANDO_A_MAIOR, REDUCAO_INDEVIDA, FATOR_R…
+  regra text NOT NULL,                         -- PAGANDO_A_MAIOR, SEM_GRUPO_IBSCBS, VALOR_DIVERGENTE, FATOR_R…
   nivel text NOT NULL CHECK (nivel IN ('ERRO','RISCO','ALERTA','OPORTUNIDADE')),
   competencia char(7),
-  item_fiscal_id text REFERENCES fin_itens_fiscais(id),
-  nota_id text REFERENCES fin_notas_fiscais(id),
-  impacto_centavos bigint,                     -- + paga a mais / economia; − risco
+  item_fiscal_id text REFERENCES fin_itens_fiscais(id) ON DELETE SET NULL,
+  nota_id text REFERENCES fin_notas_fiscais(id) ON DELETE CASCADE,
+  texto text NOT NULL,
+  impacto_centavos bigint,                     -- paga a mais, diferença de valor ou risco (sempre positivo)
   premissas jsonb NOT NULL DEFAULT '{}',
-  base_fiscal_versao int REFERENCES fin_fiscal_versoes(versao),
+  base_fiscal_versao int,                      -- fin_fiscal_versoes.versao usada
   status text NOT NULL DEFAULT 'ABERTO' CHECK (status IN ('ABERTO','COM_CONTADOR','RESOLVIDO','DESCARTADO')),
-  resolvido_por text REFERENCES users(id), resolvido_em timestamptz, nota_resolucao text,
-  created_at timestamptz NOT NULL DEFAULT now()
+  resolvido_por_user_id text, resolvido_em timestamp, nota_resolucao text,
+  created_at timestamp NOT NULL DEFAULT now()
 );
-CREATE INDEX fin_fiscal_achados_aberto_idx ON fin_fiscal_achados (entidade_id, status, tipo);
+CREATE INDEX ON fin_fiscal_achados (entidade_id, status, tipo);
+CREATE INDEX ON fin_fiscal_achados (nota_id);
 
 -- ════════════════════════════════════════════════════════════════════════════
 -- 6.10 RLS em todas (a trava do CI exige no mesmo arquivo do CREATE TABLE)
@@ -1699,8 +1706,8 @@ Cada entrega termina no ar, com testes, e o usuário aplica a migration quando h
 | # | Entrega | Pronto quando |
 |---|---|---|
 | F1 ✅ 01/12 | Tabelas oficiais da Receita em `fin_fiscal_*`: script que lê a última versão do repositório `calculadora-rtc-regime-regular` (MIT), grava a versão e é rodado pelo usuário (`scripts/fin-fiscal-carga.ts`); gabarito conferido antes de gravar | NBS de consulta clínica devolve 200029 com 60%; versão 74 registrada |
-| F2 ✅ 01/12 | Ficha fiscal por procedimento (Relatórios › Fiscal e aba Fiscal do BPO): sugestão pelo nome + TUSS (regras, sem IA por enquanto), salvar = conferir, `conferirServico` com impacto por R$ 1.000 | os procedimentos da demo têm ficha conferida; um 000001 de propósito vira "pagando a mais" |
-| F3 | Leitura do XML da NFS-e e NF-e (caixa de entrada, ERP, ADN nacional), recálculo por item e achados por nota | nota de teste sem grupo IBS/CBS acusada; valor recalculado igual ao da calculadora |
+| F2 ✅ 01/12 (conferida na demo) | Ficha fiscal por procedimento (Relatórios › Fiscal e aba Fiscal do BPO): sugestão pelo nome + TUSS (regras, sem IA por enquanto), salvar = conferir, `conferirServico` com impacto por R$ 1.000 | os procedimentos da demo têm ficha conferida; um 000001 de propósito vira "pagando a mais" |
+| F3 ✅ 01/12 (NFS-e por upload) | Leitura do XML da NFS-e nacional (`lerNfses`, estrutura do XSD oficial `tiposComplexos_v1.01`), recálculo de CBS, IBS-UF e IBS-Mun pela tabela da data da nota e achados por nota em `fin_fiscal_achados` (sem grupo IBS/CBS, CST × cClassTrib, alíquota, base > serviço, valor divergente, pagando a mais, ficha divergente). Falta: NF-e, ADN nacional e ERP | nota de teste sem grupo IBS/CBS acusada; valor recalculado igual ao da calculadora |
 | F4 | Apuração do Simples (alíquota efetiva, fator R, segregação) × DAS conciliado; Presumido com equiparação hospitalar | diferença de DAS de teste acusada com evidência |
 | F5 | Painel de oportunidades (fator R, regime, equiparação, ISS retido, monofásico, CBS/IBS fora do DAS) com "conferir com o contador" | simulação de fator R da Santa Clara (dados até ago/26) |
 

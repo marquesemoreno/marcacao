@@ -2056,6 +2056,8 @@ model FinEntidade {
   planoContas FinPlanoConta[]
   mapeamentos FinMapeamentoConta[]
   itensFiscais FinItemFiscal[]
+  notasFiscais FinNotaFiscal[]
+  achadosFiscais FinFiscalAchado[]
 
   @@index([escritorioId])
   @@map("fin_entidades")
@@ -2246,8 +2248,116 @@ model FinItemFiscal {
 
   entidade        FinEntidade      @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
   clinicProcedure ClinicProcedure? @relation(fields: [clinicProcedureId], references: [id], onDelete: SetNull)
+  notaItens       FinNotaItem[]
+  achados         FinFiscalAchado[]
 
   @@unique([entidadeId, nome])
   @@unique([entidadeId, clinicProcedureId])
   @@map("fin_itens_fiscais")
+}
+
+/// Nota fiscal lida do XML (F3): NFS-e nacional enviada pela gestão/BPO, depois ADN e ERP.
+/// Tomador pessoa física fica só como "PF": CPF e nome do paciente não são guardados.
+model FinNotaFiscal {
+  id                 String   @id @default(cuid())
+  entidadeId         String   @map("entidade_id")
+  /// EMITIDA | RECEBIDA
+  direcao            String   @default("EMITIDA")
+  /// NFSE | NFE | NFCE
+  modelo             String
+  /// UPLOAD | ADN | ERP
+  origem             String   @default("UPLOAD")
+  chave              String
+  numero             String?
+  emissao            DateTime @db.Date
+  competencia        DateTime? @db.Date
+  /// PF | PJ | EXTERIOR
+  tomadorTipo        String?  @map("tomador_tipo")
+  tomadorDocumento   String?  @map("tomador_documento")
+  tomadorNome        String?  @map("tomador_nome")
+  valorTotalCentavos BigInt   @map("valor_total_centavos")
+  issCentavos        BigInt   @default(0) @map("iss_centavos")
+  issRetido          Boolean  @default(false) @map("iss_retido")
+  cbsCentavos        BigInt   @default(0) @map("cbs_centavos")
+  ibsUfCentavos      BigInt   @default(0) @map("ibs_uf_centavos")
+  ibsMunCentavos     BigInt   @default(0) @map("ibs_mun_centavos")
+  temGrupoIbscbs     Boolean  @map("tem_grupo_ibscbs")
+  /// NORMAL | CANCELADA | SUBSTITUIDA
+  situacao           String   @default("NORMAL")
+  importadaPorUserId String?  @map("importada_por_user_id")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  entidade FinEntidade       @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  itens    FinNotaItem[]
+  achados  FinFiscalAchado[]
+
+  @@unique([entidadeId, chave])
+  @@index([entidadeId, emissao])
+  @@map("fin_notas_fiscais")
+}
+
+/// Item da nota (a NFS-e tem um; a NF-e, vários). Alíquotas e reduções em pontos-base.
+model FinNotaItem {
+  id              String  @id @default(cuid())
+  notaId          String  @map("nota_id")
+  numero          Int
+  itemFiscalId    String? @map("item_fiscal_id")
+  descricao       String?
+  nbs             String?
+  ncm             String?
+  itemLc116       String? @map("item_lc116")
+  cst             String? @db.Char(3)
+  cclasstrib      String? @db.Char(6)
+  baseCentavos    BigInt  @map("base_centavos")
+  aliquotaCbsBp   Int?    @map("aliquota_cbs_bp")
+  aliquotaIbsUfBp Int?    @map("aliquota_ibs_uf_bp")
+  aliquotaIbsMunBp Int?   @map("aliquota_ibs_mun_bp")
+  reducaoCbsBp    Int?    @map("reducao_cbs_bp")
+  reducaoIbsUfBp  Int?    @map("reducao_ibs_uf_bp")
+  reducaoIbsMunBp Int?    @map("reducao_ibs_mun_bp")
+  cbsCentavos     BigInt  @default(0) @map("cbs_centavos")
+  ibsUfCentavos   BigInt  @default(0) @map("ibs_uf_centavos")
+  ibsMunCentavos  BigInt  @default(0) @map("ibs_mun_centavos")
+
+  nota       FinNotaFiscal  @relation(fields: [notaId], references: [id], onDelete: Cascade)
+  itemFiscal FinItemFiscal? @relation(fields: [itemFiscalId], references: [id], onDelete: SetNull)
+
+  @@unique([notaId, numero])
+  @@map("fin_nota_itens")
+}
+
+/// Achados das conferências fiscais (§5.8): cadastro, nota, apuração e oportunidades.
+model FinFiscalAchado {
+  id               String    @id @default(cuid())
+  entidadeId       String    @map("entidade_id")
+  /// CADASTRO | NOTA | APURACAO | OPORTUNIDADE
+  tipo             String
+  /// PAGANDO_A_MAIOR, SEM_GRUPO_IBSCBS, VALOR_DIVERGENTE…
+  regra            String
+  /// ERRO | RISCO | ALERTA | OPORTUNIDADE
+  nivel            String
+  /// AAAA-MM
+  competencia      String?   @db.Char(7)
+  itemFiscalId     String?   @map("item_fiscal_id")
+  notaId           String?   @map("nota_id")
+  texto            String
+  /// + paga a mais / economia; risco também positivo (valor que pode ser cobrado).
+  impactoCentavos  BigInt?   @map("impacto_centavos")
+  premissas        Json      @default("{}")
+  baseFiscalVersao Int?      @map("base_fiscal_versao")
+  /// ABERTO | COM_CONTADOR | RESOLVIDO | DESCARTADO
+  status           String    @default("ABERTO")
+  resolvidoPorUserId String? @map("resolvido_por_user_id")
+  resolvidoEm      DateTime? @map("resolvido_em")
+  notaResolucao    String?   @map("nota_resolucao")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  entidade   FinEntidade    @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  itemFiscal FinItemFiscal? @relation(fields: [itemFiscalId], references: [id], onDelete: SetNull)
+  nota       FinNotaFiscal? @relation(fields: [notaId], references: [id], onDelete: Cascade)
+
+  @@index([entidadeId, status, tipo])
+  @@index([notaId])
+  @@map("fin_fiscal_achados")
 }

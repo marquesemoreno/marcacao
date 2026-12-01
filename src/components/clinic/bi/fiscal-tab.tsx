@@ -1,5 +1,6 @@
 import { getFichaFiscal } from "@/actions/fin-fiscal";
 import { FiscalEditor } from "./fiscal-editor";
+import { FiscalNotas } from "./fiscal-notas";
 import { biCard as card, brDate, type FinScope } from "./shared";
 
 /** Relatórios › Fiscal (reforma tributária, F2): a ficha fiscal de cada serviço conferida contra
@@ -66,6 +67,7 @@ export async function FiscalTab({ scope }: { scope?: FinScope }) {
           muitas vezes. Sugestões vêm do nome e do código TUSS: confira antes de salvar. Mudança de regime ou de código na prefeitura: confirme com o contador.
         </p>
       </section>
+      <FiscalNotas entidadeId={scope?.entidadeId} />
     </div>
   );
 }
