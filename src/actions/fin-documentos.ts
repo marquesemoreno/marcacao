@@ -16,7 +16,7 @@ import { lerContaComIa } from "@/lib/fin/caixa-ia";
  * (pasta fin/<entidade>/), o servidor confere o hash, lê (XML > algoritmo do boleto > IA) e
  * deixa a sugestão de conta a pagar pronta. Virar conta é pelo salvarTitulo com documentoId. */
 
-type Res = { ok: true; id?: string } | { ok: false; error: string; duplicadoId?: string };
+type Res = { ok: true; id?: string; duplicado?: boolean } | { ok: false; error: string; duplicadoId?: string };
 const isMissingTable = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2021";
 const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 const SHA = /^[0-9a-f]{64}$/;
@@ -154,13 +154,13 @@ export async function concluirEnvioDocumento(a: Arquivo & { path: string }, enti
     throw e;
   }
   await prisma.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "DOCUMENTO", alvoId: id, evento: "receber", para: "RECEBIDO", papel: ctx.papel, userId: ctx.userId } });
-  await lerERegistrar(id, ctx.entidadeId, ctx.clinicId, buffer, t.formato, a.tipo, a.nome);
+  const status = await lerERegistrar(id, ctx.entidadeId, ctx.clinicId, buffer, t.formato, a.tipo, a.nome);
   revalidar();
-  return { ok: true, id };
+  return { ok: true, id, duplicado: status === "DUPLICADO" };
 }
 
 /** Lê o arquivo e grava o resultado: LIDO, ou DUPLICADO quando o boleto já está lançado. */
-async function lerERegistrar(id: string, entidadeId: string, clinicId: string | null, buffer: Buffer, formato: "IMAGEM" | "PDF" | "XML", mime: string, nome: string) {
+async function lerERegistrar(id: string, entidadeId: string, clinicId: string | null, buffer: Buffer, formato: "IMAGEM" | "PDF" | "XML", mime: string, nome: string): Promise<StatusDoc | null> {
   const hoje = hojeBahia();
   let boleto: Boleto | null = null;
   let nota: ReturnType<typeof lerNfses>[number] | null = null;
@@ -205,7 +205,7 @@ async function lerERegistrar(id: string, entidadeId: string, clinicId: string | 
   }
   const evento: EventoDoc = duplicado ? "duplicado" : "ler";
   const destino = transicaoDocumento("RECEBIDO", evento);
-  if (!destino.ok) return;
+  if (!destino.ok) return null;
   const guarda = tipo === "NFSE" || tipo === "NFE" ? new Date(`${Number(hoje.slice(0, 4)) + 5}${hoje.slice(4)}T00:00:00Z`) : null;
   await prisma.finDocumento.update({
     where: { id },
@@ -219,6 +219,7 @@ async function lerERegistrar(id: string, entidadeId: string, clinicId: string | 
     },
   });
   await prisma.finEvento.create({ data: { entidadeId, alvo: "DOCUMENTO", alvoId: id, evento, de: "RECEBIDO", para: destino.destino, papel: "SISTEMA" } });
+  return destino.destino;
 }
 
 // ───────────── Tratar ─────────────

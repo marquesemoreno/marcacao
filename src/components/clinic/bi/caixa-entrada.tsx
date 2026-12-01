@@ -71,6 +71,7 @@ export function CaixaEntrada({ caixa, entidadeId, podeLancar, lancar }: { caixa:
         if (error) throw new Error("Falha no envio do arquivo.");
         const fim = await concluirEnvioDocumento({ ...meta, path: ini.path }, entidadeId);
         if (!fim.ok) toast.error(`${file.name}: ${fim.error}`);
+        else if (fim.duplicado) toast.warning(`${file.name}: este boleto já está lançado ou na caixa. Ficou marcado como duplicado.`);
         else ok++;
       } catch (e) {
         toast.error(`${file.name}: ${e instanceof Error ? e.message : "falha no envio."}`);
