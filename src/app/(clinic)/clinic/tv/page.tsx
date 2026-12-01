@@ -32,10 +32,10 @@ export default async function TvSettingsPage() {
           subtitle="Painel que mostra e anuncia em voz alta o paciente chamado. Abra o link da TV num mini PC, Raspberry ou no navegador da Smart TV."
         />
         <TvSettings initial={settings} doctors={doctors} />
+        <TvMediaSettings initial={media} />
         {services && <QueueServicesSettings initial={services} />}
         {fence && <ArrivalFenceSettings initial={fence} />}
         <TvLogoSettings initial={logo} />
-        <TvMediaSettings initial={media} />
         <TvTickerSettings initial={ticker} />
         <TvBackgroundSettings initial={background} />
       </div>
