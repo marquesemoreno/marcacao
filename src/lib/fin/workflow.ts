@@ -73,7 +73,8 @@ const QUEM: Record<EventoPagar, PapelFluxo[]> = {
   desfazer_conciliacao: ["SOCIO"],
   cancelar: ["SOCIO", "ANALISTA"],
 };
-const OPERACAO_DA_GESTAO: EventoPagar[] = ["corrigir", "agendar", "desagendar", "cancelar"];
+// B4: sem escritório a gestão também paga, estorna e concilia (é a única pessoa no financeiro).
+const OPERACAO_DA_GESTAO: EventoPagar[] = ["corrigir", "agendar", "desagendar", "cancelar", "pagar", "estornar_pagamento", "conciliar", "desfazer_conciliacao"];
 
 export type CtxFluxo = {
   socioAprova?: boolean;
@@ -93,7 +94,7 @@ export function transicao({ etapa, evento, papel, ctx = {} }: { etapa: EtapaPaga
   if (!permitido) return { ok: false, erro: "Seu papel não permite esta ação." };
   if (evento === "aprovar" && papel === "SOCIO" && !ctx.socioAprova) return { ok: false, erro: "Esta empresa não delegou aprovação ao escritório." };
   if (evento === "cancelar" && ctx.temBaixa) return { ok: false, erro: "Título com pagamento: estorne o pagamento antes." };
-  if (evento === "conciliar" && ctx.preparadoPor && ctx.preparadoPor === ctx.userId) return { ok: false, erro: "Quem lançou o pagamento não concilia: peça a outra pessoa." };
+  if (evento === "conciliar" && !ctx.semEscritorio && ctx.preparadoPor && ctx.preparadoPor === ctx.userId) return { ok: false, erro: "Quem lançou o pagamento não concilia: peça a outra pessoa." };
   if (ctx.mesFechado) return { ok: false, erro: "Mês fechado: o ajuste entra no mês aberto." };
   return { ok: true, destino };
 }

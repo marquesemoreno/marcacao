@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { provaDiferenca, sugerirCasamentos } from "./conciliacao";
+
+const linha = (id: string, data: string, valorCentavos: number, descricao: string | null = null) => ({ id, data, valorCentavos, descricao });
+const mov = (id: string, dataCaixa: string, valorCentavos: number) => ({ id, dataCaixa, valorCentavos });
+const parcela = (id: string, vencimento: string, saldoCentavos: number, contraparte: string | null = null) => ({ id, vencimento, saldoCentavos, contraparte, descricao: "conta" });
+
+describe("sugerirCasamentos", () => {
+  it("casa linha com pagamento já lançado de mesmo valor, data próxima, um para um", () => {
+    const s = sugerirCasamentos([linha("L1", "2026-12-05", -100_000), linha("L2", "2026-12-06", -100_000)], [mov("M1", "2026-12-05", -100_000), mov("M2", "2026-12-07", -100_000)], []);
+    expect(s).toEqual([
+      { linhaId: "L1", tipo: "MOVIMENTO", alvoId: "M1", regra: "VALOR_DATA", confiancaBp: 9500 },
+      { linhaId: "L2", tipo: "MOVIMENTO", alvoId: "M2", regra: "VALOR_DATA", confiancaBp: 9000 },
+    ]);
+  });
+
+  it("não casa sinal trocado, valor diferente nem fora da janela de 3 dias", () => {
+    expect(sugerirCasamentos([linha("L1", "2026-12-05", 100_000)], [mov("M1", "2026-12-05", -100_000)], [])).toEqual([]);
+    expect(sugerirCasamentos([linha("L1", "2026-12-05", -100_001)], [mov("M1", "2026-12-05", -100_000)], [])).toEqual([]);
+    expect(sugerirCasamentos([linha("L1", "2026-12-01", -100_000)], [mov("M1", "2026-12-05", -100_000)], [])).toEqual([]);
+  });
+
+  it("saída sem lançamento: sugere pagar a conta em aberto de mesmo valor perto do vencimento", () => {
+    const s = sugerirCasamentos([linha("L1", "2026-12-10", -45_000, "PIX ENVIADO LIMPEZA TOTAL")], [], [parcela("P1", "2026-12-12", 45_000, "Limpeza Total Serviços Ltda"), parcela("P2", "2026-12-10", 99_000)]);
+    expect(s).toEqual([{ linhaId: "L1", tipo: "PARCELA", alvoId: "P1", regra: "VALOR_DATA", confiancaBp: 9000 }]);
+  });
+
+  it("nome do fornecedor na descrição sobe a confiança; sem nome, mais baixa", () => {
+    const comNome = sugerirCasamentos([linha("L1", "2026-12-10", -45_000, "PIX LIMPEZA TOTAL")], [], [parcela("P1", "2026-12-10", 45_000, "Limpeza Total Serviços")]);
+    const semNome = sugerirCasamentos([linha("L1", "2026-12-10", -45_000, "PIX ENVIADO")], [], [parcela("P1", "2026-12-10", 45_000, "Limpeza Total Serviços")]);
+    expect(comNome[0].confiancaBp).toBeGreaterThan(semNome[0].confiancaBp);
+    expect(semNome[0].confiancaBp).toBe(8500);
+  });
+
+  it("empate entre duas contas iguais: sugere, mas com confiança baixa (pede conferência)", () => {
+    const s = sugerirCasamentos([linha("L1", "2026-12-10", -45_000)], [], [parcela("P1", "2026-12-10", 45_000), parcela("P2", "2026-12-10", 45_000)]);
+    expect(s).toHaveLength(1);
+    expect(s[0].confiancaBp).toBeLessThanOrEqual(6000);
+  });
+
+  it("entrada não casa com conta a pagar", () => {
+    expect(sugerirCasamentos([linha("L1", "2026-12-10", 45_000)], [], [parcela("P1", "2026-12-10", 45_000)])).toEqual([]);
+  });
+
+  it("pagamento já lançado tem prioridade sobre conta em aberto", () => {
+    const s = sugerirCasamentos([linha("L1", "2026-12-10", -45_000)], [mov("M1", "2026-12-11", -45_000)], [parcela("P1", "2026-12-10", 45_000)]);
+    expect(s).toEqual([{ linhaId: "L1", tipo: "MOVIMENTO", alvoId: "M1", regra: "VALOR_DATA", confiancaBp: 9000 }]);
+  });
+});
+
+describe("provaDiferenca", () => {
+  it("saldo do Conecta = inicial + movimentos até a data; diferença com o banco e o que explica", () => {
+    const p = provaDiferenca({
+      saldoInicialCentavos: 600_000,
+      ate: "2026-12-10",
+      saldoBancoCentavos: 533_760,
+      movimentos: [
+        { valorCentavos: -100_000, data: "2026-12-05", conciliado: true },
+        { valorCentavos: -20_000, data: "2026-12-08", conciliado: false }, // lançado, ainda não saiu no banco
+        { valorCentavos: -5_000, data: "2026-12-11", conciliado: false }, // depois da data: fora
+      ],
+      linhas: [
+        { valorCentavos: -100_000, data: "2026-12-05", status: "CONCILIADA" },
+        { valorCentavos: 235_050, data: "2026-12-06", status: "PENDENTE" },
+        { valorCentavos: -1_290, data: "2026-12-07", status: "PENDENTE" },
+        { valorCentavos: -200_000, data: "2026-12-09", status: "IGNORADA" },
+      ],
+    });
+    expect(p.saldoConectaCentavos).toBe(480_000);
+    expect(p.diferencaCentavos).toBe(53_760);
+    expect(p.linhasSemLancamento).toEqual({ quantidade: 2, somaCentavos: 233_760 });
+    expect(p.movimentosSemExtrato).toEqual({ quantidade: 1, somaCentavos: -20_000 });
+    expect(p.linhasIgnoradas).toEqual({ quantidade: 1, somaCentavos: -200_000 });
+    // banco − Conecta = sem lançamento − sem extrato + ignoradas
+    expect(p.diferencaCentavos).toBe(233_760 - -20_000 + -200_000);
+    expect(p.fechou).toBe(false);
+  });
+
+  it("sem saldo do banco não há prova", () => {
+    expect(provaDiferenca({ saldoInicialCentavos: 0, ate: "2026-12-10", saldoBancoCentavos: null, movimentos: [], linhas: [] }).diferencaCentavos).toBeNull();
+  });
+});

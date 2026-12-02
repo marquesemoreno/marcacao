@@ -10,6 +10,8 @@ import { ROTULO_ETAPA, ROTULO_EVENTO, type EtapaPagar, type EventoPagar } from "
 import { formatBRL, toCentavos } from "@/lib/fin/money";
 import { biCard as card, brDate, monthLabel } from "./shared";
 import { CaixaEntrada, type Caixa, type DocCaixa } from "./caixa-entrada";
+import { PagarLote } from "./pagar-lote";
+import { estornarBaixa } from "@/actions/fin-conciliacao";
 
 type Dados = Extract<ContasPagarData, { ok: true }>;
 type Titulo = Dados["titulos"][number];
@@ -67,6 +69,18 @@ export function ContasPagarEditor({ dados, entidadeId, caixa, modo = "tudo" }: {
     return c;
   }, [dados.titulos]);
   const lista = dados.titulos.filter((t) => (filtro ? t.etapa === filtro : t.etapa !== "CANCELADO"));
+  // Pagar em lote (B4): marca as contas aprovadas e paga de uma vez.
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const alternar = (id: string) =>
+    setSel((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const pagaveis = lista.filter((t) => t.podePagar);
+  const selecionados = dados.titulos.filter((t) => sel.has(t.id) && t.podePagar && t.parcelaId);
+  const colunaPagar = dados.pagamentoDisponivel && dados.titulos.some((t) => t.podePagar);
 
   return (
     <div className="space-y-5">
@@ -119,6 +133,15 @@ export function ContasPagarEditor({ dados, entidadeId, caixa, modo = "tudo" }: {
             fechar={() => setForm(null)}
           />
         )}
+        {selecionados.length > 0 && (
+          <PagarLote
+            itens={selecionados.map((t) => ({ id: t.id, parcelaId: t.parcelaId!, descricao: t.descricao, contraparte: t.contraparte, faltaCentavos: t.faltaCentavos }))}
+            contas={dados.contasBancarias}
+            entidadeId={entidadeId}
+            fechar={() => setSel(new Set())}
+            tirar={alternar}
+          />
+        )}
         <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por etapa">
           <Chip ativo={filtro === ""} onClick={() => setFiltro("")}>
             Todas (sem canceladas)
@@ -138,6 +161,17 @@ export function ContasPagarEditor({ dados, entidadeId, caixa, modo = "tudo" }: {
             <table className="w-full min-w-[46rem] text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-left text-xs text-slate-500 dark:border-slate-700">
+                  {colunaPagar && (
+                    <th className="w-8 py-2 pr-2 font-medium">
+                      <input
+                        type="checkbox"
+                        aria-label="Marcar todas as contas que podem ser pagas"
+                        className="h-4 w-4 accent-emerald-700"
+                        checked={pagaveis.length > 0 && pagaveis.every((t) => sel.has(t.id))}
+                        onChange={(e) => setSel(e.target.checked ? new Set(pagaveis.map((t) => t.id)) : new Set())}
+                      />
+                    </th>
+                  )}
                   <th className="py-2 pr-3 font-medium">Vencimento</th>
                   <th className="py-2 pr-3 font-medium">Conta</th>
                   <th className="py-2 pr-3 font-medium">Competência</th>
@@ -148,7 +182,16 @@ export function ContasPagarEditor({ dados, entidadeId, caixa, modo = "tudo" }: {
               </thead>
               <tbody>
                 {lista.map((t) => (
-                  <LinhaTitulo papel={dados.papel} key={t.id} t={t} entidadeId={entidadeId} editar={() => setForm(t)} />
+                  <LinhaTitulo
+                    papel={dados.papel}
+                    key={t.id}
+                    t={t}
+                    entidadeId={entidadeId}
+                    editar={() => setForm(t)}
+                    colunaPagar={colunaPagar}
+                    marcado={sel.has(t.id)}
+                    alternar={() => alternar(t.id)}
+                  />
                 ))}
               </tbody>
             </table>
@@ -174,7 +217,23 @@ function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => voi
   );
 }
 
-function LinhaTitulo({ t, entidadeId, editar, papel }: { t: Titulo; entidadeId?: string; editar: () => void; papel: string }) {
+function LinhaTitulo({
+  t,
+  entidadeId,
+  editar,
+  papel,
+  colunaPagar,
+  marcado,
+  alternar,
+}: {
+  t: Titulo;
+  entidadeId?: string;
+  editar: () => void;
+  papel: string;
+  colunaPagar: boolean;
+  marcado: boolean;
+  alternar: () => void;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const rodar = (ev: EventoPagar) =>
@@ -198,8 +257,26 @@ function LinhaTitulo({ t, entidadeId, editar, papel }: { t: Titulo; entidadeId?:
       router.refresh();
     });
   const vencido = t.vencimento && t.vencimento < hoje() && !["PAGO", "CONCILIADO", "CANCELADO"].includes(t.etapa);
+  const estornar = (movimentoId: string) =>
+    start(async () => {
+      const motivo = window.prompt("Motivo do estorno (o pagamento foi lançado errado?):")?.trim();
+      if (!motivo) return;
+      const r = await estornarBaixa(movimentoId, motivo, entidadeId);
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      toast.success("Pagamento estornado.");
+      router.refresh();
+    });
+  const ultimaEstornavel = [...t.baixas].reverse().find((b) => !b.conciliado);
   return (
-    <tr className="border-b border-slate-100 align-top dark:border-slate-800">
+    <tr className={`border-b border-slate-100 align-top dark:border-slate-800 ${marcado ? "bg-emerald-50/60 dark:bg-emerald-950/20" : ""}`}>
+      {colunaPagar && (
+        <td className="py-2 pr-2">
+          {t.podePagar && <input type="checkbox" aria-label={`Pagar ${t.descricao}`} className="h-4 w-4 accent-emerald-700" checked={marcado} onChange={alternar} />}
+        </td>
+      )}
       <td className={`py-2 pr-3 tabular-nums ${vencido ? "font-semibold text-rose-700 dark:text-rose-400" : ""}`}>{brDate(t.vencimento)}</td>
       <td className="py-2 pr-3">
         <div className="font-medium">{t.descricao}</div>
@@ -214,7 +291,16 @@ function LinhaTitulo({ t, entidadeId, editar, papel }: { t: Titulo; entidadeId?:
         {monthLabel(t.competencia)}
         {t.meses > 1 && ` a ${monthLabel(mesMais(t.competencia, t.meses - 1))} (${t.meses}×)`}
       </td>
-      <td className="py-2 pr-3 text-right tabular-nums">{formatBRL(t.valorCentavos)}</td>
+      <td className="py-2 pr-3 text-right tabular-nums">
+        {formatBRL(t.valorCentavos)}
+        {t.baixas.length > 0 && t.faltaCentavos > 0 && <div className="text-xs text-amber-700 dark:text-amber-400">falta {formatBRL(t.faltaCentavos)}</div>}
+        {t.baixas.map((b) => (
+          <div key={b.id} className="text-[11px] text-slate-500">
+            pago {formatBRL(b.pagoCentavos)} em {brDate(b.data)} · {b.contaBancaria}
+            {b.conciliado && " · conciliado"}
+          </div>
+        ))}
+      </td>
       <td className="py-2 pr-3">
         <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] ${TOM[t.etapa]}`}>{ROTULO_ETAPA[t.etapa]}</span>
         {t.aprovacaoRegra === "ALCADA" && <div className="mt-0.5 text-[11px] text-slate-500">pela alçada</div>}
@@ -224,6 +310,11 @@ function LinhaTitulo({ t, entidadeId, editar, papel }: { t: Titulo; entidadeId?:
         {t.editavel && (
           <button type="button" className={`${link} mr-3`} onClick={editar} disabled={pending}>
             {t.etapa === "REJEITADO" ? "Corrigir" : "Editar"}
+          </button>
+        )}
+        {t.podeEstornar && ultimaEstornavel && (
+          <button type="button" className={`${link} ml-3 text-rose-700 dark:text-rose-400`} disabled={pending} onClick={() => estornar(ultimaEstornavel.id)}>
+            Estornar pagamento
           </button>
         )}
         {t.acoes

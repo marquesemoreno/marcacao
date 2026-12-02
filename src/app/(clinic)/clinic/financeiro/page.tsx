@@ -11,6 +11,7 @@ import { DreTab } from "@/components/clinic/bi/dre-tab";
 import { FiscalNotas } from "@/components/clinic/bi/fiscal-notas";
 import { FiscalTab } from "@/components/clinic/bi/fiscal-tab";
 import { CadastrosTab } from "@/components/clinic/bi/cadastros-tab";
+import { ConciliacaoTab } from "@/components/clinic/bi/conciliacao-tab";
 
 export const metadata = { title: "Financeiro" };
 export const dynamic = "force-dynamic";
@@ -21,7 +22,8 @@ export const maxDuration = 60;
 const TEXTOS: Record<SecaoFin, { titulo: string; subtitulo: string; carregando: string }> = {
   inicio: { titulo: "Financeiro", subtitulo: "O que pede atenção hoje. Só a gestão vê o financeiro.", carregando: "" },
   caixa: { titulo: "Caixa de entrada", subtitulo: "Mande foto, PDF ou XML de boleto e nota; a leitura vira conta a pagar.", carregando: "Abrindo a caixa…" },
-  pagar: { titulo: "Contas a pagar", subtitulo: "Rateio, competência e aprovação de cada conta.", carregando: "Lendo as contas…" },
+  pagar: { titulo: "Contas a pagar", subtitulo: "Rateio, competência, aprovação e pagamento de cada conta.", carregando: "Lendo as contas…" },
+  conciliacao: { titulo: "Conciliação", subtitulo: "Extrato do banco × lançamentos, até a diferença dar zero.", carregando: "Lendo o extrato…" },
   fluxo: { titulo: "Fluxo de caixa", subtitulo: "Entradas e saídas do mês, lidas do sistema da clínica.", carregando: "Lendo o sistema da clínica…" },
   dre: { titulo: "DRE", subtitulo: "Resultado do mês pelo plano de contas padrão.", carregando: "Montando a DRE…" },
   notas: { titulo: "Notas fiscais", subtitulo: "Notas emitidas, lidas do XML e conferidas nota a nota.", carregando: "Lendo as notas…" },
@@ -33,7 +35,7 @@ const TEXTOS: Record<SecaoFin, { titulo: string; subtitulo: string; carregando: 
 const APELIDOS: Record<string, SecaoFin> = { financeiro: "fluxo" };
 
 /** Módulo Financeiro (01/12/2026): saiu de Relatórios e ganhou menu próprio, no jeito de um sistema financeiro. */
-export default async function FinanceiroPage({ searchParams }: { searchParams: Promise<{ aba?: string; mes?: string; meses?: string }> }) {
+export default async function FinanceiroPage({ searchParams }: { searchParams: Promise<{ aba?: string; mes?: string; meses?: string; conta?: string }> }) {
   const sp = await searchParams;
   if (!(await currentUserCan("financeiro"))) return <ManagerOnly />;
   if (sp.aba && APELIDOS[sp.aba]) {
@@ -51,11 +53,13 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
       {secao === "inicio" ? (
         <FinanceiroInicio resumo={resumo?.ok ? resumo : null} />
       ) : (
-        <Suspense key={`${secao}-${sp.mes ?? ""}-${sp.meses ?? ""}`} fallback={<p className="text-sm text-slate-500">{t.carregando}</p>}>
+        <Suspense key={`${secao}-${sp.mes ?? ""}-${sp.meses ?? ""}-${sp.conta ?? ""}`} fallback={<p className="text-sm text-slate-500">{t.carregando}</p>}>
           {secao === "caixa" ? (
             <ContasPagarTab modo="caixa" />
           ) : secao === "pagar" ? (
             <ContasPagarTab modo="pagar" />
+          ) : secao === "conciliacao" ? (
+            <ConciliacaoTab contaId={sp.conta} basePath={FIN_BASE} />
           ) : secao === "fluxo" ? (
             <FinanceTab month={sp.mes} />
           ) : secao === "dre" ? (

@@ -8,6 +8,7 @@ import { FiscalTab } from "@/components/clinic/bi/fiscal-tab";
 import { FiscalNotas } from "@/components/clinic/bi/fiscal-notas";
 import { CadastrosTab } from "@/components/clinic/bi/cadastros-tab";
 import { ContasPagarTab } from "@/components/clinic/bi/contas-pagar-tab";
+import { ConciliacaoTab } from "@/components/clinic/bi/conciliacao-tab";
 import { biCard as card } from "@/components/clinic/bi/shared";
 
 export const metadata = { title: "Cliente · BPO financeiro" };
@@ -21,7 +22,7 @@ export default async function BpoClientPage({
   searchParams,
 }: {
   params: Promise<{ entidadeId: string }>;
-  searchParams: Promise<{ aba?: string; mes?: string; meses?: string }>;
+  searchParams: Promise<{ aba?: string; mes?: string; meses?: string; conta?: string }>;
 }) {
   const { entidadeId } = await params;
   const sp = await searchParams;
@@ -29,7 +30,7 @@ export default async function BpoClientPage({
   if (!cliente) notFound();
 
   // Sem fonte de dados (ex.: filial com CNPJ próprio), só os Cadastros fazem sentido.
-  const abas = cliente.temSistema ? ["dre", "financeiro", "pagar", "notas", "fiscal", "cadastros"] : ["pagar", "cadastros"];
+  const abas = cliente.temSistema ? ["dre", "financeiro", "pagar", "conciliacao", "notas", "fiscal", "cadastros"] : ["pagar", "conciliacao", "cadastros"];
   const aba = sp.aba && abas.includes(sp.aba) ? sp.aba : abas[0];
   const basePath = `/bpo/${cliente.id}`;
   const scope = { entidadeId: cliente.id, basePath };
@@ -66,11 +67,14 @@ export default async function BpoClientPage({
           </>
         )}
         {tab("pagar", "Contas a pagar")}
+        {tab("conciliacao", "Conciliação")}
         {tab("cadastros", "Cadastros")}
       </nav>
-      <Suspense key={`${aba}-${sp.mes ?? ""}-${sp.meses ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo…</p>}>
+      <Suspense key={`${aba}-${sp.mes ?? ""}-${sp.meses ?? ""}-${sp.conta ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo…</p>}>
         {aba === "pagar" ? (
           <ContasPagarTab entidadeId={scope.entidadeId} />
+        ) : aba === "conciliacao" ? (
+          <ConciliacaoTab entidadeId={scope.entidadeId} contaId={sp.conta} basePath={basePath} />
         ) : aba === "cadastros" ? (
           <CadastrosTab entidadeId={scope.entidadeId} />
         ) : aba === "dre" ? (

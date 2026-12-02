@@ -8,6 +8,7 @@ import {
   Landmark,
   LineChart,
   Receipt,
+  Scale,
   Settings2,
   Wallet,
   type LucideIcon,
@@ -15,7 +16,7 @@ import {
 
 export const FIN_BASE = "/clinic/financeiro";
 
-export const SECOES_FIN = ["inicio", "caixa", "pagar", "fluxo", "dre", "notas", "fiscal", "cadastros"] as const;
+export const SECOES_FIN = ["inicio", "caixa", "pagar", "conciliacao", "fluxo", "dre", "notas", "fiscal", "cadastros"] as const;
 export type SecaoFin = (typeof SECOES_FIN)[number];
 
 type Item = { key: SecaoFin | "aprovar"; label: string; icon: LucideIcon; href: string; contador?: number };
@@ -35,7 +36,10 @@ export function FinanceiroNav({ ativa, contadores }: { ativa: SecaoFin | "aprova
     },
     {
       label: "Gestão de caixa",
-      itens: [{ key: "fluxo", label: "Fluxo de caixa", icon: Landmark, href: `${FIN_BASE}?aba=fluxo` }],
+      itens: [
+        { key: "conciliacao", label: "Conciliação", icon: Scale, href: `${FIN_BASE}?aba=conciliacao` },
+        { key: "fluxo", label: "Fluxo de caixa", icon: Landmark, href: `${FIN_BASE}?aba=fluxo` },
+      ],
     },
     {
       label: "Relatórios",

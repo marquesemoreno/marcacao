@@ -40,6 +40,19 @@ describe("transições do título a pagar", () => {
     expect(ok(transicao({ etapa: "APROVADO", evento: "agendar", papel: "GESTOR", ctx: { semEscritorio: true } }))).toBe("AGENDADO");
   });
 
+  it("gestão sem escritório paga, estorna e concilia (B4); com escritório, não", () => {
+    expect(ok(transicao({ etapa: "APROVADO", evento: "pagar", papel: "GESTOR", ctx: { semEscritorio: true } }))).toBe("PAGO");
+    expect(ok(transicao({ etapa: "AGENDADO", evento: "pagar", papel: "GESTOR", ctx: { semEscritorio: true } }))).toBe("PAGO");
+    expect(ok(transicao({ etapa: "PAGO", evento: "estornar_pagamento", papel: "GESTOR", ctx: { semEscritorio: true } }))).toBe("APROVADO");
+    expect(ok(transicao({ etapa: "CONCILIADO", evento: "desfazer_conciliacao", papel: "GESTOR", ctx: { semEscritorio: true } }))).toBe("PAGO");
+    expect(ok(transicao({ etapa: "APROVADO", evento: "pagar", papel: "GESTOR" }))).toMatch(/papel/);
+    expect(ok(transicao({ etapa: "PAGO", evento: "conciliar", papel: "GESTOR" }))).toMatch(/papel/);
+  });
+
+  it("sem escritório há uma pessoa só: quem pagou também concilia", () => {
+    expect(ok(transicao({ etapa: "PAGO", evento: "conciliar", papel: "GESTOR", ctx: { semEscritorio: true, preparadoPor: "u1", userId: "u1" } }))).toBe("CONCILIADO");
+  });
+
   it("cancelar com pagamento, conciliar pelo preparador, mês fechado", () => {
     expect(ok(transicao({ etapa: "APROVADO", evento: "cancelar", papel: "ANALISTA", ctx: { temBaixa: true } }))).toMatch(/estorne/);
     expect(ok(transicao({ etapa: "PAGO", evento: "conciliar", papel: "ANALISTA", ctx: { preparadoPor: "u1", userId: "u1" } }))).toMatch(/outra pessoa/);

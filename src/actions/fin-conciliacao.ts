@@ -1,0 +1,623 @@
+"use server";
+
+import { createHash, randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { resolveFinEntidade } from "@/lib/fin/fin-access";
+import { recordAudit } from "@/lib/audit-server";
+import { calcularBaixa, saldoParcela, statusTitulo } from "@/lib/fin/baixa";
+import { decodificarOfx, lerOfx } from "@/lib/fin/ofx";
+import { provaDiferenca, sugerirCasamentos } from "@/lib/fin/conciliacao";
+import { transicao, type EtapaPagar, type EventoPagar } from "@/lib/fin/workflow";
+import { formatBRL } from "@/lib/fin/money";
+
+/** Baixa e conciliação (B4, ARQUITETURA_BPO_FINANCEIRO.md §4.1, §6.4): pagar contas (em lote, com
+ * desconto, juros e multa), estornar, importar o extrato OFX e casar cada linha com o movimento,
+ * ou pagar a conta direto pela linha do extrato. Movimento só acrescenta: corrige-se com estorno. */
+
+type Ctx = Awaited<ReturnType<typeof resolveFinEntidade>>;
+type Tx = Prisma.TransactionClient;
+class Recusa extends Error {}
+
+const isMissingTable = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2021";
+const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
+const DIA = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const hojeBahia = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+const limpar = (s: unknown, max: number) => (typeof s === "string" ? s.trim().slice(0, max) : "");
+const inteiro = (n: unknown) => (typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : NaN);
+
+function revalidar() {
+  revalidatePath("/clinic/financeiro", "layout");
+  revalidatePath("/bpo", "layout");
+}
+
+const pode = (ctx: Ctx, etapa: EtapaPagar, evento: EventoPagar) => transicao({ etapa, evento, papel: ctx.papel, ctx: { semEscritorio: !ctx.escritorioId } });
+
+// ───────────── Núcleo (dentro da transação) ─────────────
+
+/** Recalcula status da parcela e do título; quitado → etapa PAGO. Trava pela versão do título. */
+async function baixarNaTx(
+  tx: Tx,
+  ctx: Ctx,
+  b: { parcelaId: string; contaBancariaId: string; data: string; pago: number; desconto: number; juros: number; multa: number; origem: "CONECTA" | "EXTRATO"; origemId?: string; descricao?: string },
+) {
+  const parcela = await tx.finParcela.findFirst({
+    where: { id: b.parcelaId, titulo: { entidadeId: ctx.entidadeId, natureza: "PAGAR" } },
+    select: {
+      id: true,
+      valorCentavos: true,
+      titulo: { select: { id: true, etapa: true, versao: true, descricao: true, parcelas: { select: { id: true, status: true } } } },
+      movimentos: { where: { tipo: { in: ["BAIXA", "ESTORNO"] } }, select: { principalCentavos: true } },
+    },
+  });
+  if (!parcela) throw new Recusa("Conta não encontrada.");
+  const titulo = parcela.titulo;
+  const etapa = titulo.etapa as EtapaPagar;
+  if (etapa !== "APROVADO" && etapa !== "AGENDADO") throw new Recusa(`"${titulo.descricao}" precisa estar aprovada para ser paga.`);
+  const perm = pode(ctx, etapa, "pagar");
+  if (!perm.ok) throw new Recusa(perm.erro);
+  const conta = await tx.finContaBancaria.findFirst({ where: { id: b.contaBancariaId, entidadeId: ctx.entidadeId, ativo: true }, select: { id: true } });
+  if (!conta) throw new Recusa("Escolha a conta bancária.");
+
+  const saldo = saldoParcela(Number(parcela.valorCentavos), parcela.movimentos.map((m) => ({ principalCentavos: Number(m.principalCentavos ?? 0) })));
+  const c = calcularBaixa({ saldoCentavos: saldo, pagoCentavos: b.pago, descontoCentavos: b.desconto, jurosCentavos: b.juros, multaCentavos: b.multa });
+  if (!c.ok) throw new Recusa(`${titulo.descricao}: ${c.erro}`);
+
+  const mov = await tx.finMovimento.create({
+    data: {
+      entidadeId: ctx.entidadeId,
+      contaBancariaId: conta.id,
+      dataCaixa: new Date(`${b.data}T00:00:00Z`),
+      tipo: "BAIXA",
+      valorCentavos: BigInt(-b.pago),
+      parcelaId: parcela.id,
+      principalCentavos: BigInt(c.principalCentavos),
+      descontoCentavos: BigInt(b.desconto),
+      jurosCentavos: BigInt(b.juros),
+      multaCentavos: BigInt(b.multa),
+      descricao: b.descricao ?? titulo.descricao,
+      origem: b.origem,
+      origemId: b.origemId ?? null,
+      criadoPor: ctx.userId,
+    },
+    select: { id: true },
+  });
+  const novaParcela = c.quita ? "QUITADA" : "PARCIAL";
+  await tx.finParcela.update({ where: { id: parcela.id }, data: { status: novaParcela } });
+  const status = statusTitulo(titulo.parcelas.map((p) => (p.id === parcela.id ? novaParcela : p.status)));
+  const destino: EtapaPagar = status === "QUITADO" ? "PAGO" : etapa;
+  const u = await tx.finTitulo.updateMany({ where: { id: titulo.id, etapa, versao: titulo.versao }, data: { status, etapa: destino, versao: { increment: 1 } } });
+  if (!u.count) throw new Recusa("Outra pessoa mudou esta conta agora. Recarregue a tela.");
+  await tx.finEvento.create({
+    data: {
+      entidadeId: ctx.entidadeId,
+      alvo: "TITULO",
+      alvoId: titulo.id,
+      evento: "pagar",
+      de: etapa,
+      para: destino,
+      papel: ctx.papel,
+      userId: ctx.userId,
+      motivo: c.quita ? null : `Pago em parte: ${formatBRL(c.principalCentavos)} (faltam ${formatBRL(c.novoSaldoCentavos)})`,
+    },
+  });
+  return { movimentoId: mov.id, tituloId: titulo.id };
+}
+
+/** Título PAGO cujos pagamentos vivos estão todos conciliados → CONCILIADO. */
+async function marcarConciliado(tx: Tx, ctx: Ctx, tituloId: string) {
+  const t = await tx.finTitulo.findUnique({ where: { id: tituloId }, select: { etapa: true, versao: true } });
+  if (t?.etapa !== "PAGO") return;
+  const vivos = await tx.finMovimento.findMany({
+    where: { tipo: "BAIXA", estorno: { is: null }, parcela: { tituloId } },
+    select: { conciliacoes: { where: { desfeitaEm: null }, select: { id: true } } },
+  });
+  if (!vivos.length || vivos.some((m) => !m.conciliacoes.length)) return;
+  const u = await tx.finTitulo.updateMany({ where: { id: tituloId, etapa: "PAGO", versao: t.versao }, data: { etapa: "CONCILIADO", versao: { increment: 1 } } });
+  if (u.count) await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: tituloId, evento: "conciliar", de: "PAGO", para: "CONCILIADO", papel: ctx.papel, userId: ctx.userId } });
+}
+
+async function conciliarNaTx(tx: Tx, ctx: Ctx, linhaId: string, movimentoId: string, regra: "VALOR_DATA" | "MANUAL", confiancaBp: number | null) {
+  const linha = await tx.finExtratoLinha.findFirst({ where: { id: linhaId, entidadeId: ctx.entidadeId }, select: { id: true, status: true, valorCentavos: true, contaBancariaId: true } });
+  if (!linha) throw new Recusa("Linha do extrato não encontrada.");
+  if (linha.status === "CONCILIADA") throw new Recusa("Esta linha já foi conciliada.");
+  const mov = await tx.finMovimento.findFirst({
+    where: { id: movimentoId, entidadeId: ctx.entidadeId },
+    select: { id: true, tipo: true, valorCentavos: true, contaBancariaId: true, criadoPor: true, origem: true, parcela: { select: { tituloId: true } }, estorno: { select: { id: true } }, conciliacoes: { where: { desfeitaEm: null }, select: { id: true } } },
+  });
+  if (!mov) throw new Recusa("Lançamento não encontrado.");
+  if (mov.contaBancariaId !== linha.contaBancariaId) throw new Recusa("O lançamento é de outra conta bancária.");
+  if (mov.valorCentavos !== linha.valorCentavos) throw new Recusa("Valores diferentes: confira o lançamento.");
+  if (mov.tipo === "ESTORNO" || mov.estorno) throw new Recusa("Este lançamento foi estornado.");
+  if (mov.conciliacoes.length) throw new Recusa("Este lançamento já está conciliado com outra linha.");
+  // Revisor ≠ preparador (§4.1): quem lançou o pagamento não concilia — salvo sem escritório
+  // (uma pessoa só) ou quando o movimento nasceu da própria linha do extrato.
+  const preparadoPor = mov.origem === "EXTRATO" ? null : mov.criadoPor;
+  const sozinho = !ctx.escritorioId;
+  if (!sozinho && preparadoPor && preparadoPor === ctx.userId) throw new Recusa("Quem lançou o pagamento não concilia: peça a outra pessoa.");
+  await tx.finConciliacao.create({
+    data: {
+      entidadeId: ctx.entidadeId,
+      grupoId: randomUUID(),
+      extratoLinhaId: linha.id,
+      movimentoId: mov.id,
+      regra,
+      confiancaBp,
+      preparadoPor,
+      revisadoPor: preparadoPor === ctx.userId ? null : ctx.userId,
+    },
+  });
+  await tx.finExtratoLinha.update({ where: { id: linha.id }, data: { status: "CONCILIADA" } });
+  if (mov.tipo === "BAIXA" && mov.parcela) await marcarConciliado(tx, ctx, mov.parcela.tituloId);
+}
+
+function erroDe(e: unknown): string {
+  if (e instanceof Recusa) return e.message;
+  if (isUnique(e)) return "Já registrado (feito agora por outra pessoa?). Recarregue a tela.";
+  const m = e instanceof Error ? e.message : "";
+  if (/não se altera|outra empresa|contas bancárias diferentes/.test(m)) return m.replace(/^[\s\S]*?(Movimento|Conta|Parcela|Estorno|Comprovante|Linha|Conciliação)/, "$1");
+  throw e;
+}
+
+// ───────────── Pagar (baixa) ─────────────
+
+export type BaixaItem = { parcelaId: string; pagoCentavos: number; descontoCentavos?: number; jurosCentavos?: number; multaCentavos?: number };
+
+/** Baixa em lote, como no Nibo: cada conta com o próprio valor; conta bancária e data em comum.
+ * Cada conta vai na sua transação: uma recusada não segura as outras. */
+export async function registrarBaixas(
+  itens: BaixaItem[],
+  comum: { contaBancariaId: string; data: string },
+  entidadeId?: string,
+): Promise<{ ok: true; pagas: number; erros: string[] } | { ok: false; error: string }> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
+  if (!Array.isArray(itens) || !itens.length || itens.length > 100) return { ok: false, error: "Escolha de 1 a 100 contas." };
+  if (!DIA.test(comum?.data ?? "")) return { ok: false, error: "Data do pagamento inválida." };
+  if (comum.data > hojeBahia()) return { ok: false, error: "A data do pagamento não pode ser no futuro (use Agendar)." };
+  let pagas = 0;
+  const erros: string[] = [];
+  for (const it of itens) {
+    const pago = inteiro(it.pagoCentavos);
+    const desconto = inteiro(it.descontoCentavos ?? 0);
+    const juros = inteiro(it.jurosCentavos ?? 0);
+    const multa = inteiro(it.multaCentavos ?? 0);
+    if ([pago, desconto, juros, multa].some(Number.isNaN)) {
+      erros.push("Valor inválido.");
+      continue;
+    }
+    try {
+      const r = await prisma.$transaction((tx) => baixarNaTx(tx, ctx, { parcelaId: String(it.parcelaId), contaBancariaId: comum.contaBancariaId, data: comum.data, pago, desconto, juros, multa, origem: "CONECTA" }));
+      pagas++;
+      await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.titulo.pagar", entity: "FinTitulo", entityId: r.tituloId, before: null, after: { movimentoId: r.movimentoId, pago, desconto, juros, multa, data: comum.data } }).catch(() => {});
+    } catch (e) {
+      if (isMissingTable(e)) return { ok: false, error: "Pagamentos disponíveis depois que a atualização do banco (B4) for aplicada." };
+      erros.push(erroDe(e));
+    }
+  }
+  if (pagas) revalidar();
+  return { ok: true, pagas, erros };
+}
+
+/** Estorna um pagamento lançado errado (não conciliado). O movimento original fica; entra o
+ * estorno com o sinal trocado e a conta volta a aprovada. */
+export async function estornarBaixa(movimentoId: string, motivo: string, entidadeId?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
+  const porque = limpar(motivo, 300);
+  if (!porque) return { ok: false, error: "Diga o motivo do estorno." };
+  const perm = pode(ctx, "PAGO", "estornar_pagamento");
+  if (!perm.ok) return { ok: false, error: perm.erro };
+  try {
+    const tituloId = await prisma.$transaction(async (tx) => {
+      const m = await tx.finMovimento.findFirst({
+        where: { id: movimentoId, entidadeId: ctx.entidadeId, tipo: "BAIXA" },
+        select: {
+          id: true,
+          contaBancariaId: true,
+          dataCaixa: true,
+          valorCentavos: true,
+          principalCentavos: true,
+          estorno: { select: { id: true } },
+          conciliacoes: { where: { desfeitaEm: null }, select: { id: true } },
+          parcela: { select: { id: true, valorCentavos: true, movimentos: { where: { tipo: { in: ["BAIXA", "ESTORNO"] } }, select: { principalCentavos: true } }, titulo: { select: { id: true, etapa: true, versao: true, parcelas: { select: { id: true, status: true } } } } } },
+        },
+      });
+      if (!m?.parcela) throw new Recusa("Pagamento não encontrado.");
+      if (m.estorno) throw new Recusa("Este pagamento já foi estornado.");
+      if (m.conciliacoes.length) throw new Recusa("Pagamento conciliado: desfaça a conciliação antes.");
+      const t = m.parcela.titulo;
+      if (t.etapa === "CONCILIADO") throw new Recusa("Conta conciliada: desfaça a conciliação antes.");
+      await tx.finMovimento.create({
+        data: {
+          entidadeId: ctx.entidadeId,
+          contaBancariaId: m.contaBancariaId,
+          dataCaixa: m.dataCaixa,
+          tipo: "ESTORNO",
+          valorCentavos: -m.valorCentavos,
+          parcelaId: m.parcela.id,
+          principalCentavos: -(m.principalCentavos ?? BigInt(0)),
+          estornoDeId: m.id,
+          descricao: `Estorno: ${porque}`,
+          criadoPor: ctx.userId,
+        },
+      });
+      const saldo = saldoParcela(Number(m.parcela.valorCentavos), [...m.parcela.movimentos, { principalCentavos: -(m.principalCentavos ?? BigInt(0)) }].map((x) => ({ principalCentavos: Number(x.principalCentavos ?? 0) })));
+      const novaParcela = saldo >= Number(m.parcela.valorCentavos) ? "ABERTA" : saldo > 0 ? "PARCIAL" : "QUITADA";
+      await tx.finParcela.update({ where: { id: m.parcela.id }, data: { status: novaParcela } });
+      const status = statusTitulo(t.parcelas.map((p) => (p.id === m.parcela!.id ? novaParcela : p.status)));
+      const destino: EtapaPagar = t.etapa === "PAGO" && status !== "QUITADO" ? "APROVADO" : (t.etapa as EtapaPagar);
+      const u = await tx.finTitulo.updateMany({ where: { id: t.id, etapa: t.etapa, versao: t.versao }, data: { status, etapa: destino, versao: { increment: 1 } } });
+      if (!u.count) throw new Recusa("Outra pessoa mudou esta conta agora. Recarregue a tela.");
+      await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: t.id, evento: "estornar_pagamento", de: t.etapa, para: destino, papel: ctx.papel, userId: ctx.userId, motivo: porque } });
+      return t.id;
+    });
+    await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.titulo.estornar_pagamento", entity: "FinMovimento", entityId: movimentoId, before: null, after: { tituloId, motivo: porque } }).catch(() => {});
+    revalidar();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: erroDe(e) };
+  }
+}
+
+// ───────────── Extrato ─────────────
+
+const MAX_OFX = 3 * 1024 * 1024;
+const digitos = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "").replace(/^0+/, "");
+
+/** Importa o OFX da conta (arquivo em base64). O mesmo arquivo não entra duas vezes e a mesma
+ * linha (FITID) também não: reimportar um período que se sobrepõe só traz as linhas novas. */
+export async function importarExtrato(
+  contaBancariaId: string,
+  nomeArquivo: string,
+  base64: string,
+  entidadeId?: string,
+): Promise<{ ok: true; novas: number; repetidas: number } | { ok: false; error: string }> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.conciliar");
+  const perm = pode(ctx, "PAGO", "conciliar");
+  if (!perm.ok) return { ok: false, error: perm.erro };
+  if (typeof base64 !== "string" || base64.length > Math.ceil((MAX_OFX * 4) / 3) + 8) return { ok: false, error: "Arquivo grande demais (até 3 MB)." };
+  const bytes = Buffer.from(base64, "base64");
+  if (!bytes.length) return { ok: false, error: "Arquivo vazio." };
+  const conta = await prisma.finContaBancaria.findFirst({ where: { id: contaBancariaId, entidadeId: ctx.entidadeId, ativo: true }, select: { id: true, apelido: true, conta: true } });
+  if (!conta) return { ok: false, error: "Escolha a conta bancária." };
+  const ofx = lerOfx(decodificarOfx(new Uint8Array(bytes)));
+  if (!ofx.ok) return { ok: false, error: ofx.erro };
+  const a = digitos(ofx.conta.conta);
+  const b = digitos(conta.conta);
+  if (a && b && !a.endsWith(b) && !b.endsWith(a)) return { ok: false, error: `Este extrato é da conta ${ofx.conta.conta}, não da ${conta.apelido} (${conta.conta}).` };
+
+  const sha = createHash("sha256").update(bytes).digest("hex");
+  try {
+    const novas = await prisma.$transaction(async (tx) => {
+      const imp = await tx.finExtratoImportacao.create({
+        data: {
+          entidadeId: ctx.entidadeId,
+          contaBancariaId: conta.id,
+          formato: "OFX",
+          arquivoNome: limpar(nomeArquivo, 200) || null,
+          arquivoSha256: sha,
+          periodoInicio: ofx.inicio ? new Date(`${ofx.inicio}T00:00:00Z`) : null,
+          periodoFim: ofx.fim ? new Date(`${ofx.fim}T00:00:00Z`) : null,
+          saldoFinalBancoCentavos: ofx.saldoFinalCentavos === null ? null : BigInt(ofx.saldoFinalCentavos),
+          saldoData: ofx.saldoData ? new Date(`${ofx.saldoData}T00:00:00Z`) : ofx.fim ? new Date(`${ofx.fim}T00:00:00Z`) : null,
+          importadoPor: ctx.userId,
+        },
+        select: { id: true },
+      });
+      const r = await tx.finExtratoLinha.createMany({
+        data: ofx.linhas.map((l) => ({
+          entidadeId: ctx.entidadeId,
+          importacaoId: imp.id,
+          contaBancariaId: conta.id,
+          fitid: l.fitid,
+          data: new Date(`${l.data}T00:00:00Z`),
+          valorCentavos: BigInt(l.valorCentavos),
+          descricao: l.descricao,
+          documento: l.documento,
+        })),
+        skipDuplicates: true,
+      });
+      await tx.finExtratoImportacao.update({ where: { id: imp.id }, data: { linhasNovas: r.count } });
+      return r.count;
+    });
+    await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.extrato.importar", entity: "FinContaBancaria", entityId: conta.id, before: null, after: { arquivo: nomeArquivo, linhas: ofx.linhas.length, novas } }).catch(() => {});
+    revalidar();
+    return { ok: true, novas, repetidas: ofx.linhas.length - novas };
+  } catch (e) {
+    if (isMissingTable(e)) return { ok: false, error: "Conciliação disponível depois que a atualização do banco (B4) for aplicada." };
+    if (isUnique(e)) return { ok: false, error: "Este arquivo já foi importado nesta conta." };
+    throw e;
+  }
+}
+
+// ───────────── Tela da conciliação ─────────────
+
+export type ConciliacaoData = Awaited<ReturnType<typeof getConciliacao>>;
+
+export async function getConciliacao(contaBancariaId?: string, entidadeId?: string) {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
+  try {
+    const contas = await prisma.finContaBancaria.findMany({
+      where: { entidadeId: ctx.entidadeId, ativo: true },
+      select: { id: true, apelido: true, conta: true, saldoInicialCentavos: true, saldoInicialData: true },
+      orderBy: { apelido: "asc" },
+    });
+    const base = { ok: true as const, podeConciliar: pode(ctx, "PAGO", "conciliar").ok, podeDesfazer: pode(ctx, "CONCILIADO", "desfazer_conciliacao").ok, contas: contas.map((c) => ({ id: c.id, apelido: c.apelido, conta: c.conta })) };
+    const conta = contas.find((c) => c.id === contaBancariaId) ?? contas[0];
+    if (!conta) return { ...base, contaId: null, vazio: true as const };
+    const desde = conta.saldoInicialData;
+
+    const [linhas, movs, ultima, parcelas] = await Promise.all([
+      prisma.finExtratoLinha.findMany({
+        where: { contaBancariaId: conta.id, data: { gte: desde } },
+        select: {
+          id: true,
+          data: true,
+          valorCentavos: true,
+          descricao: true,
+          documento: true,
+          status: true,
+          ignoradaMotivo: true,
+          conciliacoes: { where: { desfeitaEm: null }, select: { id: true, regra: true, createdAt: true, movimento: { select: { tipo: true, descricao: true } } } },
+        },
+        orderBy: [{ data: "asc" }, { id: "asc" }],
+        take: 5000,
+      }),
+      prisma.finMovimento.findMany({
+        where: { contaBancariaId: conta.id, dataCaixa: { gte: desde } },
+        select: {
+          id: true,
+          tipo: true,
+          dataCaixa: true,
+          valorCentavos: true,
+          descricao: true,
+          estornoDeId: true,
+          estorno: { select: { id: true } },
+          conciliacoes: { where: { desfeitaEm: null }, select: { id: true } },
+          parcela: { select: { titulo: { select: { descricao: true, contraparte: { select: { nome: true } } } } } },
+        },
+        take: 5000,
+      }),
+      prisma.finExtratoImportacao.findFirst({
+        where: { contaBancariaId: conta.id, saldoFinalBancoCentavos: { not: null } },
+        orderBy: [{ saldoData: "desc" }, { createdAt: "desc" }],
+        select: { arquivoNome: true, saldoData: true, saldoFinalBancoCentavos: true, createdAt: true },
+      }),
+      prisma.finParcela.findMany({
+        where: { status: { in: ["ABERTA", "PARCIAL"] }, titulo: { entidadeId: ctx.entidadeId, natureza: "PAGAR", etapa: { in: ["APROVADO", "AGENDADO"] } } },
+        select: {
+          id: true,
+          vencimento: true,
+          valorCentavos: true,
+          movimentos: { where: { tipo: { in: ["BAIXA", "ESTORNO"] } }, select: { principalCentavos: true } },
+          titulo: { select: { descricao: true, contraparte: { select: { nome: true } } } },
+        },
+        take: 2000,
+      }),
+    ]);
+
+    // Movimento estornado e o próprio estorno se anulam: não pedem extrato.
+    const neutro = (m: (typeof movs)[number]) => !!m.estorno || !!m.estornoDeId;
+    const rotuloMov = (m: (typeof movs)[number]) =>
+      m.parcela ? [m.parcela.titulo.descricao, m.parcela.titulo.contraparte?.nome].filter(Boolean).join(" · ") : `${m.tipo === "TARIFA" ? "Tarifa" : "Avulso"}: ${m.descricao ?? ""}`.trim();
+    const movAbertos = movs.filter((m) => !neutro(m) && !m.conciliacoes.length);
+    const parcelasAbertas = parcelas
+      .map((p) => ({
+        id: p.id,
+        vencimento: ymd(p.vencimento),
+        saldoCentavos: saldoParcela(Number(p.valorCentavos), p.movimentos.map((x) => ({ principalCentavos: Number(x.principalCentavos ?? 0) }))),
+        contraparte: p.titulo.contraparte?.nome ?? null,
+        descricao: p.titulo.descricao,
+      }))
+      .filter((p) => p.saldoCentavos > 0);
+
+    const pendentes = linhas.filter((l) => l.status === "PENDENTE" || l.status === "SUGERIDA");
+    const sugestoes = sugerirCasamentos(
+      pendentes.map((l) => ({ id: l.id, data: ymd(l.data), valorCentavos: Number(l.valorCentavos), descricao: l.descricao })),
+      movAbertos.map((m) => ({ id: m.id, dataCaixa: ymd(m.dataCaixa), valorCentavos: Number(m.valorCentavos) })),
+      parcelasAbertas,
+    );
+    const sugPorLinha = new Map(sugestoes.map((s) => [s.linhaId, s]));
+    const movPorId = new Map(movAbertos.map((m) => [m.id, m]));
+    const parPorId = new Map(parcelasAbertas.map((p) => [p.id, p]));
+
+    const prova = ultima?.saldoData
+      ? provaDiferenca({
+          saldoInicialCentavos: Number(conta.saldoInicialCentavos),
+          ate: ymd(ultima.saldoData),
+          saldoBancoCentavos: ultima.saldoFinalBancoCentavos === null ? null : Number(ultima.saldoFinalBancoCentavos),
+          movimentos: movs.map((m) => ({ valorCentavos: Number(m.valorCentavos), data: ymd(m.dataCaixa), conciliado: neutro(m) || m.conciliacoes.length > 0 })),
+          linhas: linhas.map((l) => ({ valorCentavos: Number(l.valorCentavos), data: ymd(l.data), status: l.status })),
+        })
+      : null;
+
+    return {
+      ...base,
+      contaId: conta.id,
+      vazio: false as const,
+      saldoInicial: { centavos: Number(conta.saldoInicialCentavos), data: ymd(conta.saldoInicialData) },
+      ultimaImportacao: ultima ? { arquivo: ultima.arquivoNome, saldoData: ultima.saldoData ? ymd(ultima.saldoData) : null, em: ultima.createdAt.toISOString() } : null,
+      prova,
+      pendentes: pendentes.slice(0, 1000).map((l) => {
+        const s = sugPorLinha.get(l.id);
+        const alvo = s ? (s.tipo === "MOVIMENTO" ? movPorId.get(s.alvoId) : parPorId.get(s.alvoId)) : undefined;
+        return {
+          id: l.id,
+          data: ymd(l.data),
+          valorCentavos: Number(l.valorCentavos),
+          descricao: l.descricao,
+          documento: l.documento,
+          sugestao:
+            s && alvo
+              ? {
+                  tipo: s.tipo,
+                  alvoId: s.alvoId,
+                  confiancaBp: s.confiancaBp,
+                  rotulo: s.tipo === "MOVIMENTO" ? `Pagamento lançado: ${rotuloMov(alvo as (typeof movs)[number])}` : `Pagar a conta: ${[(alvo as (typeof parcelasAbertas)[number]).descricao, (alvo as (typeof parcelasAbertas)[number]).contraparte].filter(Boolean).join(" · ")}, vence ${(alvo as (typeof parcelasAbertas)[number]).vencimento.split("-").reverse().join("/")}`,
+                }
+              : null,
+        };
+      }),
+      // Opções para casar à mão: lançamentos sem extrato e contas em aberto.
+      candidatos: {
+        movimentos: movAbertos.map((m) => ({ id: m.id, data: ymd(m.dataCaixa), valorCentavos: Number(m.valorCentavos), rotulo: rotuloMov(m) })),
+        parcelas: parcelasAbertas.map((p) => ({ id: p.id, vencimento: p.vencimento, faltaCentavos: p.saldoCentavos, rotulo: [p.descricao, p.contraparte].filter(Boolean).join(" · ") })),
+      },
+      conciliadas: linhas
+        .filter((l) => l.status === "CONCILIADA" || l.status === "IGNORADA")
+        .slice(-200)
+        .reverse()
+        .map((l) => ({
+          id: l.id,
+          data: ymd(l.data),
+          valorCentavos: Number(l.valorCentavos),
+          descricao: l.descricao,
+          status: l.status as "CONCILIADA" | "IGNORADA",
+          com: l.status === "IGNORADA" ? `Ignorada: ${l.ignoradaMotivo ?? ""}` : (l.conciliacoes[0]?.movimento.descricao ?? "—"),
+        })),
+    };
+  } catch (e) {
+    if (isMissingTable(e)) return { ok: false as const, reason: "migration" as const };
+    throw e;
+  }
+}
+
+// ───────────── Conciliar ─────────────
+
+export type CasarItem = { linhaId: string; tipo: "MOVIMENTO" | "PARCELA"; alvoId: string; confiancaBp?: number | null; manual?: boolean };
+
+/** Confirma pares (um ou em lote). PARCELA = a conta ainda não foi paga no Conecta: a linha do
+ * extrato vira o pagamento (valor e data do banco) e já entra conciliada. */
+export async function conciliar(itens: CasarItem[], entidadeId?: string): Promise<{ ok: true; feitos: number; erros: string[] } | { ok: false; error: string }> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.conciliar");
+  const perm = pode(ctx, "PAGO", "conciliar");
+  if (!perm.ok) return { ok: false, error: perm.erro };
+  if (!Array.isArray(itens) || !itens.length || itens.length > 300) return { ok: false, error: "Nada para conciliar." };
+  let feitos = 0;
+  const erros: string[] = [];
+  for (const it of itens) {
+    const regra = it.manual ? "MANUAL" : "VALOR_DATA";
+    const conf = typeof it.confiancaBp === "number" ? Math.max(0, Math.min(10000, Math.round(it.confiancaBp))) : null;
+    try {
+      await prisma.$transaction(async (tx) => {
+        if (it.tipo === "MOVIMENTO") return conciliarNaTx(tx, ctx, String(it.linhaId), String(it.alvoId), regra, conf);
+        const linha = await tx.finExtratoLinha.findFirst({ where: { id: String(it.linhaId), entidadeId: ctx.entidadeId }, select: { id: true, status: true, data: true, valorCentavos: true, contaBancariaId: true, descricao: true } });
+        if (!linha) throw new Recusa("Linha do extrato não encontrada.");
+        if (linha.status === "CONCILIADA") throw new Recusa("Esta linha já foi conciliada.");
+        if (linha.valorCentavos >= BigInt(0)) throw new Recusa("Entrada no banco não paga conta a pagar.");
+        const r = await baixarNaTx(tx, ctx, {
+          parcelaId: String(it.alvoId),
+          contaBancariaId: linha.contaBancariaId,
+          data: ymd(linha.data),
+          pago: Number(-linha.valorCentavos),
+          desconto: 0,
+          juros: 0,
+          multa: 0,
+          origem: "EXTRATO",
+          origemId: linha.id,
+        });
+        await conciliarNaTx(tx, ctx, linha.id, r.movimentoId, regra, conf);
+      });
+      feitos++;
+    } catch (e) {
+      if (isMissingTable(e)) return { ok: false, error: "Conciliação disponível depois que a atualização do banco (B4) for aplicada." };
+      erros.push(erroDe(e));
+    }
+  }
+  if (feitos) {
+    await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.conciliar", entity: "FinExtratoLinha", entityId: String(itens[0].linhaId), before: null, after: { feitos, erros: erros.length } }).catch(() => {});
+    revalidar();
+  }
+  return { ok: true, feitos, erros };
+}
+
+/** Linha do banco sem conta no Conecta (tarifa, IOF, entrada avulsa): vira o movimento e já concilia. */
+export async function lancarDaLinha(linhaId: string, tipo: "TARIFA" | "AJUSTE", descricao: string, entidadeId?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.conciliar");
+  const perm = pode(ctx, "PAGO", "conciliar");
+  if (!perm.ok) return { ok: false, error: perm.erro };
+  if (tipo !== "TARIFA" && tipo !== "AJUSTE") return { ok: false, error: "Tipo inválido." };
+  try {
+    await prisma.$transaction(async (tx) => {
+      const linha = await tx.finExtratoLinha.findFirst({ where: { id: linhaId, entidadeId: ctx.entidadeId }, select: { id: true, status: true, data: true, valorCentavos: true, contaBancariaId: true, descricao: true } });
+      if (!linha) throw new Recusa("Linha do extrato não encontrada.");
+      if (linha.status === "CONCILIADA") throw new Recusa("Esta linha já foi conciliada.");
+      if (tipo === "TARIFA" && linha.valorCentavos > BigInt(0)) throw new Recusa("Tarifa é saída: esta linha é uma entrada.");
+      const mov = await tx.finMovimento.create({
+        data: {
+          entidadeId: ctx.entidadeId,
+          contaBancariaId: linha.contaBancariaId,
+          dataCaixa: linha.data,
+          tipo,
+          valorCentavos: linha.valorCentavos,
+          descricao: limpar(descricao, 200) || linha.descricao || (tipo === "TARIFA" ? "Tarifa bancária" : "Lançamento avulso"),
+          origem: "EXTRATO",
+          origemId: linha.id,
+          criadoPor: ctx.userId,
+        },
+        select: { id: true },
+      });
+      await conciliarNaTx(tx, ctx, linha.id, mov.id, "MANUAL", null);
+    });
+    revalidar();
+    return { ok: true };
+  } catch (e) {
+    if (isMissingTable(e)) return { ok: false, error: "Conciliação disponível depois que a atualização do banco (B4) for aplicada." };
+    return { ok: false, error: erroDe(e) };
+  }
+}
+
+/** Linha que não é da empresa (duplicada pelo banco, lançamento já desfeito no mesmo dia). */
+export async function ignorarLinha(linhaId: string, motivo: string, entidadeId?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.conciliar");
+  const perm = pode(ctx, "PAGO", "conciliar");
+  if (!perm.ok) return { ok: false, error: perm.erro };
+  const porque = limpar(motivo, 300);
+  if (!porque) return { ok: false, error: "Diga por que a linha fica de fora." };
+  const u = await prisma.finExtratoLinha.updateMany({ where: { id: linhaId, entidadeId: ctx.entidadeId, status: { in: ["PENDENTE", "SUGERIDA"] } }, data: { status: "IGNORADA", ignoradaMotivo: porque } });
+  if (!u.count) return { ok: false, error: "Linha não encontrada ou já tratada." };
+  await prisma.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "CONCILIACAO", alvoId: linhaId, evento: "ignorar", papel: ctx.papel, userId: ctx.userId, motivo: porque } });
+  revalidar();
+  return { ok: true };
+}
+
+/** Desfaz a conciliação (ou volta a linha ignorada). O pagamento continua lançado; se não houve,
+ * estorne em Contas a pagar. */
+export async function desfazerConciliacao(linhaId: string, entidadeId?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.conciliar");
+  try {
+    await prisma.$transaction(async (tx) => {
+      const linha = await tx.finExtratoLinha.findFirst({
+        where: { id: linhaId, entidadeId: ctx.entidadeId },
+        select: { id: true, status: true, conciliacoes: { where: { desfeitaEm: null }, select: { id: true, movimento: { select: { tipo: true, parcela: { select: { tituloId: true } } } } } } },
+      });
+      if (!linha) throw new Recusa("Linha do extrato não encontrada.");
+      if (linha.status === "IGNORADA") {
+        const p = pode(ctx, "PAGO", "conciliar");
+        if (!p.ok) throw new Recusa(p.erro);
+        await tx.finExtratoLinha.update({ where: { id: linha.id }, data: { status: "PENDENTE", ignoradaMotivo: null } });
+        return;
+      }
+      const p = pode(ctx, "CONCILIADO", "desfazer_conciliacao");
+      if (!p.ok) throw new Recusa(p.erro);
+      const c = linha.conciliacoes[0];
+      if (!c) throw new Recusa("Esta linha não está conciliada.");
+      await tx.finConciliacao.update({ where: { id: c.id }, data: { desfeitaEm: new Date(), desfeitaPor: ctx.userId } });
+      await tx.finExtratoLinha.update({ where: { id: linha.id }, data: { status: "PENDENTE" } });
+      const tituloId = c.movimento.tipo === "BAIXA" ? c.movimento.parcela?.tituloId : undefined;
+      if (tituloId) {
+        const t = await tx.finTitulo.findUnique({ where: { id: tituloId }, select: { etapa: true, versao: true } });
+        if (t?.etapa === "CONCILIADO") {
+          await tx.finTitulo.updateMany({ where: { id: tituloId, versao: t.versao }, data: { etapa: "PAGO", versao: { increment: 1 } } });
+          await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: tituloId, evento: "desfazer_conciliacao", de: "CONCILIADO", para: "PAGO", papel: ctx.papel, userId: ctx.userId } });
+        }
+      }
+    });
+    await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.desfazer_conciliacao", entity: "FinExtratoLinha", entityId: linhaId, before: null, after: null }).catch(() => {});
+    revalidar();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: erroDe(e) };
+  }
+}

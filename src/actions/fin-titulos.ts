@@ -11,6 +11,8 @@ import { arvoreCentros, ROTULO_TIPO_CONTRAPARTE, type TipoCentro, type TipoContr
 import { grade, type LinhaRateio } from "@/lib/fin/rateio";
 import { lerBoleto } from "@/lib/fin/boleto";
 import { acoesPossiveis, ALCADA_PADRAO, aoEnviar, precisa2fa, transicao, ETAPAS_PAGAR, type Alcada, type EtapaPagar, type EventoPagar } from "@/lib/fin/workflow";
+import { saldoParcela } from "@/lib/fin/baixa";
+import type { FinRole } from "@/lib/fin/fin-permissions";
 
 /** Contas a pagar (B2): título com rateio por % ou valor e competência dividida em meses,
  * etapas pela regra pura de workflow.ts, alçada por entidade e o histórico em fin_eventos. */
@@ -75,11 +77,13 @@ export async function getContasPagar(entidadeId?: string) {
         take: 300,
         include: {
           contraparte: { select: { nome: true } },
-          parcelas: { orderBy: { numero: "asc" }, select: { vencimento: true, forma: true, linhaDigitavel: true } },
+          parcelas: { orderBy: { numero: "asc" }, select: { id: true, vencimento: true, forma: true, linhaDigitavel: true, valorCentavos: true } },
           rateios: { orderBy: { ordem: "asc" }, select: { contaId: true, centroCustoId: true, percentualBp: true, valorCentavos: true, conta: { select: { codigo: true, nome: true } } } },
         },
       }),
     ]);
+    // Pagamentos (B4) em consulta à parte: sem a migration da B4, a tela segue sem o botão Pagar.
+    const pagamentos = await pagamentosDe(ctx.entidadeId, titulos.flatMap((t) => t.parcelas.map((p) => p.id)));
     // Plano próprio da empresa, se houver; senão o modelo.
     const temProprio = plano.some((p) => p.entidadeId === ctx.entidadeId);
     const contas = plano.filter((p) => (temProprio ? p.entidadeId === ctx.entidadeId : p.entidadeId === null)).map(({ id, codigo, nome }) => ({ id, codigo, nome }));
@@ -91,6 +95,8 @@ export async function getContasPagar(entidadeId?: string) {
       semEscritorio,
       podeLancar: ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio),
       podeConfigurarAlcada: ctx.papel === "SOCIO" || ctx.papel === "GESTOR",
+      pagamentoDisponivel: pagamentos.disponivel,
+      contasBancarias: pagamentos.contas,
       alcada,
       contas,
       centros: arvore.filter((c) => c.ativo).map((c) => ({ id: c.id, caminho: c.caminho })),
@@ -126,6 +132,7 @@ export async function getContasPagar(entidadeId?: string) {
           acoes: acoesPossiveis(etapa, ctx.papel, { semEscritorio, socioAprova: alcada.socioAprova }),
           editavel: (etapa === "RASCUNHO" || etapa === "REJEITADO") && (ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio)),
           precisa2fa: precisa2fa(valor, alcada),
+          ...pagamentoDoTitulo(t.parcelas[0], pagamentos, etapa, ctx.papel, semEscritorio),
         };
       }),
     };
@@ -136,6 +143,49 @@ export async function getContasPagar(entidadeId?: string) {
 }
 
 type LinhaModelo = { contaId: string; centroCustoId: string | null; bp: number | null; valor: number | null };
+
+type BaixaVista = { id: string; data: string; pagoCentavos: number; principalCentavos: number; contaBancaria: string; conciliado: boolean };
+type Pagamentos = { disponivel: boolean; contas: { id: string; apelido: string }[]; porParcela: Map<string, BaixaVista[]> };
+
+/** Baixas vivas (não estornadas) de cada parcela, e as contas bancárias para pagar. */
+async function pagamentosDe(entidadeId: string, parcelaIds: string[]): Promise<Pagamentos> {
+  try {
+    const [contas, movs] = await Promise.all([
+      prisma.finContaBancaria.findMany({ where: { entidadeId, ativo: true }, select: { id: true, apelido: true }, orderBy: { apelido: "asc" } }),
+      parcelaIds.length
+        ? prisma.finMovimento.findMany({
+            where: { entidadeId, parcelaId: { in: parcelaIds }, tipo: "BAIXA", estorno: { is: null } },
+            select: { id: true, parcelaId: true, dataCaixa: true, valorCentavos: true, principalCentavos: true, conta: { select: { apelido: true } }, conciliacoes: { where: { desfeitaEm: null }, select: { id: true } } },
+            orderBy: { dataCaixa: "asc" },
+          })
+        : [],
+    ]);
+    const porParcela = new Map<string, BaixaVista[]>();
+    for (const m of movs) {
+      const lista = porParcela.get(m.parcelaId!) ?? [];
+      lista.push({ id: m.id, data: ymd(m.dataCaixa), pagoCentavos: -Number(m.valorCentavos), principalCentavos: Number(m.principalCentavos ?? 0), contaBancaria: m.conta.apelido, conciliado: m.conciliacoes.length > 0 });
+      porParcela.set(m.parcelaId!, lista);
+    }
+    return { disponivel: true, contas, porParcela };
+  } catch (e) {
+    if (isMissingTable(e)) return { disponivel: false, contas: [], porParcela: new Map() };
+    throw e;
+  }
+}
+
+function pagamentoDoTitulo(parcela: { id: string; valorCentavos: bigint } | undefined, pg: Pagamentos, etapa: EtapaPagar, papel: FinRole, semEscritorio: boolean) {
+  const baixas = parcela ? (pg.porParcela.get(parcela.id) ?? []) : [];
+  const faltaCentavos = parcela ? saldoParcela(Number(parcela.valorCentavos), baixas) : 0;
+  const pode = (evento: EventoPagar, de: EtapaPagar) => transicao({ etapa: de, evento, papel, ctx: { semEscritorio } }).ok;
+  return {
+    parcelaId: parcela?.id ?? null,
+    faltaCentavos,
+    baixas,
+    podePagar: pg.disponivel && !!parcela && faltaCentavos > 0 && (etapa === "APROVADO" || etapa === "AGENDADO") && pode("pagar", etapa),
+    // Estorno do último pagamento ainda não conciliado (o conciliado se desfaz na Conciliação).
+    podeEstornar: baixas.some((b) => !b.conciliado) && etapa !== "CONCILIADO" && pode("estornar_pagamento", "PAGO"),
+  };
+}
 
 // ───────────── Gravar ─────────────
 

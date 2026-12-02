@@ -2071,6 +2071,10 @@ model FinEntidade {
   eventos         FinEvento[]
   alcada          FinAlcada?
   documentos      FinDocumento[]
+  movimentos      FinMovimento[]
+  extratos        FinExtratoImportacao[]
+  extratoLinhas   FinExtratoLinha[]
+  conciliacoes    FinConciliacao[]
 
   @@index([escritorioId])
   @@index([grupoId])
@@ -2456,7 +2460,10 @@ model FinContaBancaria {
   createdAt            DateTime @default(now()) @map("created_at")
   updatedAt            DateTime @updatedAt @map("updated_at")
 
-  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  entidade      FinEntidade            @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  movimentos    FinMovimento[]
+  extratos      FinExtratoImportacao[]
+  extratoLinhas FinExtratoLinha[]
 
   @@unique([entidadeId, apelido])
   @@map("fin_contas_bancarias")
@@ -2556,7 +2563,8 @@ model FinParcela {
   /// ABERTA | PARCIAL | QUITADA | CANCELADA
   status         String   @default("ABERTA")
 
-  titulo FinTitulo @relation(fields: [tituloId], references: [id], onDelete: Cascade)
+  titulo     FinTitulo      @relation(fields: [tituloId], references: [id], onDelete: Cascade)
+  movimentos FinMovimento[]
 
   @@unique([tituloId, numero])
   @@index([vencimento])
@@ -2652,11 +2660,132 @@ model FinDocumento {
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
-  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
-  titulo   FinTitulo?  @relation(fields: [tituloId], references: [id], onDelete: SetNull)
+  entidade    FinEntidade    @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  titulo      FinTitulo?     @relation(fields: [tituloId], references: [id], onDelete: SetNull)
+  comprovante FinMovimento[]
 
   @@unique([entidadeId, sha256])
   @@index([entidadeId, status, createdAt])
   @@index([tituloId])
   @@map("fin_documentos")
+}
+
+/// Movimento de caixa (B4, §6): o que de fato entrou ou saiu da conta bancária. Só acrescenta:
+/// corrige-se com ESTORNO (valor e principal com sinal trocado). Valor: + entra, − sai.
+model FinMovimento {
+  id                     String   @id @default(cuid())
+  entidadeId             String   @map("entidade_id")
+  contaBancariaId        String   @map("conta_bancaria_id")
+  dataCaixa              DateTime @map("data_caixa") @db.Date
+  /// BAIXA | TRANSFERENCIA | TARIFA | ANTECIPACAO | AJUSTE | ESTORNO | ADIANTAMENTO
+  tipo                   String
+  valorCentavos          BigInt   @map("valor_centavos")
+  parcelaId              String?  @map("parcela_id")
+  /// Quanto abate da parcela (pago + desconto − juros − multa).
+  principalCentavos      BigInt?  @map("principal_centavos")
+  jurosCentavos          BigInt   @default(0) @map("juros_centavos")
+  multaCentavos          BigInt   @default(0) @map("multa_centavos")
+  descontoCentavos       BigInt   @default(0) @map("desconto_centavos")
+  taxaCentavos           BigInt   @default(0) @map("taxa_centavos")
+  transferenciaParId     String?  @map("transferencia_par_id")
+  estornoDeId            String?  @unique @map("estorno_de_id")
+  comprovanteDocumentoId String?  @map("comprovante_documento_id")
+  descricao              String?
+  /// CONECTA | EXTRATO (nasceu da linha do extrato) | NIBO
+  origem                 String   @default("CONECTA")
+  origemId               String?  @map("origem_id")
+  criadoPor              String?  @map("criado_por")
+  createdAt              DateTime @default(now()) @map("created_at")
+
+  entidade     FinEntidade      @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  conta        FinContaBancaria @relation(fields: [contaBancariaId], references: [id], onDelete: Restrict)
+  parcela      FinParcela?      @relation(fields: [parcelaId], references: [id], onDelete: Restrict)
+  estornoDe    FinMovimento?    @relation("FinMovimentoEstorno", fields: [estornoDeId], references: [id], onDelete: Restrict)
+  estorno      FinMovimento?    @relation("FinMovimentoEstorno")
+  comprovante  FinDocumento?    @relation(fields: [comprovanteDocumentoId], references: [id], onDelete: SetNull)
+  conciliacoes FinConciliacao[]
+
+  @@unique([entidadeId, origem, origemId])
+  @@index([contaBancariaId, dataCaixa])
+  @@index([parcelaId])
+  @@map("fin_movimentos")
+}
+
+/// Um arquivo de extrato importado (OFX). O saldo final do banco é a base da prova "diferença = 0".
+model FinExtratoImportacao {
+  id                      String    @id @default(cuid())
+  entidadeId              String    @map("entidade_id")
+  contaBancariaId         String    @map("conta_bancaria_id")
+  /// OFX | CSV | PDF | NIBO | API
+  formato                 String
+  arquivoNome             String?   @map("arquivo_nome")
+  arquivoSha256           String    @map("arquivo_sha256")
+  periodoInicio           DateTime? @map("periodo_inicio") @db.Date
+  periodoFim              DateTime? @map("periodo_fim") @db.Date
+  saldoFinalBancoCentavos BigInt?   @map("saldo_final_banco_centavos")
+  saldoData               DateTime? @map("saldo_data") @db.Date
+  linhasNovas             Int       @default(0) @map("linhas_novas")
+  importadoPor            String?   @map("importado_por")
+  createdAt               DateTime  @default(now()) @map("created_at")
+
+  entidade FinEntidade       @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  conta    FinContaBancaria  @relation(fields: [contaBancariaId], references: [id], onDelete: Cascade)
+  linhas   FinExtratoLinha[]
+
+  @@unique([contaBancariaId, arquivoSha256])
+  @@map("fin_extrato_importacoes")
+}
+
+/// Linha do extrato. O FITID do banco impede a mesma linha de entrar duas vezes.
+model FinExtratoLinha {
+  id              String   @id @default(cuid())
+  entidadeId      String   @map("entidade_id")
+  importacaoId    String   @map("importacao_id")
+  contaBancariaId String   @map("conta_bancaria_id")
+  fitid           String
+  data            DateTime @db.Date
+  valorCentavos   BigInt   @map("valor_centavos")
+  descricao       String?
+  documento       String?
+  /// PENDENTE | SUGERIDA | CONCILIADA | IGNORADA
+  status          String   @default("PENDENTE")
+  ignoradaMotivo  String?  @map("ignorada_motivo")
+  /// Regra que sugeriu (B4b).
+  regraId         String?  @map("regra_id")
+
+  entidade     FinEntidade          @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  importacao   FinExtratoImportacao @relation(fields: [importacaoId], references: [id], onDelete: Cascade)
+  conta        FinContaBancaria     @relation(fields: [contaBancariaId], references: [id], onDelete: Cascade)
+  conciliacoes FinConciliacao[]
+
+  @@unique([contaBancariaId, fitid])
+  @@index([contaBancariaId, status, data])
+  @@map("fin_extrato_linhas")
+}
+
+/// Par linha do extrato ↔ movimento. Desfazer grava desfeitaEm (não apaga). Uma conciliação
+/// ativa por linha e por movimento (índices parciais na migration).
+model FinConciliacao {
+  id             String    @id @default(cuid())
+  entidadeId     String    @map("entidade_id")
+  grupoId        String    @map("grupo_id")
+  extratoLinhaId String    @map("extrato_linha_id")
+  movimentoId    String    @map("movimento_id")
+  /// REFERENCIA | VALOR_DATA | TRANSPOSICAO | AGRUPAMENTO | REGRA | MANUAL | IA
+  regra          String
+  confiancaBp    Int?      @map("confianca_bp")
+  preparadoPor   String?   @map("preparado_por")
+  revisadoPor    String?   @map("revisado_por")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  desfeitaEm     DateTime? @map("desfeita_em")
+  desfeitaPor    String?   @map("desfeita_por")
+
+  entidade  FinEntidade     @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  linha     FinExtratoLinha @relation(fields: [extratoLinhaId], references: [id], onDelete: Cascade)
+  movimento FinMovimento    @relation(fields: [movimentoId], references: [id], onDelete: Cascade)
+
+  @@index([grupoId])
+  @@index([extratoLinhaId])
+  @@index([movimentoId])
+  @@map("fin_conciliacoes")
 }
