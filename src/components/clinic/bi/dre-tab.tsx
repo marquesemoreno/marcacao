@@ -3,6 +3,7 @@ import { formatCurrency } from "@/lib/format";
 import type { Dre, DreSection } from "@/lib/fin/dre";
 import Link from "next/link";
 import { AccountMappingEditor } from "./account-mapping-editor";
+import { LancarFaltantesDre } from "./contas-obrigatorias";
 import { DreCompareView } from "./dre-compare-view";
 import { BridgeProblem, MonthPicker, basePathOf, biCard as card, monthLabel, type FinScope } from "./shared";
 
@@ -12,10 +13,10 @@ const tone = (centavos: number) => (centavos < 0 ? "text-rose-700 dark:text-rose
 
 /** Relatórios › DRE: resultado do mês pelo plano de contas padrão (modelo Sinergia), a partir
  * do plano de contas do sistema da clínica classificado pela gestão. Só leitura do ERP. */
-export async function DreTab({ month, meses, scope }: { month?: string; meses?: string; scope?: FinScope }) {
+export async function DreTab({ month, meses, scope, arbitrado = false }: { month?: string; meses?: string; scope?: FinScope; arbitrado?: boolean }) {
   const basePath = basePathOf(scope);
   if (meses) return <DreCompareView month={month} meses={meses} scope={scope} modeSwitch={<ModeSwitch comparar month={month} basePath={basePath} />} />;
-  const data = await getOwnerDre(month ?? "", scope?.entidadeId);
+  const data = await getOwnerDre(month ?? "", scope?.entidadeId, arbitrado);
   const head = (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="space-y-1">
@@ -57,6 +58,24 @@ export async function DreTab({ month, meses, scope }: { month?: string; meses?: 
           {pendentes.length} conta(s) do sistema ainda sem classificação, somando {brl(Math.abs(dre.naoClassificado.centavos))}. O resultado abaixo
           não inclui essas contas. <a href="#classificar" className="font-semibold underline">Classificar agora</a>
         </p>
+      )}
+      {data.obrigatorias && (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+          {data.arbitrado ? (
+            <span>
+              <strong>DRE arbitrada:</strong> inclui {brl(data.obrigatorias.totalCentavos)} de contas obrigatórias ainda não lançadas, pelo valor médio (
+              {data.obrigatorias.faltantes.map((f) => f.nome).join(", ")}).
+            </span>
+          ) : (
+            <span>
+              Faltou lançar neste mês: {data.obrigatorias.faltantes.map((f) => `${f.nome} (${brl(f.valorCentavos)})`).join(", ")}. O resultado abaixo está sem elas.
+            </span>
+          )}
+          <Link href={`${basePath}?aba=dre&mes=${data.month}${data.arbitrado ? "" : "&arbitrado=1"}`} className="font-semibold underline">
+            {data.arbitrado ? "Ver só o lançado" : "Ver DRE arbitrada"}
+          </Link>
+          <LancarFaltantesDre mes={data.month} entidadeId={scope?.entidadeId} />
+        </div>
       )}
       <DreTable dre={dre} />
       {(conecta.lancadoCentavos > 0 || conecta.previstoCentavos > 0) && (

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, CalendarClock, CheckCheck, HelpCircle, Inbox, Landmark, LineChart, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarClock, CheckCheck, ClipboardList, HelpCircle, Inbox, Landmark, LineChart, Wallet } from "lucide-react";
 import { formatBRL } from "@/lib/fin/money";
 import { FIN_BASE } from "./secoes";
 
@@ -15,6 +15,7 @@ type Resumo = {
   emAberto: Soma;
   semEscritorio: boolean;
   espera?: { quantidade: number; valorCentavos: number; maisAntigoDias: number | null };
+  obrigatorias?: { faltam: number; atrasadas: number; valorCentavos: number; nomes: string[] } | null;
 };
 
 const contas = (n: number) => (n === 1 ? "1 conta" : `${n} contas`);
@@ -99,6 +100,16 @@ export function FinanceiroInicio({ resumo }: { resumo: Resumo | null }) {
               valor={formatBRL(resumo.espera.valorCentavos)}
               detalhe={`${resumo.espera.quantidade === 1 ? "1 valor" : `${resumo.espera.quantidade} valores`} do extrato sem dono${resumo.espera.maisAntigoDias ? `, o mais antigo há ${resumo.espera.maisAntigoDias} dias` : ""}`}
               alerta
+            />
+          )}
+          {resumo.obrigatorias && resumo.obrigatorias.faltam > 0 && (
+            <Cartao
+              href={`${FIN_BASE}?aba=cadastros#obrigatorias`}
+              icon={ClipboardList}
+              titulo="Faltou lançar este mês"
+              valor={formatBRL(resumo.obrigatorias.valorCentavos)}
+              detalhe={`${resumo.obrigatorias.nomes.slice(0, 3).join(", ")}${resumo.obrigatorias.faltam > 3 ? ` e mais ${resumo.obrigatorias.faltam - 3}` : ""}${resumo.obrigatorias.atrasadas ? ` · ${resumo.obrigatorias.atrasadas} já passou do vencimento` : ""} (valor médio)`}
+              alerta={resumo.obrigatorias.atrasadas > 0}
             />
           )}
         </div>

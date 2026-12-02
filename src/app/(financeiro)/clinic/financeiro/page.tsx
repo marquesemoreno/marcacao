@@ -35,7 +35,7 @@ const TEXTOS: Record<SecaoFin, { titulo: string; subtitulo: string; carregando: 
 const APELIDOS: Record<string, SecaoFin> = { financeiro: "fluxo" };
 
 /** Módulo Financeiro (01/12/2026): saiu de Relatórios e ganhou menu próprio, no jeito de um sistema financeiro. */
-export default async function FinanceiroPage({ searchParams }: { searchParams: Promise<{ aba?: string; mes?: string; meses?: string; conta?: string }> }) {
+export default async function FinanceiroPage({ searchParams }: { searchParams: Promise<{ aba?: string; mes?: string; meses?: string; conta?: string; arbitrado?: string }> }) {
   const sp = await searchParams;
   if (!(await currentUserCan("financeiro"))) return <ManagerOnly />;
   if (sp.aba && APELIDOS[sp.aba]) {
@@ -52,7 +52,7 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
       {secao === "inicio" ? (
         <FinanceiroInicio resumo={resumo?.ok ? resumo : null} />
       ) : (
-        <Suspense key={`${secao}-${sp.mes ?? ""}-${sp.meses ?? ""}-${sp.conta ?? ""}`} fallback={<p className="text-sm text-slate-500">{t.carregando}</p>}>
+        <Suspense key={`${secao}-${sp.mes ?? ""}-${sp.meses ?? ""}-${sp.conta ?? ""}-${sp.arbitrado ?? ""}`} fallback={<p className="text-sm text-slate-500">{t.carregando}</p>}>
           {secao === "caixa" ? (
             <ContasPagarTab modo="caixa" />
           ) : secao === "pagar" ? (
@@ -62,7 +62,7 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
           ) : secao === "fluxo" ? (
             <FinanceTab month={sp.mes} />
           ) : secao === "dre" ? (
-            <DreTab month={sp.mes} meses={sp.meses} />
+            <DreTab month={sp.mes} meses={sp.meses} arbitrado={sp.arbitrado === "1"} />
           ) : secao === "notas" ? (
             <FiscalNotas />
           ) : secao === "fiscal" ? (

@@ -10,6 +10,8 @@ import { buildDre, parseBridgeDreLines } from "@/lib/fin/dre";
 import { accountsToClassify, validateMappingCode } from "@/lib/fin/account-mapping";
 import { compareDre, monthsEnding } from "@/lib/fin/dre-compare";
 import { linhasDosTitulos } from "@/lib/fin/dre-titulos";
+import { linhasArbitradas } from "@/lib/fin/obrigatorias";
+import { faltantesDaEntidade } from "@/lib/fin/obrigatorias-server";
 
 /** Mês AAAA-MM → primeiro e último dia. */
 function monthRange(month: string) {
@@ -55,9 +57,20 @@ async function titulosPorMes(clinicId: string, meses: string[]) {
   }
 }
 
+/** Contas obrigatórias que não apareceram no mês e a DRE "arbitrada" (com o valor médio delas). */
+async function obrigatoriasDoMes(clinicId: string, mes: string) {
+  const ent = await prisma.finEntidade.findUnique({ where: { clinicId }, select: { id: true } }).catch(() => null);
+  if (!ent) return null;
+  const f = await faltantesDaEntidade(ent.id, mes).catch(() => null);
+  if (!f || !f.faltantes.length) return null;
+  const contas = await prisma.finPlanoConta.findMany({ where: { id: { in: f.faltantes.map((o) => o.contaId) } }, select: { id: true, codigo: true } });
+  const arbitrado = linhasArbitradas(f.faltantes, Object.fromEntries(contas.map((c) => [c.id, c.codigo])));
+  return { faltantes: f.faltantes.map((o) => ({ nome: o.nome, valorCentavos: o.valorMedioCentavos })), arbitrado };
+}
+
 /** Relatórios › DRE: o plano de contas da clínica (ERP) classificado no plano padrão.
  * Só a classificação SALVA entra na DRE; a sugestão automática só pré-preenche a tela. */
-export async function getOwnerDre(month: string, entidadeId?: string) {
+export async function getOwnerDre(month: string, entidadeId?: string, arbitrado = false) {
   const { clinicId, userId } = await resolveFinClinic(entidadeId, "fin.ver");
   const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7);
   const { inicio, fim } = monthRange(safeMonth);
@@ -75,12 +88,16 @@ export async function getOwnerDre(month: string, entidadeId?: string) {
 
   const { linhas, descartadas } = parseBridgeDreLines(raw.data.linhas ?? []);
   const conecta = (await titulosPorMes(clinicId, [safeMonth])).get(safeMonth)!;
+  const obrigatorias = await obrigatoriasDoMes(clinicId, safeMonth);
+  const arb = arbitrado && obrigatorias ? obrigatorias.arbitrado : { linhas: [], mapa: {}, totalCentavos: 0 };
   await recordAudit({ clinicId, userId, action: "owner_panel.view", entity: "Clinic", entityId: clinicId, before: null, after: { month: safeMonth, aba: "dre" } }).catch(() => {});
   return {
     month: safeMonth,
     ok: true as const,
     descartadas,
-    dre: buildDre([...linhas, ...conecta.linhas], { ...salvos, ...conecta.mapa }),
+    arbitrado: arb.totalCentavos > 0,
+    obrigatorias: obrigatorias && { faltantes: obrigatorias.faltantes, totalCentavos: obrigatorias.arbitrado.totalCentavos },
+    dre: buildDre([...linhas, ...conecta.linhas, ...arb.linhas], { ...salvos, ...conecta.mapa, ...arb.mapa }),
     contas: accountsToClassify(linhas, salvos),
     conecta: { lancadoCentavos: conecta.lancadoCentavos, previstoCentavos: conecta.previstoCentavos },
   };

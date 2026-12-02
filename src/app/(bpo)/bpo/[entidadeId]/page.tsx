@@ -22,7 +22,7 @@ export default async function BpoClientPage({
   searchParams,
 }: {
   params: Promise<{ entidadeId: string }>;
-  searchParams: Promise<{ aba?: string; mes?: string; meses?: string; conta?: string }>;
+  searchParams: Promise<{ aba?: string; mes?: string; meses?: string; conta?: string; arbitrado?: string }>;
 }) {
   const { entidadeId } = await params;
   const sp = await searchParams;
@@ -78,7 +78,7 @@ export default async function BpoClientPage({
         ) : aba === "cadastros" ? (
           <CadastrosTab entidadeId={scope.entidadeId} />
         ) : aba === "dre" ? (
-          <DreTab month={sp.mes} meses={sp.meses} scope={scope} />
+          <DreTab month={sp.mes} meses={sp.meses} arbitrado={sp.arbitrado === "1"} scope={scope} />
         ) : aba === "fiscal" ? (
           <FiscalTab scope={scope} />
         ) : aba === "notas" ? (

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import { resumoFinanceiro } from "@/lib/fin/resumo";
 import { pendenciasEspera, TIPO_ESPERA } from "@/lib/fin/conta-espera";
+import { faltantesDaEntidade } from "@/lib/fin/obrigatorias-server";
 
 /** Início do módulo Financeiro e os números do menu (caixa a tratar, contas a aprovar).
  * Consulta enxuta: sem URLs assinadas nem rateios, só o que o resumo soma. */
@@ -43,7 +44,10 @@ export async function getResumoFinanceiro() {
       hoje,
     );
     const espera = { quantidade: pend.itens.length, valorCentavos: pend.itens.reduce((s, i) => s + i.valorCentavos, 0), maisAntigoDias: pend.maisAntigoDias };
-    return { ok: true as const, semEscritorio: !ctx.escritorioId, hoje, ...resumo, espera };
+    // Contas obrigatórias que ainda não apareceram no mês (sem a tabela: null).
+    const f = await faltantesDaEntidade(ctx.entidadeId, hoje.slice(0, 7)).catch(() => null);
+    const obrigatorias = f && { faltam: f.faltantes.length, atrasadas: f.atrasadas.length, valorCentavos: f.faltantes.reduce((s, o) => s + o.valorMedioCentavos, 0), nomes: f.faltantes.map((o) => o.nome) };
+    return { ok: true as const, semEscritorio: !ctx.escritorioId, hoje, ...resumo, espera, obrigatorias };
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2021") return { ok: false as const };
     throw e;

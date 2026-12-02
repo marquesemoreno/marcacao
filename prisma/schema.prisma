@@ -2076,6 +2076,7 @@ model FinEntidade {
   extratoLinhas     FinExtratoLinha[]
   conciliacoes      FinConciliacao[]
   regrasConciliacao FinRegraConciliacao[]
+  contasObrigatorias FinContaObrigatoria[]
 
   @@index([escritorioId])
   @@index([grupoId])
@@ -2832,4 +2833,26 @@ model FinRegraConciliacao {
 
   @@index([entidadeId, ativa, ordem])
   @@map("fin_regras_conciliacao")
+}
+
+/// Conta obrigatória da empresa com o valor médio (Prioridade 2, item 7): aluguel, luz, água,
+/// internet, contador, folha, pró-labore, Simples… Dá o aviso "faltou lançar X este mês" e a
+/// DRE arbitrada do mês aberto. Com fornecedor, ele identifica a conta; sem, o nome na descrição.
+model FinContaObrigatoria {
+  id                 String   @id @default(cuid())
+  entidadeId         String   @map("entidade_id")
+  nome               String
+  /// FinPlanoConta.id (folha) em que ela é lançada.
+  contaId            String   @map("conta_id")
+  contraparteId      String?  @map("contraparte_id")
+  valorMedioCentavos BigInt   @map("valor_medio_centavos")
+  diaVencimento      Int?     @map("dia_vencimento")
+  ativo              Boolean  @default(true)
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@index([entidadeId])
+  @@map("fin_contas_obrigatorias")
 }
