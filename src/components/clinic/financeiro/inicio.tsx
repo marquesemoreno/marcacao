@@ -8,6 +8,8 @@ type Resumo = {
   caixa: { paraLancar: number; aguardandoInfo: number };
   aprovacao: Soma;
   vencidas: Soma;
+  vencemHoje?: Soma;
+  proximos3?: Soma;
   proximos7: Soma;
   noMes: Soma;
   emAberto: Soma;
@@ -107,7 +109,18 @@ export function FinanceiroInicio({ resumo }: { resumo: Resumo | null }) {
           A pagar
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <Cartao href={`${FIN_BASE}?aba=pagar`} icon={CalendarClock} titulo="Próximos 7 dias" valor={formatBRL(proximos7.valorCentavos)} detalhe={contas(proximos7.quantidade)} />
+          {resumo.vencemHoje && (
+            <Cartao
+              href={`${FIN_BASE}?aba=pagar`}
+              icon={CalendarClock}
+              titulo="Vencem hoje"
+              valor={formatBRL(resumo.vencemHoje.valorCentavos)}
+              detalhe={resumo.vencemHoje.quantidade ? contas(resumo.vencemHoje.quantidade) : "Nada vence hoje."}
+              alerta={resumo.vencemHoje.quantidade > 0}
+            />
+          )}
+          {resumo.proximos3 && <Cartao href={`${FIN_BASE}?aba=pagar`} icon={CalendarClock} titulo="Em até 3 dias" valor={formatBRL(resumo.proximos3.valorCentavos)} detalhe={`${contas(resumo.proximos3.quantidade)}, contando hoje`} />}
+          <Cartao href={`${FIN_BASE}?aba=pagar`} icon={CalendarClock} titulo="Em até 7 dias" valor={formatBRL(proximos7.valorCentavos)} detalhe={`${contas(proximos7.quantidade)}, contando hoje`} />
           <Cartao href={`${FIN_BASE}?aba=pagar`} icon={Wallet} titulo="Vencimento neste mês" valor={formatBRL(noMes.valorCentavos)} detalhe={contas(noMes.quantidade)} />
           <Cartao href={`${FIN_BASE}?aba=pagar`} icon={Wallet} titulo="Total em aberto" valor={formatBRL(emAberto.valorCentavos)} detalhe={`${contas(emAberto.quantidade)}, de rascunho a agendada`} />
         </div>

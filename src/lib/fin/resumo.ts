@@ -23,9 +23,12 @@ export function resumoFinanceiro(
 ) {
   const aprovacao = vazio();
   const vencidas = vazio();
+  const vencemHoje = vazio();
+  const proximos3 = vazio();
   const proximos7 = vazio();
   const noMes = vazio();
   const emAberto = vazio();
+  const limite3 = maisDias(hoje, 3);
   const limite7 = maisDias(hoje, 7);
   const mes = hoje.slice(0, 7);
 
@@ -36,7 +39,11 @@ export function resumoFinanceiro(
     const v = t.vencimento;
     if (!v) continue;
     if (v < hoje) somar(vencidas, t.valorCentavos);
-    else if (v < limite7) somar(proximos7, t.valorCentavos);
+    else if (v < limite7) {
+      somar(proximos7, t.valorCentavos);
+      if (v < limite3) somar(proximos3, t.valorCentavos);
+      if (v === hoje) somar(vencemHoje, t.valorCentavos);
+    }
     if (v.slice(0, 7) === mes) somar(noMes, t.valorCentavos);
   }
 
@@ -47,5 +54,5 @@ export function resumoFinanceiro(
     else if (d.status === "PENDENTE_INFO") aguardandoInfo += 1;
   }
 
-  return { caixa: { paraLancar, aguardandoInfo }, aprovacao, vencidas, proximos7, noMes, emAberto };
+  return { caixa: { paraLancar, aguardandoInfo }, aprovacao, vencidas, vencemHoje, proximos3, proximos7, noMes, emAberto };
 }

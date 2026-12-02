@@ -38,6 +38,23 @@ describe("resumoFinanceiro", () => {
     expect(r.emAberto).toEqual({ quantidade: 6, valorCentavos: 63_000 });
   });
 
+  it("vencem hoje, em até 3 dias e em até 7 dias (janelas que se somam, contando hoje)", () => {
+    const r = resumoFinanceiro(
+      [
+        t("APROVADO", "2026-12-09", 1), // vencida: fora das janelas
+        t("APROVADO", "2026-12-10", 10), // hoje
+        t("RASCUNHO", "2026-12-12", 100), // 3º dia contando hoje
+        t("AGENDADO", "2026-12-13", 1_000), // 4º dia: só nos 7
+        t("PAGO", "2026-12-10", 99_999), // paga: fora
+      ],
+      [],
+      hoje,
+    );
+    expect(r.vencemHoje).toEqual({ quantidade: 1, valorCentavos: 10 });
+    expect(r.proximos3).toEqual({ quantidade: 2, valorCentavos: 110 });
+    expect(r.proximos7).toEqual({ quantidade: 3, valorCentavos: 1_110 });
+  });
+
   it("vira o mês e o ano no limite dos 7 dias", () => {
     const r = resumoFinanceiro([t("APROVADO", "2027-01-03"), t("APROVADO", "2027-01-04")], [], "2026-12-28");
     expect(r.proximos7.quantidade).toBe(1);
