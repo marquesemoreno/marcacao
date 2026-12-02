@@ -14,6 +14,7 @@ import { linhasArbitradas } from "@/lib/fin/obrigatorias";
 import { faltantesDaEntidade } from "@/lib/fin/obrigatorias-server";
 import { gastosDoMes, pontoEquilibrio, progressoMeta } from "@/lib/fin/metas";
 import { metaDaEntidade } from "@/lib/fin/metas-server";
+import { parecerDoMes } from "@/lib/fin/parecer";
 
 /** Mês AAAA-MM → primeiro e último dia. */
 function monthRange(month: string) {
@@ -100,7 +101,8 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
   const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7);
   const { inicio, fim } = monthRange(safeMonth);
 
-  const raw = await fetchBridgeDreLines(clinicId, inicio, fim);
+  const anteriorMes = monthsEnding(safeMonth, 2)[0];
+  const [raw, rawAnterior] = await Promise.all([fetchBridgeDreLines(clinicId, inicio, fim), fetchBridgeDreLines(clinicId, monthRange(anteriorMes).inicio, monthRange(anteriorMes).fim)]);
   if (!raw.ok) return { month: safeMonth, ok: false as const, reason: raw.reason };
 
   let salvos: Record<string, string>;
@@ -112,10 +114,23 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
   }
 
   const { linhas, descartadas } = parseBridgeDreLines(raw.data.linhas ?? []);
-  const conecta = (await titulosPorMes(clinicId, [safeMonth])).get(safeMonth)!;
+  const porMes = await titulosPorMes(clinicId, [safeMonth, anteriorMes]);
+  const conecta = porMes.get(safeMonth)!;
   const obrigatorias = await obrigatoriasDoMes(clinicId, safeMonth);
   const arb = arbitrado && obrigatorias ? obrigatorias.arbitrado : { linhas: [], mapa: {}, totalCentavos: 0 };
   const dre = buildDre([...linhas, ...conecta.linhas, ...arb.linhas], { ...salvos, ...conecta.mapa, ...arb.mapa });
+  const metas = await metasDoMes(clinicId, safeMonth, dre);
+  // Mês anterior para o parecer (sem ele, o parecer só não compara).
+  const ca = porMes.get(anteriorMes)!;
+  const dreAnterior = rawAnterior.ok ? buildDre([...parseBridgeDreLines(rawAnterior.data.linhas ?? []).linhas, ...ca.linhas], { ...salvos, ...ca.mapa }) : null;
+  const parecer = parecerDoMes({
+    atual: dre.secoes,
+    anterior: dreAnterior && { rotulo: new Date(`${anteriorMes}-15T12:00:00Z`).toLocaleString("pt-BR", { month: "long", timeZone: "UTC" }), secoes: dreAnterior.secoes },
+    mesAberto: metas.mesAberto,
+    faltantes: arb.totalCentavos > 0 ? 0 : (obrigatorias?.faltantes.length ?? 0),
+    metaReceita: metas.receita && { meta: metas.receita.meta, projecaoCentavos: metas.receita.projecaoCentavos },
+    pontoEquilibrio: metas.pontoEquilibrio,
+  });
   await recordAudit({ clinicId, userId, action: "owner_panel.view", entity: "Clinic", entityId: clinicId, before: null, after: { month: safeMonth, aba: "dre" } }).catch(() => {});
   return {
     month: safeMonth,
@@ -124,7 +139,8 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
     arbitrado: arb.totalCentavos > 0,
     obrigatorias: obrigatorias && { faltantes: obrigatorias.faltantes, totalCentavos: obrigatorias.arbitrado.totalCentavos },
     dre,
-    metas: await metasDoMes(clinicId, safeMonth, dre),
+    metas,
+    parecer,
     contas: accountsToClassify(linhas, salvos),
     conecta: { lancadoCentavos: conecta.lancadoCentavos, previstoCentavos: conecta.previstoCentavos },
   };

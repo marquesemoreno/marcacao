@@ -79,6 +79,19 @@ export async function DreTab({ month, meses, scope, arbitrado = false }: { month
           <LancarFaltantesDre mes={data.month} entidadeId={scope?.entidadeId} />
         </div>
       )}
+      {data.parecer.length > 0 && (
+        <section className={`${card} border-l-4 border-l-slate-400`} aria-labelledby="parecer-titulo">
+          <h3 id="parecer-titulo" className="text-sm font-semibold">
+            Palavra do analista
+          </h3>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300" data-valor>
+            {data.parecer.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-slate-400">Escrito a partir dos números desta tela e do mês anterior; confira antes de mandar ao cliente.</p>
+        </section>
+      )}
       <DreTable dre={dre} />
       <DuasLeituras dre={dre} />
       <MetasDre dados={data.metas} mes={data.month} entidadeId={scope?.entidadeId} />
