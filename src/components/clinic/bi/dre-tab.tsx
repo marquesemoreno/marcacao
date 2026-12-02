@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AccountMappingEditor } from "./account-mapping-editor";
 import { LancarFaltantesDre } from "./contas-obrigatorias";
 import { MetasDre } from "./metas-dre";
+import { leituraContabil, leituraGerencial, type Degrau } from "@/lib/fin/dre-leituras";
 import { DreCompareView } from "./dre-compare-view";
 import { BridgeProblem, MonthPicker, basePathOf, biCard as card, monthLabel, type FinScope } from "./shared";
 
@@ -79,6 +80,7 @@ export async function DreTab({ month, meses, scope, arbitrado = false }: { month
         </div>
       )}
       <DreTable dre={dre} />
+      <DuasLeituras dre={dre} />
       <MetasDre dados={data.metas} mes={data.month} entidadeId={scope?.entidadeId} />
       {(conecta.lancadoCentavos > 0 || conecta.previstoCentavos > 0) && (
         <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -173,6 +175,40 @@ function DreTable({ dre }: { dre: Dre }) {
         Fora do resultado: não operacional {brl(dre.foraDaDre.naoOperacionalCentavos)} (investimentos, empréstimos, lucros, aportes) ·
         transferências {brl(dre.foraDaDre.transferenciasCentavos)}. O mês vem da emissão do título, que pode não ser a competência exata.
       </p>
+    </section>
+  );
+}
+
+/** Gerencial (margem de contribuição) × contábil BR, lado a lado: mesmo resultado, escadas diferentes. */
+function DuasLeituras({ dre }: { dre: Dre }) {
+  const Escada = ({ titulo, texto, degraus }: { titulo: string; texto: string; degraus: Degrau[] }) => (
+    <div>
+      <h4 className="text-sm font-semibold">{titulo}</h4>
+      <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">{texto}</p>
+      <table className="w-full text-sm">
+        <tbody>
+          {degraus.map((d) => (
+            <tr key={d.rotulo} className={d.subtotal ? "border-t border-slate-200 font-semibold dark:border-slate-700" : "text-slate-600 dark:text-slate-400"}>
+              <th scope="row" className={`py-1 text-left ${d.subtotal ? "" : "font-normal"}`}>
+                {d.subtotal ? `= ${d.rotulo}` : d.rotulo}
+              </th>
+              <td className={`py-1 text-right tabular-nums ${tone(d.centavos)}`}>{brl(d.centavos)}</td>
+              <td className="w-16 py-1 text-right tabular-nums text-slate-500">{d.pctBp == null ? "—" : `${(d.pctBp / 100).toFixed(1).replace(".", ",")}%`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+  return (
+    <section className={card} aria-labelledby="duas-leituras">
+      <h3 id="duas-leituras" className="font-semibold">
+        Duas leituras do mesmo mês
+      </h3>
+      <div className="mt-3 grid gap-6 lg:grid-cols-2">
+        <Escada titulo="Gerencial" texto="Para decidir: o que varia com o atendimento × o que custa manter a porta aberta." degraus={leituraGerencial(dre.secoes)} />
+        <Escada titulo="Contábil" texto="Como o contador e o banco leem: receita líquida, lucro bruto, EBITDA e LAIR." degraus={leituraContabil(dre.secoes)} />
+      </div>
     </section>
   );
 }
