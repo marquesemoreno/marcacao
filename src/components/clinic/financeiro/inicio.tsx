@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, CalendarClock, CheckCheck, Inbox, Landmark, LineChart, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarClock, CheckCheck, HelpCircle, Inbox, Landmark, LineChart, Wallet } from "lucide-react";
 import { formatBRL } from "@/lib/fin/money";
 import { FIN_BASE } from "./secoes";
 
@@ -12,6 +12,7 @@ type Resumo = {
   noMes: Soma;
   emAberto: Soma;
   semEscritorio: boolean;
+  espera?: { quantidade: number; valorCentavos: number; maisAntigoDias: number | null };
 };
 
 const contas = (n: number) => (n === 1 ? "1 conta" : `${n} contas`);
@@ -88,6 +89,16 @@ export function FinanceiroInicio({ resumo }: { resumo: Resumo | null }) {
             detalhe={vencidas.quantidade ? `${contas(vencidas.quantidade)} — confira se já foram pagas` : "Nenhuma conta vencida."}
             alerta={vencidas.quantidade > 0}
           />
+          {resumo.espera && resumo.espera.quantidade > 0 && (
+            <Cartao
+              href={`${FIN_BASE}?aba=conciliacao`}
+              icon={HelpCircle}
+              titulo="Banco a identificar"
+              valor={formatBRL(resumo.espera.valorCentavos)}
+              detalhe={`${resumo.espera.quantidade === 1 ? "1 valor" : `${resumo.espera.quantidade} valores`} do extrato sem dono${resumo.espera.maisAntigoDias ? `, o mais antigo há ${resumo.espera.maisAntigoDias} dias` : ""}`}
+              alerta
+            />
+          )}
         </div>
       </section>
 

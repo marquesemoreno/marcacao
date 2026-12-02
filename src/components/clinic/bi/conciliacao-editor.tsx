@@ -4,7 +4,8 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CheckCircle2, AlertTriangle, FileUp, Loader2 } from "lucide-react";
-import { conciliar, desfazerConciliacao, ignorarLinha, importarExtrato, lancarDaLinha, type CasarItem, type ConciliacaoData } from "@/actions/fin-conciliacao";
+import { conciliar, desfazerConciliacao, ignorarLinha, importarExtrato, lancarDaLinha, mandarParaEspera, type CasarItem, type ConciliacaoData } from "@/actions/fin-conciliacao";
+import { ContaEspera } from "./conta-espera";
 import { executarRegras } from "@/actions/fin-regras";
 import { formatBRL } from "@/lib/fin/money";
 import { biCard as card, brDate } from "./shared";
@@ -121,6 +122,7 @@ export function ConciliacaoEditor({ dados, entidadeId, basePath }: { dados: Dado
 
       <Prova prova={prova} saldoInicial={dados.saldoInicial} />
       <BloqueioSaldo key={dados.contaId} dados={dados} entidadeId={entidadeId} />
+      <ContaEspera espera={dados.espera} parcelas={dados.candidatos.parcelas} podeConciliar={dados.podeConciliar} entidadeId={entidadeId} />
 
       <section className={card} aria-labelledby="conc-pendentes">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -249,6 +251,16 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
       if (!r.ok) toast.error(r.error);
       else router.refresh();
     });
+  const espera = () =>
+    start(async () => {
+      if (!window.confirm("Mandar esta linha para “Banco a identificar”? Ela sai conciliada daqui e fica como pendência até alguém dizer de quem é.")) return;
+      const r = await mandarParaEspera(l.id, entidadeId);
+      if (!r.ok) toast.error(r.error);
+      else {
+        toast.success("Linha na conta Banco a identificar.");
+        router.refresh();
+      }
+    });
   const travado = pending || ocupado || !dados.podeConciliar;
 
   return (
@@ -320,6 +332,9 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
             )}
             <button type="button" className={link} disabled={travado} onClick={() => avulso("AJUSTE")}>
               {saida ? "Saída avulsa" : "Entrada avulsa"}
+            </button>
+            <button type="button" className={link} disabled={travado} onClick={espera} title="Não sabe de quem é? Ela espera numa conta à parte e a conciliação segue.">
+              Banco a identificar
             </button>
             <button type="button" className={`${link} text-slate-400`} disabled={travado} onClick={ignorar}>
               Ignorar

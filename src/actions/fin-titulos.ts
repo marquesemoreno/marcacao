@@ -157,7 +157,7 @@ type Pagamentos = { disponivel: boolean; contas: { id: string; apelido: string }
 async function pagamentosDe(entidadeId: string, parcelaIds: string[]): Promise<Pagamentos> {
   try {
     const [contas, movs] = await Promise.all([
-      prisma.finContaBancaria.findMany({ where: { entidadeId, ativo: true }, select: { id: true, apelido: true }, orderBy: { apelido: "asc" } }),
+      prisma.finContaBancaria.findMany({ where: { entidadeId, ativo: true, tipo: { not: "ESPERA" } }, select: { id: true, apelido: true }, orderBy: { apelido: "asc" } }),
       parcelaIds.length
         ? prisma.finMovimento.findMany({
             where: { entidadeId, parcelaId: { in: parcelaIds }, tipo: "BAIXA", estorno: { is: null } },

@@ -58,7 +58,8 @@ export async function getCadastros(entidadeId?: string) {
       }),
       prisma.finCentroCusto.findMany({ where: { entidadeId: ctx.entidadeId }, select: { id: true, entidadeId: true, paiId: true, nome: true, tipo: true, ativo: true, documento: true } }),
       prisma.finContaBancaria.findMany({
-        where: { entidadeId: ctx.entidadeId },
+        // A conta de espera ("Banco a identificar") é do sistema: aparece só na Conciliação.
+        where: { entidadeId: ctx.entidadeId, tipo: { not: "ESPERA" } },
         orderBy: [{ ativo: "desc" }, { apelido: "asc" }],
         select: { id: true, tipo: true, apelido: true, bancoCodigo: true, agencia: true, conta: true, saldoInicialCentavos: true, saldoInicialData: true, ativo: true },
       }),
@@ -158,7 +159,7 @@ export async function saveContaBancaria(
   };
   const erro = erroContaBancaria(c);
   if (erro) return { ok: false, error: erro };
-  if (input.id && !(await prisma.finContaBancaria.findFirst({ where: { id: input.id, entidadeId: ctx.entidadeId }, select: { id: true } })))
+  if (input.id && !(await prisma.finContaBancaria.findFirst({ where: { id: input.id, entidadeId: ctx.entidadeId, tipo: { not: "ESPERA" } }, select: { id: true } })))
     return { ok: false, error: "Conta não encontrada." };
   const dados = { ...c, saldoInicialCentavos: BigInt(c.saldoInicialCentavos), saldoInicialData: new Date(`${c.saldoInicialData}T00:00:00Z`) };
   try {

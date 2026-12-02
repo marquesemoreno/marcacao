@@ -14,6 +14,8 @@ import { aplicarRegras, resumoCondicoes, ROTULO_ACAO } from "@/lib/fin/regras-co
 import { dataBloqueada, podeMexerNoBloqueio } from "@/lib/fin/bloqueio";
 import { formatBRL } from "@/lib/fin/money";
 import { serveParaSaida, type DreGroup } from "@/lib/fin/chart-of-accounts";
+import { APELIDO_ESPERA, chaveIdentificacao, pendenciasEspera, resolucaoValida, TIPO_ESPERA } from "@/lib/fin/conta-espera";
+import type { Tx, Ctx } from "@/lib/fin/conciliacao-nucleo";
 
 /** Baixa e conciliação (B4, ARQUITETURA_BPO_FINANCEIRO.md §4.1, §6.4): pagar contas (em lote, com
  * desconto, juros e multa), estornar, importar o extrato OFX e casar cada linha com o movimento,
@@ -147,7 +149,7 @@ export async function importarExtrato(
   if (typeof base64 !== "string" || base64.length > Math.ceil((MAX_OFX * 4) / 3) + 8) return { ok: false, error: "Arquivo grande demais (até 3 MB)." };
   const bytes = Buffer.from(base64, "base64");
   if (!bytes.length) return { ok: false, error: "Arquivo vazio." };
-  const conta = await prisma.finContaBancaria.findFirst({ where: { id: contaBancariaId, entidadeId: ctx.entidadeId, ativo: true }, select: { id: true, apelido: true, conta: true } });
+  const conta = await prisma.finContaBancaria.findFirst({ where: { id: contaBancariaId, entidadeId: ctx.entidadeId, ativo: true, tipo: { not: TIPO_ESPERA } }, select: { id: true, apelido: true, conta: true } });
   if (!conta) return { ok: false, error: "Escolha a conta bancária." };
   const ofx = lerOfx(decodificarOfx(new Uint8Array(bytes)));
   if (!ofx.ok) return { ok: false, error: ofx.erro };
@@ -213,7 +215,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
   const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
   try {
     const contas = await prisma.finContaBancaria.findMany({
-      where: { entidadeId: ctx.entidadeId, ativo: true },
+      where: { entidadeId: ctx.entidadeId, ativo: true, tipo: { not: TIPO_ESPERA } },
       select: { id: true, apelido: true, conta: true, saldoInicialCentavos: true, saldoInicialData: true },
       orderBy: { apelido: "asc" },
     });
@@ -335,6 +337,8 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
     const movPorId = new Map(movAbertos.map((m) => [m.id, m]));
     const parPorId = new Map(parcelasAbertas.map((p) => [p.id, p]));
 
+    const espera = await esperaDe(ctx.entidadeId);
+
     const prova = ultima?.saldoData
       ? provaDiferenca({
           saldoInicialCentavos: Number(conta.saldoInicialCentavos),
@@ -383,6 +387,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
       },
       b4b: !!b4b,
       bloqueio,
+      espera,
       regras: regras.map((r) => ({
         id: r.id,
         nome: r.nome,
@@ -553,6 +558,128 @@ export async function desfazerConciliacao(linhaId: string, entidadeId?: string):
       }
     });
     await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.desfazer_conciliacao", entity: "FinExtratoLinha", entityId: linhaId, before: null, after: null }).catch(() => {});
+    revalidar();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: erroDe(e) };
+  }
+}
+
+// ───────────── Banco a identificar (conta de espera) ─────────────
+
+const movsEspera = (movs: { id: string; tipo: string; valorCentavos: bigint; origemId: string | null; dataCaixa: Date; descricao: string | null; estorno: { id: string } | null }[]) =>
+  movs.map((m) => ({ id: m.id, tipo: m.tipo, valorCentavos: Number(m.valorCentavos), origemId: m.origemId, data: ymd(m.dataCaixa), descricao: m.descricao, estornado: !!m.estorno }));
+const SELECT_ESPERA = { id: true, tipo: true, valorCentavos: true, origemId: true, dataCaixa: true, descricao: true, estorno: { select: { id: true } } } as const;
+
+/** Pendências da conta de espera (o que entrou ou saiu sem dono e ainda não foi identificado). */
+async function esperaDe(entidadeId: string) {
+  const conta = await prisma.finContaBancaria.findFirst({ where: { entidadeId, tipo: TIPO_ESPERA }, select: { id: true } });
+  if (!conta) return { contaId: null, itens: [], saldoCentavos: 0, maisAntigoDias: null };
+  const movs = await prisma.finMovimento.findMany({ where: { contaBancariaId: conta.id }, select: SELECT_ESPERA, take: 5000 });
+  return { contaId: conta.id, ...pendenciasEspera(movsEspera(movs), hojeBahia()) };
+}
+
+class SemMigracaoEspera extends Error {}
+
+async function contaEsperaNaTx(tx: Tx, ctx: Ctx): Promise<string> {
+  const c = await tx.finContaBancaria.findFirst({ where: { entidadeId: ctx.entidadeId, tipo: TIPO_ESPERA }, select: { id: true } });
+  if (c) return c.id;
+  try {
+    const n = await tx.finContaBancaria.create({
+      data: { entidadeId: ctx.entidadeId, tipo: TIPO_ESPERA, apelido: APELIDO_ESPERA, saldoInicialCentavos: BigInt(0), saldoInicialData: new Date("2000-01-01T00:00:00Z") },
+      select: { id: true },
+    });
+    return n.id;
+  } catch (e) {
+    if (e instanceof Error && /fin_contas_bancarias_tipo_check/.test(e.message)) throw new SemMigracaoEspera();
+    if (isUnique(e)) throw new Recusa(`Já existe uma conta chamada "${APELIDO_ESPERA}": renomeie em Cadastros.`);
+    throw e;
+  }
+}
+
+const MSG_SEM_MIGRACAO = "A conta Banco a identificar fica disponível depois que a atualização do banco (conta de espera) for aplicada.";
+
+/** Linha do extrato sem dono: vai para a conta "Banco a identificar" e a linha já sai conciliada.
+ * Grava a transferência banco → espera; na espera ela fica pendente até ser identificada. */
+export async function mandarParaEspera(linhaId: string, entidadeId?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.conciliar");
+  const perm = pode(ctx, "PAGO", "conciliar");
+  if (!perm.ok) return { ok: false, error: perm.erro };
+  try {
+    await prisma.$transaction(async (tx) => {
+      const linha = await tx.finExtratoLinha.findFirst({ where: { id: linhaId, entidadeId: ctx.entidadeId }, select: { id: true, status: true, data: true, valorCentavos: true, contaBancariaId: true, descricao: true } });
+      if (!linha) throw new Recusa("Linha do extrato não encontrada.");
+      if (linha.status === "CONCILIADA") throw new Recusa("Esta linha já foi conciliada.");
+      const esperaId = await contaEsperaNaTx(tx, ctx);
+      if (esperaId === linha.contaBancariaId) throw new Recusa("A linha já é da conta de espera.");
+      const descricao = linha.descricao?.slice(0, 180) || "Sem descrição no extrato";
+      const banco = await tx.finMovimento.create({
+        data: { entidadeId: ctx.entidadeId, contaBancariaId: linha.contaBancariaId, dataCaixa: linha.data, tipo: "TRANSFERENCIA", valorCentavos: linha.valorCentavos, descricao: `${APELIDO_ESPERA}: ${descricao}`, origem: "EXTRATO", origemId: linha.id, criadoPor: ctx.userId },
+        select: { id: true },
+      });
+      await tx.finMovimento.create({
+        data: { entidadeId: ctx.entidadeId, contaBancariaId: esperaId, dataCaixa: linha.data, tipo: "TRANSFERENCIA", valorCentavos: -linha.valorCentavos, transferenciaParId: banco.id, descricao, origem: "CONECTA", criadoPor: ctx.userId },
+      });
+      await conciliarNaTx(tx, ctx, linha.id, banco.id, "MANUAL", null);
+    });
+    await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.espera.mandar", entity: "FinExtratoLinha", entityId: linhaId, before: null, after: null }).catch(() => {});
+    revalidar();
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof SemMigracaoEspera) return { ok: false, error: MSG_SEM_MIGRACAO };
+    if (isMissingTable(e)) return { ok: false, error: "Conciliação disponível depois que a atualização do banco (B4) for aplicada." };
+    return { ok: false, error: erroDe(e) };
+  }
+}
+
+export type Identificacao = { tipo: "PAGAR_CONTA"; parcelaId: string } | { tipo: "AJUSTE"; descricao: string };
+
+/** Identifica uma pendência da conta de espera: paga a conta a que ela pertence (o pagamento sai da
+ * própria conta de espera, na data do banco) ou vira ajuste com a descrição. */
+export async function identificarEspera(pendenciaId: string, r: Identificacao, entidadeId?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.conciliar");
+  const perm = pode(ctx, "PAGO", "conciliar");
+  if (!perm.ok) return { ok: false, error: perm.erro };
+  if (r?.tipo !== "PAGAR_CONTA" && r?.tipo !== "AJUSTE") return { ok: false, error: "Escolha como identificar." };
+  try {
+    await prisma.$transaction(async (tx) => {
+      const conta = await tx.finContaBancaria.findFirst({ where: { entidadeId: ctx.entidadeId, tipo: TIPO_ESPERA }, select: { id: true } });
+      if (!conta) throw new Recusa("Não há conta de espera.");
+      const movs = await tx.finMovimento.findMany({ where: { contaBancariaId: conta.id }, select: SELECT_ESPERA });
+      const p = pendenciasEspera(movsEspera(movs), hojeBahia()).itens.find((i) => i.id === pendenciaId);
+      if (!p) throw new Recusa("Pendência não encontrada ou já identificada.");
+      const anteriores = movs.filter((m) => m.tipo !== "TRANSFERENCIA" && (m.origemId ?? "").split(":")[0] === p.id).length;
+      const chave = chaveIdentificacao(p.id, anteriores);
+      if (r.tipo === "PAGAR_CONTA") {
+        const parcela = await tx.finParcela.findFirst({
+          where: { id: String(r.parcelaId), titulo: { entidadeId: ctx.entidadeId, natureza: "PAGAR" } },
+          select: { valorCentavos: true, movimentos: { where: { tipo: { in: ["BAIXA", "ESTORNO"] } }, select: { principalCentavos: true } } },
+        });
+        if (!parcela) throw new Recusa("Conta não encontrada.");
+        const saldo = saldoParcela(Number(parcela.valorCentavos), parcela.movimentos.map((m) => ({ principalCentavos: Number(m.principalCentavos ?? 0) })));
+        const v = resolucaoValida(p, { tipo: "PAGAR_CONTA", saldoParcelaCentavos: saldo });
+        if (!v.ok) throw new Recusa(v.erro);
+        await baixarNaTx(tx, ctx, { parcelaId: String(r.parcelaId), contaBancariaId: conta.id, data: p.data, pago: p.valorCentavos, desconto: 0, juros: 0, multa: 0, origem: "CONECTA", origemId: chave });
+      } else {
+        const descricao = limpar(r.descricao, 200);
+        if (!descricao) throw new Recusa("Diga o que era esse valor.");
+        await tx.finMovimento.create({
+          data: {
+            entidadeId: ctx.entidadeId,
+            contaBancariaId: conta.id,
+            dataCaixa: new Date(`${p.data}T00:00:00Z`),
+            tipo: "AJUSTE",
+            // Zera a pendência: saída sem dono (+ na espera) sai com −; entrada sem dono, com +.
+            valorCentavos: BigInt(p.sentido === "SAIDA" ? -p.valorCentavos : p.valorCentavos),
+            descricao,
+            origem: "CONECTA",
+            origemId: chave,
+            criadoPor: ctx.userId,
+          },
+        });
+      }
+    });
+    await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.espera.identificar", entity: "FinMovimento", entityId: pendenciaId, before: null, after: { tipo: r.tipo } }).catch(() => {});
     revalidar();
     return { ok: true };
   } catch (e) {

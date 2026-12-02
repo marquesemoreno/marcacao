@@ -2447,7 +2447,7 @@ model FinContraparte {
 model FinContaBancaria {
   id                   String    @id @default(cuid())
   entidadeId           String    @map("entidade_id")
-  /// CORRENTE | POUPANCA | CAIXA_FISICO | ADQUIRENTE | APLICACAO | CARTAO_CREDITO
+  /// CORRENTE | POUPANCA | CAIXA_FISICO | ADQUIRENTE | APLICACAO | CARTAO_CREDITO | ESPERA ("Banco a identificar")
   tipo                 String
   bancoCodigo          String?   @map("banco_codigo")
   agencia              String?

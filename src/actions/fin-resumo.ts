@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import { resumoFinanceiro } from "@/lib/fin/resumo";
+import { pendenciasEspera, TIPO_ESPERA } from "@/lib/fin/conta-espera";
 
 /** Início do módulo Financeiro e os números do menu (caixa a tratar, contas a aprovar).
  * Consulta enxuta: sem URLs assinadas nem rateios, só o que o resumo soma. */
@@ -32,7 +33,17 @@ export async function getResumoFinanceiro() {
       docs,
       hoje,
     );
-    return { ok: true as const, semEscritorio: !ctx.escritorioId, hoje, ...resumo };
+    // Banco a identificar: o que saiu da conciliação sem dono é pendência do fechamento.
+    const contaEspera = await prisma.finContaBancaria.findFirst({ where: { entidadeId: ctx.entidadeId, tipo: TIPO_ESPERA }, select: { id: true } }).catch(() => null);
+    const movsEspera = contaEspera
+      ? await prisma.finMovimento.findMany({ where: { contaBancariaId: contaEspera.id }, select: { id: true, tipo: true, valorCentavos: true, origemId: true, dataCaixa: true, descricao: true, estorno: { select: { id: true } } }, take: 5000 })
+      : [];
+    const pend = pendenciasEspera(
+      movsEspera.map((m) => ({ id: m.id, tipo: m.tipo, valorCentavos: Number(m.valorCentavos), origemId: m.origemId, data: m.dataCaixa.toISOString().slice(0, 10), descricao: m.descricao, estornado: !!m.estorno })),
+      hoje,
+    );
+    const espera = { quantidade: pend.itens.length, valorCentavos: pend.itens.reduce((s, i) => s + i.valorCentavos, 0), maisAntigoDias: pend.maisAntigoDias };
+    return { ok: true as const, semEscritorio: !ctx.escritorioId, hoje, ...resumo, espera };
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2021") return { ok: false as const };
     throw e;
