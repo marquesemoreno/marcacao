@@ -5,11 +5,15 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CheckCircle2, AlertTriangle, FileUp, Loader2 } from "lucide-react";
 import { conciliar, desfazerConciliacao, ignorarLinha, importarExtrato, lancarDaLinha, type CasarItem, type ConciliacaoData } from "@/actions/fin-conciliacao";
+import { executarRegras } from "@/actions/fin-regras";
 import { formatBRL } from "@/lib/fin/money";
 import { biCard as card, brDate } from "./shared";
+import { BloqueioSaldo, DespesaDaLinha, RegrasConciliacao } from "./conciliacao-regras";
 
 type Dados = Extract<ConciliacaoData, { ok: true; vazio: false }>;
 type Pendente = Dados["pendentes"][number];
+/** Confirmar uma sugestão: par (movimento/conta) ou regra. */
+type Confirmar = { linhaId: string; tipo: "MOVIMENTO" | "PARCELA" | "REGRA"; alvoId: string; confiancaBp?: number | null; manual?: boolean };
 
 const botao = "inline-flex h-9 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900";
 const link = "text-xs font-medium text-slate-600 hover:underline disabled:opacity-40 dark:text-slate-300";
@@ -44,18 +48,26 @@ export function ConciliacaoEditor({ dados, entidadeId, basePath }: { dados: Dado
         return;
       }
       toast.success(`${r.novas} ${r.novas === 1 ? "linha nova" : "linhas novas"}${r.repetidas ? ` (${r.repetidas} já estavam)` : ""}.`);
+      if (r.bloqueadas) toast.warning(`${r.bloqueadas} ${r.bloqueadas === 1 ? "linha ficou" : "linhas ficaram"} de fora: período com saldo bloqueado.`);
       router.refresh();
     });
 
-  const casar = (itens: CasarItem[]) =>
+  const casar = (itens: Confirmar[]) =>
     start(async () => {
-      const r = await conciliar(itens, entidadeId);
-      if (!r.ok) {
-        toast.error(r.error);
-        return;
+      const pares = itens.filter((i): i is CasarItem => i.tipo !== "REGRA");
+      const porRegra = itens.filter((i) => i.tipo === "REGRA").map((i) => ({ linhaId: i.linhaId, regraId: i.alvoId }));
+      let feitos = 0;
+      const erros: string[] = [];
+      for (const r of [pares.length ? await conciliar(pares, entidadeId) : null, porRegra.length ? await executarRegras(porRegra, entidadeId) : null]) {
+        if (!r) continue;
+        if (!r.ok) erros.push(r.error);
+        else {
+          feitos += r.feitos;
+          erros.push(...r.erros);
+        }
       }
-      if (r.feitos) toast.success(r.feitos === 1 ? "Conciliado." : `${r.feitos} linhas conciliadas.`);
-      for (const e of r.erros.slice(0, 5)) toast.error(e);
+      if (feitos) toast.success(feitos === 1 ? "Conciliado." : `${feitos} linhas conciliadas.`);
+      for (const e of erros.slice(0, 5)) toast.error(e);
       router.refresh();
     });
 
@@ -108,6 +120,7 @@ export function ConciliacaoEditor({ dados, entidadeId, basePath }: { dados: Dado
       </section>
 
       <Prova prova={prova} saldoInicial={dados.saldoInicial} />
+      <BloqueioSaldo key={dados.contaId} dados={dados} entidadeId={entidadeId} />
 
       <section className={card} aria-labelledby="conc-pendentes">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -135,6 +148,8 @@ export function ConciliacaoEditor({ dados, entidadeId, basePath }: { dados: Dado
           </ul>
         )}
       </section>
+
+      {dados.b4b && <RegrasConciliacao dados={dados} entidadeId={entidadeId} />}
 
       {dados.conciliadas.length > 0 && (
         <details className={card}>
@@ -204,10 +219,11 @@ function Prova({ prova, saldoInicial }: { prova: Dados["prova"]; saldoInicial: D
   );
 }
 
-function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; dados: Dados; pending: boolean; casar: (i: CasarItem[]) => void; entidadeId?: string }) {
+function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; dados: Dados; pending: boolean; casar: (i: Confirmar[]) => void; entidadeId?: string }) {
   const router = useRouter();
   const [ocupado, start] = useTransition();
   const [escolha, setEscolha] = useState("");
+  const [despesa, setDespesa] = useState(false);
   const s = l.sugestao;
   const saida = l.valorCentavos < 0;
   // À mão: lançamento de mesmo valor, ou (saída) conta em aberto que cabe no valor.
@@ -292,6 +308,11 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
                 </button>
               </>
             )}
+            {saida && dados.b4b && (
+              <button type="button" className={link} disabled={travado} onClick={() => setDespesa((d) => !d)} aria-expanded={despesa}>
+                Despesa…
+              </button>
+            )}
             {saida && (
               <button type="button" className={link} disabled={travado} onClick={() => avulso("TARIFA")}>
                 Tarifa
@@ -306,6 +327,7 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
             {ocupado && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
           </div>
         )}
+        {despesa && dados.podeConciliar && <DespesaDaLinha linha={l} opcoes={dados.opcoes} entidadeId={entidadeId} fechar={() => setDespesa(false)} />}
       </div>
     </li>
   );

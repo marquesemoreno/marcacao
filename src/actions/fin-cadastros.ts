@@ -57,7 +57,11 @@ export async function getCadastros(entidadeId?: string) {
         },
       }),
       prisma.finCentroCusto.findMany({ where: { entidadeId: ctx.entidadeId }, select: { id: true, entidadeId: true, paiId: true, nome: true, tipo: true, ativo: true, documento: true } }),
-      prisma.finContaBancaria.findMany({ where: { entidadeId: ctx.entidadeId }, orderBy: [{ ativo: "desc" }, { apelido: "asc" }] }),
+      prisma.finContaBancaria.findMany({
+        where: { entidadeId: ctx.entidadeId },
+        orderBy: [{ ativo: "desc" }, { apelido: "asc" }],
+        select: { id: true, tipo: true, apelido: true, bancoCodigo: true, agencia: true, conta: true, saldoInicialCentavos: true, saldoInicialData: true, ativo: true },
+      }),
       prisma.finContraparte.findMany({
         where: { entidadeId: ctx.entidadeId },
         orderBy: [{ ativo: "desc" }, { nome: "asc" }],
@@ -166,6 +170,9 @@ export async function saveContaBancaria(
     return { ok: true, id: r.id };
   } catch (e) {
     if (isUnique(e)) return { ok: false, error: `Já existe uma conta chamada "${c.apelido}".` };
+    // Saldo bloqueado (B4b): o saldo inicial não muda.
+    const bloqueio = e instanceof Error ? /BLOQUEIO\|([^|]+)\|/.exec(e.message) : null;
+    if (bloqueio) return { ok: false, error: bloqueio[1] };
     throw e;
   }
 }

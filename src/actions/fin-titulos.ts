@@ -12,6 +12,7 @@ import { grade, type LinhaRateio } from "@/lib/fin/rateio";
 import { lerBoleto } from "@/lib/fin/boleto";
 import { acoesPossiveis, ALCADA_PADRAO, aoEnviar, precisa2fa, transicao, ETAPAS_PAGAR, type Alcada, type EtapaPagar, type EventoPagar } from "@/lib/fin/workflow";
 import { saldoParcela } from "@/lib/fin/baixa";
+import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-server";
 import type { FinRole } from "@/lib/fin/fin-permissions";
 
 /** Contas a pagar (B2): título com rateio por % ou valor e competência dividida em meses,
@@ -144,7 +145,7 @@ export async function getContasPagar(entidadeId?: string) {
 
 type LinhaModelo = { contaId: string; centroCustoId: string | null; bp: number | null; valor: number | null };
 
-type BaixaVista = { id: string; data: string; pagoCentavos: number; principalCentavos: number; contaBancaria: string; conciliado: boolean };
+type BaixaVista = { id: string; data: string; pagoCentavos: number; principalCentavos: number; contaBancaria: string; conciliado: boolean; comprovante: { nome: string; url: string | null } | null };
 type Pagamentos = { disponivel: boolean; contas: { id: string; apelido: string }[]; porParcela: Map<string, BaixaVista[]> };
 
 /** Baixas vivas (não estornadas) de cada parcela, e as contas bancárias para pagar. */
@@ -155,15 +156,40 @@ async function pagamentosDe(entidadeId: string, parcelaIds: string[]): Promise<P
       parcelaIds.length
         ? prisma.finMovimento.findMany({
             where: { entidadeId, parcelaId: { in: parcelaIds }, tipo: "BAIXA", estorno: { is: null } },
-            select: { id: true, parcelaId: true, dataCaixa: true, valorCentavos: true, principalCentavos: true, conta: { select: { apelido: true } }, conciliacoes: { where: { desfeitaEm: null }, select: { id: true } } },
+            select: {
+              id: true,
+              parcelaId: true,
+              dataCaixa: true,
+              valorCentavos: true,
+              principalCentavos: true,
+              conta: { select: { apelido: true } },
+              conciliacoes: { where: { desfeitaEm: null }, select: { id: true } },
+              comprovante: { select: { nomeArquivo: true, storagePath: true } },
+            },
             orderBy: { dataCaixa: "asc" },
           })
         : [],
     ]);
+    // Comprovantes (B4b): link assinado de 1 h, todos de uma vez.
+    const urls = new Map<string, string>();
+    const caminhos = movs.flatMap((m) => (m.comprovante ? [m.comprovante.storagePath] : []));
+    const supabase = caminhos.length ? getSupabaseServerClient() : null;
+    if (supabase) {
+      const { data } = await supabase.storage.from(WHATSAPP_MEDIA_BUCKET).createSignedUrls(caminhos, 3600);
+      for (const u of data ?? []) if (u.path && u.signedUrl) urls.set(u.path, u.signedUrl);
+    }
     const porParcela = new Map<string, BaixaVista[]>();
     for (const m of movs) {
       const lista = porParcela.get(m.parcelaId!) ?? [];
-      lista.push({ id: m.id, data: ymd(m.dataCaixa), pagoCentavos: -Number(m.valorCentavos), principalCentavos: Number(m.principalCentavos ?? 0), contaBancaria: m.conta.apelido, conciliado: m.conciliacoes.length > 0 });
+      lista.push({
+        id: m.id,
+        data: ymd(m.dataCaixa),
+        pagoCentavos: -Number(m.valorCentavos),
+        principalCentavos: Number(m.principalCentavos ?? 0),
+        contaBancaria: m.conta.apelido,
+        conciliado: m.conciliacoes.length > 0,
+        comprovante: m.comprovante ? { nome: m.comprovante.nomeArquivo, url: urls.get(m.comprovante.storagePath) ?? null } : null,
+      });
       porParcela.set(m.parcelaId!, lista);
     }
     return { disponivel: true, contas, porParcela };

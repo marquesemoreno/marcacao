@@ -11,6 +11,7 @@ import { formatBRL, toCentavos } from "@/lib/fin/money";
 import { biCard as card, brDate, monthLabel } from "./shared";
 import { CaixaEntrada, type Caixa, type DocCaixa } from "./caixa-entrada";
 import { PagarLote } from "./pagar-lote";
+import { ComprovanteBaixa } from "./comprovante-baixa";
 import { estornarBaixa } from "@/actions/fin-conciliacao";
 
 type Dados = Extract<ContasPagarData, { ok: true }>;
@@ -298,6 +299,7 @@ function LinhaTitulo({
           <div key={b.id} className="text-[11px] text-slate-500">
             pago {formatBRL(b.pagoCentavos)} em {brDate(b.data)} · {b.contaBancaria}
             {b.conciliado && " · conciliado"}
+            <ComprovanteBaixa movimentoId={b.id} comprovante={b.comprovante} podeAnexar={["SOCIO", "ANALISTA", "GESTOR"].includes(papel)} entidadeId={entidadeId} />
           </div>
         ))}
       </td>
