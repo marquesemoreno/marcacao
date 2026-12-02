@@ -29,6 +29,7 @@ const ROTULO: Record<Situacao, string> = {
   DENTRO: "dentro do teto",
   ESTOUROU: "passou do teto",
   VAI_ESTOURAR: "no ritmo de passar do teto",
+  EM_ANDAMENTO: "cedo para projetar",
 };
 const BOA = new Set<Situacao>(["ATINGIDA", "NO_RITMO", "DENTRO"]);
 const pct = (bp: number) => `${(bp / 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
@@ -93,16 +94,17 @@ function Barra({ titulo, item, mesAberto }: { titulo: string; item: Item; mesAbe
     );
   const largura = Math.max(0, Math.min(100, (item.pctBp ?? 0) / 100));
   const boa = BOA.has(item.situacao);
+  const neutra = item.situacao === "EM_ANDAMENTO";
   return (
     <div className="rounded-xl bg-slate-50 p-3 dark:bg-white/5">
       <p className="text-xs text-slate-500 dark:text-slate-400">{titulo}</p>
       <p className="mt-1 text-lg font-semibold tabular-nums">{formatBRL(item.real)}</p>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" aria-hidden>
-        <div className={`h-full ${boa ? "bg-emerald-500" : "bg-rose-500"}`} style={{ width: `${largura}%` }} />
+        <div className={`h-full ${neutra ? "bg-slate-400" : boa ? "bg-emerald-500" : "bg-rose-500"}`} style={{ width: `${largura}%` }} />
       </div>
       <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
         meta <span className="tabular-nums">{formatBRL(item.meta)}</span>
-        {item.pctBp != null && ` · ${pct(item.pctBp)}`} · <span className={boa ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}>{ROTULO[item.situacao]}</span>
+        {item.pctBp != null && ` · ${pct(item.pctBp)}`} · <span className={neutra ? "text-slate-500" : boa ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}>{ROTULO[item.situacao]}</span>
       </p>
       {mesAberto && item.projecaoCentavos != null && (
         <p className="text-xs text-slate-500">

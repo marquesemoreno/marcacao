@@ -52,6 +52,11 @@ describe("parecerDoMes", () => {
     expect(parecerDoMes({ ...base, mesAberto: true, metaReceita: { meta: 12_500_000, projecaoCentavos: 13_000_000 } })).toContain("No ritmo atual o mês fecha com R$ 130.000,00 de receita, acima da meta de R$ 125.000,00.");
   });
 
+  it("mês aberto sem projeção (começo do mês): diz quanto falta, não que ficou abaixo", () => {
+    const p = parecerDoMes({ ...base, mesAberto: true, metaReceita: { meta: 12_500_000, projecaoCentavos: null } });
+    expect(p).toContain("Faltam R$ 25.000,00 para a meta de faturamento de R$ 125.000,00; ainda é cedo para projetar o mês.");
+  });
+
   it("ponto de equilíbrio com folga ou falta", () => {
     const pe = { margemBp: 6_000, fixosCentavos: 4_000_000, faturamentoCentavos: 6_666_667, folgaCentavos: 3_333_333 };
     expect(parecerDoMes({ ...base, pontoEquilibrio: pe })).toContain("Para empatar, a clínica precisa faturar R$ 66.666,67; está R$ 33.333,33 acima disso.");

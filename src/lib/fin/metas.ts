@@ -37,7 +37,11 @@ export function metaDoMes(metas: Meta[], mes: string): Meta | null {
   return metas.find((m) => m.mes === mes) ?? metas.find((m) => m.mes === META_PADRAO) ?? null;
 }
 
-export type Situacao = "ATINGIDA" | "ABAIXO" | "NO_RITMO" | "FORA_DO_RITMO" | "DENTRO" | "ESTOUROU" | "VAI_ESTOURAR";
+export type Situacao = "ATINGIDA" | "ABAIXO" | "NO_RITMO" | "FORA_DO_RITMO" | "DENTRO" | "ESTOUROU" | "VAI_ESTOURAR" | "EM_ANDAMENTO";
+
+/** Antes disso o mês tem dias demais por vir: multiplicar o realizado inventaria número (e conta
+ * grande, como o aluguel, cai de uma vez no começo). */
+export const DIA_MIN_PROJECAO = 7;
 
 /** Real × meta. Mês aberto (dia/diasNoMes): projeta o real no ritmo dos dias corridos.
  * ALCANCAR = receita e resultado (quanto mais, melhor); NAO_PASSAR = teto de gasto. */
@@ -48,14 +52,17 @@ export function progressoMeta(
 ): { pctBp: number | null; projecaoCentavos: number | null; situacao: Situacao } {
   const pctBp = meta > 0 ? Math.round((real / meta) * 10_000) : null;
   const aberto = !!opts.dia && !!opts.diasNoMes && opts.dia < opts.diasNoMes;
-  const projecao = aberto ? Math.round((real * opts.diasNoMes!) / opts.dia!) : null;
+  const cedo = aberto && opts.dia! < DIA_MIN_PROJECAO;
+  const projecao = aberto && !cedo ? Math.round((real * opts.diasNoMes!) / opts.dia!) : null;
   let situacao: Situacao;
   if (opts.sentido === "ALCANCAR") {
     if (real >= meta) situacao = "ATINGIDA";
+    else if (cedo) situacao = "EM_ANDAMENTO";
     else if (projecao == null) situacao = "ABAIXO";
     else situacao = projecao >= meta ? "NO_RITMO" : "FORA_DO_RITMO";
   } else {
     if (real > meta) situacao = "ESTOUROU";
+    else if (cedo) situacao = "EM_ANDAMENTO";
     else situacao = projecao != null && projecao > meta ? "VAI_ESTOURAR" : "DENTRO";
   }
   return { pctBp, projecaoCentavos: projecao, situacao };

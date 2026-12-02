@@ -59,6 +59,7 @@ export function parecerDoMes(e: EntradaParecer): string[] {
     if (rec >= meta) frases.push(`Bateu a meta de faturamento de ${formatBRL(meta)}.`);
     else if (e.mesAberto && projecaoCentavos != null)
       frases.push(`No ritmo atual o mês fecha com ${formatBRL(projecaoCentavos)} de receita, ${projecaoCentavos >= meta ? "acima" : "abaixo"} da meta de ${formatBRL(meta)}.`);
+    else if (e.mesAberto) frases.push(`Faltam ${formatBRL(meta - rec)} para a meta de faturamento de ${formatBRL(meta)}; ainda é cedo para projetar o mês.`);
     else frases.push(`Ficou ${pct(((meta - rec) / meta) * 100)} abaixo da meta de faturamento (${formatBRL(meta)}).`);
   }
 

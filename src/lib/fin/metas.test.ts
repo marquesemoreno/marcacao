@@ -66,6 +66,16 @@ describe("progressoMeta", () => {
     expect(progressoMeta(4_000_000, 8_000_000, { sentido: "NAO_PASSAR", dia: 10, diasNoMes: 30 }).situacao).toBe("VAI_ESTOURAR");
   });
 
+  it("começo do mês (antes do dia 7): não projeta, situação neutra", () => {
+    // dia 2 de 31: multiplicar por 15 inventaria número (e o aluguel cai de uma vez).
+    expect(progressoMeta(1_800_000, 3_000_000, { sentido: "ALCANCAR", dia: 2, diasNoMes: 31 })).toEqual({ pctBp: 6_000, projecaoCentavos: null, situacao: "EM_ANDAMENTO" });
+    expect(progressoMeta(1_600_000, 2_000_000, { sentido: "NAO_PASSAR", dia: 6, diasNoMes: 31 })).toMatchObject({ projecaoCentavos: null, situacao: "EM_ANDAMENTO" });
+    // já passou do teto ou bateu a meta: vale mesmo no começo.
+    expect(progressoMeta(2_100_000, 2_000_000, { sentido: "NAO_PASSAR", dia: 2, diasNoMes: 31 }).situacao).toBe("ESTOUROU");
+    expect(progressoMeta(3_100_000, 3_000_000, { sentido: "ALCANCAR", dia: 2, diasNoMes: 31 }).situacao).toBe("ATINGIDA");
+    expect(progressoMeta(1_000_000, 3_000_000, { sentido: "ALCANCAR", dia: 7, diasNoMes: 31 }).projecaoCentavos).toBe(4_428_571);
+  });
+
   it("meta zero ou negativa não tem percentual", () => {
     expect(progressoMeta(100, 0, { sentido: "ALCANCAR" }).pctBp).toBeNull();
   });
