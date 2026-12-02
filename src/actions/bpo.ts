@@ -7,6 +7,7 @@ import { agingBuckets } from "@/lib/fin/aging";
 import { addDays, parseBridgeOpenItems } from "@/lib/fin/open-items";
 import { listPortfolioEntities, requireBpoSession, requireFinEntityAccess } from "@/lib/fin/fin-access";
 import { portfolioHealth, type HealthAlert, type HealthColor } from "@/lib/fin/portfolio-health";
+import { resumoTarefasPorEntidade } from "@/lib/fin/tarefas-server";
 
 export type PortfolioRow = {
   id: string;
@@ -119,6 +120,17 @@ export async function getPortfolio() {
       ),
     ),
   );
+  // Tarefas do BPO (item 13): atrasada pede atenção; vence hoje só avisa.
+  const tarefas = await resumoTarefasPorEntidade(rows.map((r) => r.id), hoje);
+  for (const r of rows) {
+    const t = tarefas.get(r.id);
+    if (!t) continue;
+    if (t.atrasadas) {
+      r.alertas.push({ nivel: "amarelo", texto: t.atrasadas === 1 ? "1 tarefa atrasada" : `${t.atrasadas} tarefas atrasadas` });
+      if (r.cor === "verde") r.cor = "amarelo";
+    }
+    if (t.hoje) r.alertas.push({ nivel: "cinza", texto: t.hoje === 1 ? "1 tarefa vence hoje" : `${t.hoje} tarefas vencem hoje` });
+  }
   rows.sort((a, b) => ORDEM[a.cor] - ORDEM[b.cor] || a.nome.localeCompare(b.nome, "pt-BR"));
   return { hoje, mes, isAdmin: s.isAdmin, rows };
 }

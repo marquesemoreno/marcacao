@@ -2078,6 +2078,7 @@ model FinEntidade {
   regrasConciliacao FinRegraConciliacao[]
   contasObrigatorias FinContaObrigatoria[]
   metas             FinMeta[]
+  tarefas           FinTarefa[]
 
   @@index([escritorioId])
   @@index([grupoId])
@@ -2875,4 +2876,28 @@ model FinMeta {
 
   @@unique([entidadeId, mes])
   @@map("fin_metas")
+}
+
+/// Tarefa do BPO (Prioridade 3, item 13) num cliente: responsável (userId de um membro do
+/// escritório), prazo e, no roteiro do fechamento, mesRef + chave (um passo por mês).
+model FinTarefa {
+  id            String    @id @default(cuid())
+  entidadeId    String    @map("entidade_id")
+  titulo        String
+  descricao     String?   @db.Text
+  responsavelId String?   @map("responsavel_id")
+  prazo         DateTime? @db.Date
+  mesRef        String?   @map("mes_ref")
+  chave         String?
+  concluidaEm   DateTime? @map("concluida_em")
+  concluidaPor  String?   @map("concluida_por")
+  criadoPor     String?   @map("criado_por")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@unique([entidadeId, mesRef, chave])
+  @@index([entidadeId, concluidaEm])
+  @@map("fin_tarefas")
 }

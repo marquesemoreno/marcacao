@@ -11,6 +11,7 @@ import { CadastrosTab } from "@/components/clinic/bi/cadastros-tab";
 import { ContasPagarTab } from "@/components/clinic/bi/contas-pagar-tab";
 import { ConciliacaoTab } from "@/components/clinic/bi/conciliacao-tab";
 import { biCard as card } from "@/components/clinic/bi/shared";
+import { TarefasTab } from "@/components/clinic/bi/tarefas-tab";
 
 export const metadata = { title: "Cliente · BPO financeiro" };
 /** Caixa de entrada do financeiro lê foto/PDF pela IA dentro da server action (B3). */
@@ -31,7 +32,7 @@ export default async function BpoClientPage({
   if (!cliente) notFound();
 
   // Sem fonte de dados (ex.: filial com CNPJ próprio), só os Cadastros fazem sentido.
-  const abas = cliente.temSistema ? ["dre", "cruzamento", "financeiro", "pagar", "conciliacao", "notas", "fiscal", "cadastros"] : ["pagar", "conciliacao", "cadastros"];
+  const abas = cliente.temSistema ? ["dre", "cruzamento", "financeiro", "pagar", "conciliacao", "notas", "fiscal", "cadastros", "tarefas"] : ["pagar", "conciliacao", "cadastros", "tarefas"];
   const aba = sp.aba && abas.includes(sp.aba) ? sp.aba : abas[0];
   const basePath = `/bpo/${cliente.id}`;
   const scope = { entidadeId: cliente.id, basePath };
@@ -71,9 +72,12 @@ export default async function BpoClientPage({
         {tab("pagar", "Contas a pagar")}
         {tab("conciliacao", "Conciliação")}
         {tab("cadastros", "Cadastros")}
+        {tab("tarefas", "Tarefas")}
       </nav>
       <Suspense key={`${aba}-${sp.mes ?? ""}-${sp.meses ?? ""}-${sp.conta ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo…</p>}>
-        {aba === "pagar" ? (
+        {aba === "tarefas" ? (
+          <TarefasTab entidadeId={scope.entidadeId} basePath={basePath} />
+        ) : aba === "pagar" ? (
           <ContasPagarTab entidadeId={scope.entidadeId} />
         ) : aba === "conciliacao" ? (
           <ConciliacaoTab entidadeId={scope.entidadeId} contaId={sp.conta} basePath={basePath} />
