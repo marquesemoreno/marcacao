@@ -17,7 +17,8 @@ import { PromptSanitizer } from "@/lib/security/prompt-sanitizer";
  * 2. avisa o modelo que os `{{PATIENT_*}}` são dados ocultos;
  * 3. restaura os dados reais no texto e nos argumentos de ferramenta da resposta;
  * 4. registra a chamada (função, clínica, quantos dados de cada tipo foram ocultados,
- *    imagem/áudio que não dá para mascarar) — NUNCA o conteúdo.
+ *    imagem/áudio que não dá para mascarar) — NUNCA o conteúdo;
+ * 5. soma o consumo da clínica (tokens por dia e função, tabela ai_usos) para o limite mensal.
  *
  * Não substitui contrato com o fornecedor: o conteúdo de saúde ainda vai ao modelo.
  */
@@ -62,6 +63,25 @@ export function __setAiClientForTests(c: unknown) {
 /** Só para testes. */
 export function __setFetchForTests(f: typeof fetch | null) {
   testFetch = f;
+}
+
+/** Uma chamada para o consumo de IA da clínica (Prioridade 3, item 15). Só números. */
+export type UsoIa = { clinicId: string; feature: AiFeature; modelo: string; tokensEntrada: number; tokensSaida: number };
+let testUsage: ((u: UsoIa) => void) | null = null;
+/** Só para testes. */
+export function __setUsageRecorderForTests(f: ((u: UsoIa) => void) | null) {
+  testUsage = f;
+}
+
+/** Soma o uso sem atrasar a resposta nem derrubá-la se o banco falhar. Sem clínica, não conta. */
+function registrarUso(ctx: AiCallContext, modelo: string, usage?: { prompt_tokens?: number; completion_tokens?: number } | null) {
+  if (!ctx.clinicId) return;
+  const u: UsoIa = { clinicId: ctx.clinicId, feature: ctx.feature, modelo, tokensEntrada: usage?.prompt_tokens ?? 0, tokensSaida: usage?.completion_tokens ?? 0 };
+  if (testUsage) return void testUsage(u);
+  if (process.env.VITEST) return;
+  void import("./ai-uso-server")
+    .then((m) => m.somarUsoIa(u))
+    .catch(() => {});
 }
 
 function getOpenAi(): OpenAI | null {
@@ -164,6 +184,7 @@ export async function aiChat(ctx: AiCallContext, params: ChatCompletionCreatePar
     ...(unmaskable.image || unmaskable.file ? { unmaskable: Object.fromEntries(Object.entries(unmaskable).filter(([, n]) => n > 0)) } : {}),
     ms: Date.now() - started,
   });
+  registrarUso(ctx, params.model, completion.usage);
 
   for (const choice of completion.choices ?? []) {
     const msg = choice.message as unknown as Record<string, unknown> | undefined;
@@ -199,6 +220,7 @@ export async function aiTranscribe(
     temperature: 0,
   });
   logCall(ctx, { model: input.model, masked: {}, unmaskable: { audio: 1 }, ms: Date.now() - started });
+  registrarUso(ctx, input.model, null);
   return result.text?.trim() || null;
 }
 
@@ -224,6 +246,7 @@ export async function aiJev(
     signal: AbortSignal.timeout(5000),
   });
   logCall(ctx, { model: body.model, provider: "typesafe", masked: s.counts(), ms: Date.now() - started });
+  registrarUso(ctx, body.model, null);
   if (!res.ok) {
     console.error("Jev respondeu", res.status);
     return null;

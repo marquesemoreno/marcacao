@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { aiChat, aiJev, __setAiClientForTests, __setFetchForTests } from "./ai-gateway";
+import { aiChat, aiJev, __setAiClientForTests, __setFetchForTests, __setUsageRecorderForTests, type UsoIa } from "./ai-gateway";
 
 type Captured = { messages: Array<{ role: string; content: unknown; tool_calls?: unknown }> };
 
@@ -198,5 +198,42 @@ describe("aiJev — barreira LGPD", () => {
     info.mockRestore();
     expect(bodies[0]).not.toMatch(/Ana Souza|529\.982/);
     expect(json?.answers?.q?.choice).toBe("CONFIRMED");
+  });
+});
+
+describe("consumo de IA por clínica (item 15)", () => {
+  afterEach(() => {
+    __setAiClientForTests(null);
+    __setUsageRecorderForTests(null);
+    __setFetchForTests(null);
+  });
+
+  it("aiChat registra clínica, função, modelo e os tokens da resposta", async () => {
+    const usos: UsoIa[] = [];
+    __setUsageRecorderForTests((u) => usos.push(u));
+    __setAiClientForTests({ chat: { completions: { create: async () => ({ choices: [{ message: { role: "assistant", content: "ok" } }], usage: { prompt_tokens: 120, completion_tokens: 30 } }) } } });
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    await aiChat({ feature: "copiloto", clinicId: "c1" }, { model: "gpt-x", messages: [{ role: "user", content: "oi" }] });
+    expect(usos).toEqual([{ clinicId: "c1", feature: "copiloto", modelo: "gpt-x", tokensEntrada: 120, tokensSaida: 30 }]);
+  });
+
+  it("sem clínica não registra; resposta sem usage conta a chamada com zero token", async () => {
+    const usos: UsoIa[] = [];
+    __setUsageRecorderForTests((u) => usos.push(u));
+    __setAiClientForTests({ chat: { completions: { create: async () => ({ choices: [{ message: { role: "assistant", content: "ok" } }] }) } } });
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    await aiChat({ feature: "copiloto" }, { model: "m", messages: [{ role: "user", content: "oi" }] });
+    await aiChat({ feature: "qualidade", clinicId: "c2" }, { model: "m", messages: [{ role: "user", content: "oi" }] });
+    expect(usos).toEqual([{ clinicId: "c2", feature: "qualidade", modelo: "m", tokensEntrada: 0, tokensSaida: 0 }]);
+  });
+
+  it("aiJev também conta a chamada", async () => {
+    const usos: UsoIa[] = [];
+    __setUsageRecorderForTests((u) => usos.push(u));
+    process.env.JEVAI_API_KEY ??= "teste";
+    __setFetchForTests(async () => new Response(JSON.stringify({ answers: {} }), { status: 200 }));
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    await aiJev({ feature: "intencao", clinicId: "c3" }, { model: "jev", state: {}, questions: {} });
+    expect(usos).toEqual([{ clinicId: "c3", feature: "intencao", modelo: "jev", tokensEntrada: 0, tokensSaida: 0 }]);
   });
 });

@@ -2923,3 +2923,31 @@ model ClinicMemoria {
   @@index([clinicId, ativo])
   @@map("clinic_memorias")
 }
+
+/// Consumo de IA por clínica (Prioridade 3, item 15): uma linha por dia, função e modelo, somada
+/// pelo portão da IA (src/lib/ai-uso-server.ts, INSERT … ON CONFLICT). Só números, nunca conteúdo.
+model AiUso {
+  id            String   @id
+  clinicId      String   @map("clinic_id")
+  dia           DateTime @db.Date
+  feature       String
+  modelo        String
+  chamadas      Int      @default(0)
+  tokensEntrada BigInt   @default(0) @map("tokens_entrada")
+  tokensSaida   BigInt   @default(0) @map("tokens_saida")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([clinicId, dia, feature, modelo])
+  @@index([dia])
+  @@map("ai_usos")
+}
+
+/// Limite mensal de tokens de IA da clínica (franquia). Só avisa; não bloqueia a IA.
+model AiLimite {
+  clinicId        String   @id @map("clinic_id")
+  limiteTokensMes BigInt   @map("limite_tokens_mes")
+  atualizadoPor   String?  @map("atualizado_por")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_limites")
+}
