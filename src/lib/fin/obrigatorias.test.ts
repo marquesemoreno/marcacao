@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atrasadas, faltantesDoMes, linhasArbitradas, sugerirMedia, vencimentoNoMes, type Obrigatoria } from "./obrigatorias";
+import { atrasadas, faltantesDoMes, linhasArbitradas, situacaoDoMes, sugerirMedia, vencimentoNoMes, type Obrigatoria } from "./obrigatorias";
 
 const o = (p: Partial<Obrigatoria> & { id: string; nome: string }): Obrigatoria => ({ contaId: "c-ocup", contraparteId: null, valorMedioCentavos: 100_000, diaVencimento: 10, ...p });
 
@@ -30,6 +30,32 @@ describe("faltantesDoMes", () => {
 
   it("nada lançado: todas faltam", () => {
     expect(faltantesDoMes([aluguel, luz], []).map((x) => x.id)).toEqual(["a", "l"]);
+  });
+});
+
+describe("situacaoDoMes", () => {
+  const luz = o({ id: "l", nome: "Energia" });
+  const agua = o({ id: "w", nome: "Água" });
+  const net = o({ id: "n", nome: "Internet" });
+
+  it("rascunho ou aguardando aprovação não está no resultado da DRE: fica 'em aprovação', não lançada", () => {
+    const r = situacaoDoMes(
+      [luz, agua, net],
+      [
+        { contaId: "c-ocup", contraparteId: null, descricao: "Energia dez", previsto: false },
+        { contaId: "c-ocup", contraparteId: null, descricao: "Água dez", previsto: true },
+      ],
+    );
+    expect(r.faltantes.map((x) => x.id)).toEqual(["n"]);
+    expect(r.emAprovacao.map((x) => x.id)).toEqual(["w"]);
+  });
+
+  it("uma aprovada basta, mesmo com outra em rascunho", () => {
+    const r = situacaoDoMes([luz], [
+      { contaId: "c-ocup", contraparteId: null, descricao: "Energia (rascunho)", previsto: true },
+      { contaId: "c-ocup", contraparteId: null, descricao: "Energia", previsto: false },
+    ]);
+    expect(r).toEqual({ faltantes: [], emAprovacao: [] });
   });
 });
 

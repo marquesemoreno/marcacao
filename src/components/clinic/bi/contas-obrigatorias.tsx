@@ -18,6 +18,7 @@ type Item = {
   conta: string;
   contraparte: string | null;
   falta: boolean;
+  emAprovacao: boolean;
   atrasada: boolean;
 };
 type Dados = { mes: string; itens: Item[]; contas: { id: string; rotulo: string }[]; contrapartes: { id: string; nome: string }[] };
@@ -181,7 +182,11 @@ export function ContasObrigatorias({ dados, entidadeId }: { dados: Dados; entida
                   <td className="py-2 pr-3 text-right tabular-nums">{formatBRL(i.valorMedioCentavos)}</td>
                   <td className="py-2 pr-3 tabular-nums">{i.diaVencimento ? `dia ${i.diaVencimento}` : "—"}</td>
                   <td className="py-2 pr-3">
-                    {!i.falta ? (
+                    {i.emAprovacao ? (
+                      <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] text-sky-900 dark:bg-sky-950/40 dark:text-sky-200" title="Lançada em rascunho ou aguardando aprovação: ainda fora do resultado da DRE.">
+                        em aprovação
+                      </span>
+                    ) : !i.falta ? (
                       <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">lançada</span>
                     ) : (
                       <span className={`rounded-full px-2 py-0.5 text-[11px] ${i.atrasada ? "bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200" : "bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"}`}>

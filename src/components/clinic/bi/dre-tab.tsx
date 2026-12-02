@@ -65,18 +65,18 @@ export async function DreTab({ month, meses, scope, arbitrado = false }: { month
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
           {data.arbitrado ? (
             <span>
-              <strong>DRE arbitrada:</strong> inclui {brl(data.obrigatorias.totalCentavos)} de contas obrigatórias ainda não lançadas, pelo valor médio (
-              {data.obrigatorias.faltantes.map((f) => f.nome).join(", ")}).
+              <strong>DRE arbitrada:</strong> inclui {brl(data.obrigatorias.totalCentavos)} de contas obrigatórias ainda fora do resultado, pelo valor médio (
+              {data.obrigatorias.faltantes.map((f) => (f.emAprovacao ? `${f.nome}, em aprovação` : f.nome)).join("; ")}).
             </span>
           ) : (
             <span>
-              Faltou lançar neste mês: {data.obrigatorias.faltantes.map((f) => `${f.nome} (${brl(f.valorCentavos)})`).join(", ")}. O resultado abaixo está sem elas.
+              Fora do resultado deste mês: {data.obrigatorias.faltantes.map((f) => `${f.nome} (${brl(f.valorCentavos)}${f.emAprovacao ? ", em aprovação" : ", não lançada"})`).join("; ")}. O resultado abaixo está sem elas.
             </span>
           )}
           <Link href={`${basePath}?aba=dre&mes=${data.month}${data.arbitrado ? "" : "&arbitrado=1"}`} className="font-semibold underline">
             {data.arbitrado ? "Ver só o lançado" : "Ver DRE arbitrada"}
           </Link>
-          <LancarFaltantesDre mes={data.month} entidadeId={scope?.entidadeId} />
+          {data.obrigatorias.lancaveis > 0 && <LancarFaltantesDre mes={data.month} entidadeId={scope?.entidadeId} />}
         </div>
       )}
       {data.parecer.length > 0 && (

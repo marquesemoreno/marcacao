@@ -65,10 +65,13 @@ async function obrigatoriasDoMes(clinicId: string, mes: string) {
   const ent = await prisma.finEntidade.findUnique({ where: { clinicId }, select: { id: true } }).catch(() => null);
   if (!ent) return null;
   const f = await faltantesDaEntidade(ent.id, mes).catch(() => null);
-  if (!f || !f.faltantes.length) return null;
-  const contas = await prisma.finPlanoConta.findMany({ where: { id: { in: f.faltantes.map((o) => o.contaId) } }, select: { id: true, codigo: true } });
-  const arbitrado = linhasArbitradas(f.faltantes, Object.fromEntries(contas.map((c) => [c.id, c.codigo])));
-  return { faltantes: f.faltantes.map((o) => ({ nome: o.nome, valorCentavos: o.valorMedioCentavos })), arbitrado };
+  // Em rascunho/aprovação também está fora do total da DRE: entra no aviso e na arbitrada.
+  const fora = f ? [...f.faltantes, ...f.emAprovacao] : [];
+  if (!f || !fora.length) return null;
+  const emAprov = new Set(f.emAprovacao.map((o) => o.id));
+  const contas = await prisma.finPlanoConta.findMany({ where: { id: { in: fora.map((o) => o.contaId) } }, select: { id: true, codigo: true } });
+  const arbitrado = linhasArbitradas(fora, Object.fromEntries(contas.map((c) => [c.id, c.codigo])));
+  return { faltantes: fora.map((o) => ({ nome: o.nome, valorCentavos: o.valorMedioCentavos, emAprovacao: emAprov.has(o.id) })), lancaveis: f.faltantes.length, arbitrado };
 }
 
 /** Metas e ponto de equilíbrio do mês sobre a DRE mostrada. Mês corrente projeta no ritmo dos dias. */
@@ -137,7 +140,7 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
     ok: true as const,
     descartadas,
     arbitrado: arb.totalCentavos > 0,
-    obrigatorias: obrigatorias && { faltantes: obrigatorias.faltantes, totalCentavos: obrigatorias.arbitrado.totalCentavos },
+    obrigatorias: obrigatorias && { faltantes: obrigatorias.faltantes, lancaveis: obrigatorias.lancaveis, totalCentavos: obrigatorias.arbitrado.totalCentavos },
     dre,
     metas,
     parecer,

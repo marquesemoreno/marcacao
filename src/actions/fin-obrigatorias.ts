@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import { recordAudit } from "@/lib/audit-server";
-import { atrasadas, faltantesDoMes, sugerirMedia, vencimentoNoMes, type Obrigatoria } from "@/lib/fin/obrigatorias";
+import { atrasadas, faltantesDoMes, situacaoDoMes, sugerirMedia, vencimentoNoMes, type Obrigatoria } from "@/lib/fin/obrigatorias";
 import { salvarTitulo } from "./fin-titulos";
 import { faltantesDaEntidade, lancadosNoMes } from "@/lib/fin/obrigatorias-server";
 
@@ -47,7 +47,8 @@ export async function getObrigatorias(entidadeId?: string) {
     const proprias = new Set(contas.filter((c) => c.entidadeId).map((c) => c.codigo));
     const plano = contas.filter((c) => c.entidadeId || !proprias.has(c.codigo)).filter((c) => c.grupoDre !== "RECEITA_BRUTA" && c.grupoDre !== "TRANSFERENCIA");
     const obr = lista.map(paraObrigatoria);
-    const faltantes = faltantesDoMes(obr, await lancadosNoMes(ctx.entidadeId, mes));
+    const { faltantes, emAprovacao } = situacaoDoMes(obr, await lancadosNoMes(ctx.entidadeId, mes));
+    const emAprov = new Set(emAprovacao.map((o) => o.id));
     const atrasa = new Set(atrasadas(faltantes, mes, hojeBahia()).map((o) => o.id));
     const falta = new Set(faltantes.map((o) => o.id));
     const nomeConta = new Map(plano.map((c) => [c.id, `${c.codigo} · ${c.nome}`]));
@@ -55,7 +56,7 @@ export async function getObrigatorias(entidadeId?: string) {
     return {
       ok: true as const,
       mes,
-      itens: obr.map((o) => ({ ...o, conta: nomeConta.get(o.contaId) ?? "conta removida", contraparte: o.contraparteId ? (nomeContra.get(o.contraparteId) ?? null) : null, falta: falta.has(o.id), atrasada: atrasa.has(o.id) })),
+      itens: obr.map((o) => ({ ...o, conta: nomeConta.get(o.contaId) ?? "conta removida", contraparte: o.contraparteId ? (nomeContra.get(o.contraparteId) ?? null) : null, falta: falta.has(o.id), emAprovacao: emAprov.has(o.id), atrasada: atrasa.has(o.id) })),
       contas: plano.map((c) => ({ id: c.id, rotulo: `${c.codigo} · ${c.nome}` })),
       contrapartes,
     };

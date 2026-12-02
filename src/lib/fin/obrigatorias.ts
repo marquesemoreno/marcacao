@@ -14,8 +14,9 @@ export type Obrigatoria = {
   diaVencimento: number | null;
 };
 
-/** O que já foi lançado com competência no mês (um item por linha de rateio). */
-export type LancadoMes = { contaId: string; contraparteId: string | null; descricao: string };
+/** O que já foi lançado com competência no mês (um item por linha de rateio). `previsto`: rascunho,
+ * aguardando aprovação ou rejeitado, que a DRE deixa fora do total. */
+export type LancadoMes = { contaId: string; contraparteId: string | null; descricao: string; previsto?: boolean };
 
 const normalizar = (s: string) =>
   s
@@ -34,6 +35,15 @@ function bate(o: Obrigatoria, l: LancadoMes): boolean {
 
 export function faltantesDoMes(obrigatorias: Obrigatoria[], lancados: LancadoMes[]): Obrigatoria[] {
   return obrigatorias.filter((o) => !lancados.some((l) => bate(o, l)));
+}
+
+/** Situação do mês: `faltantes` não têm nada lançado; `emAprovacao` só têm conta prevista (fora da
+ * DRE até aprovar), então continuam no aviso e na DRE arbitrada, mas não são lançadas de novo. */
+export function situacaoDoMes(obrigatorias: Obrigatoria[], lancados: LancadoMes[]): { faltantes: Obrigatoria[]; emAprovacao: Obrigatoria[] } {
+  const faltantes = faltantesDoMes(obrigatorias, lancados);
+  const semAprovada = faltantesDoMes(obrigatorias, lancados.filter((l) => !l.previsto));
+  const falta = new Set(faltantes.map((o) => o.id));
+  return { faltantes, emAprovacao: semAprovada.filter((o) => !falta.has(o.id)) };
 }
 
 /** Vencimento no mês AAAA-MM; dia que não existe vira o último (sem dia: 10). */
