@@ -193,3 +193,10 @@
     background: rgb(255 255 255 / 0.05);
   }
 }
+
+/* Modo privacidade do Financeiro (src/lib/fin/privacidade.ts): borra valores e números na
+   área do módulo. O seletor acompanha SELETOR_VALORES. */
+html[data-fin-privacidade="on"] .fin-area :is(.tabular-nums, [data-valor], .recharts-cartesian-axis-tick-value, .recharts-tooltip-wrapper, .recharts-label) {
+  filter: blur(6px);
+  user-select: none;
+}

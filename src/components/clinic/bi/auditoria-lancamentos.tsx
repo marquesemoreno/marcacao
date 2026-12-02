@@ -56,7 +56,7 @@ export function AuditoriaLancamentos({ achados, contagem }: { achados: Item[]; c
                 {a.contraparte && ` · ${a.contraparte}`}
                 {a.vencimento && ` · vence ${brDate(a.vencimento)}`}
               </span>
-              <span className="block text-xs text-slate-600 dark:text-slate-400">{a.texto}</span>
+              <span className="block text-xs text-slate-600 dark:text-slate-400" data-valor={a.tipo === "VALOR_FORA_DA_MEDIA" || undefined}>{a.texto}</span>
             </span>
             <span className="tabular-nums md:text-right" data-valor>
               {formatBRL(a.valorCentavos)}
