@@ -5,6 +5,7 @@ import { getPortfolioClient } from "@/actions/bpo";
 import { DreTab } from "@/components/clinic/bi/dre-tab";
 import { CruzamentoTab } from "@/components/clinic/bi/cruzamento-tab";
 import { PrecificacaoTab } from "@/components/clinic/bi/precificacao-tab";
+import { BalancoTab } from "@/components/clinic/bi/balanco-tab";
 import { FinanceTab } from "@/components/clinic/bi/finance-tab";
 import { FiscalTab } from "@/components/clinic/bi/fiscal-tab";
 import { FiscalNotas } from "@/components/clinic/bi/fiscal-notas";
@@ -33,7 +34,7 @@ export default async function BpoClientPage({
   if (!cliente) notFound();
 
   // Sem fonte de dados (ex.: filial com CNPJ próprio), só os Cadastros fazem sentido.
-  const abas = cliente.temSistema ? ["dre", "cruzamento", "precificacao", "financeiro", "pagar", "conciliacao", "notas", "fiscal", "cadastros", "tarefas"] : ["pagar", "conciliacao", "cadastros", "tarefas"];
+  const abas = cliente.temSistema ? ["dre", "cruzamento", "precificacao", "balanco", "financeiro", "pagar", "conciliacao", "notas", "fiscal", "cadastros", "tarefas"] : ["pagar", "conciliacao", "balanco", "cadastros", "tarefas"];
   const aba = sp.aba && abas.includes(sp.aba) ? sp.aba : abas[0];
   const basePath = `/bpo/${cliente.id}`;
   const scope = { entidadeId: cliente.id, basePath };
@@ -73,6 +74,7 @@ export default async function BpoClientPage({
         )}
         {tab("pagar", "Contas a pagar")}
         {tab("conciliacao", "Conciliação")}
+        {tab("balanco", "Balanço")}
         {tab("cadastros", "Cadastros")}
         {tab("tarefas", "Tarefas")}
       </nav>
@@ -87,6 +89,8 @@ export default async function BpoClientPage({
           <CadastrosTab entidadeId={scope.entidadeId} />
         ) : aba === "dre" ? (
           <DreTab month={sp.mes} meses={sp.meses} arbitrado={sp.arbitrado === "1"} scope={scope} />
+        ) : aba === "balanco" ? (
+          <BalancoTab scope={scope} />
         ) : aba === "precificacao" ? (
           <PrecificacaoTab scope={scope} />
         ) : aba === "cruzamento" ? (

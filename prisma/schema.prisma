@@ -2081,6 +2081,8 @@ model FinEntidade {
   metas             FinMeta[]
   tarefas           FinTarefa[]
   procedimentos     FinProcedimento[]
+  bens              FinBem[]
+  balancoItens      FinBalancoItem[]
 
   @@index([escritorioId])
   @@index([grupoId])
@@ -2974,4 +2976,44 @@ model FinProcedimento {
 
   @@index([entidadeId, ativo])
   @@map("fin_procedimentos")
+}
+
+/// Bem do imobilizado (Prioridade 3, item 16): depreciação linear (src/lib/fin/balanco.ts).
+model FinBem {
+  id               String    @id @default(cuid())
+  entidadeId       String    @map("entidade_id")
+  descricao        String
+  categoria        String
+  aquisicao        DateTime  @db.Date
+  valorCentavos    BigInt    @map("valor_centavos")
+  residualCentavos BigInt    @default(0) @map("residual_centavos")
+  vidaUtilMeses    Int       @map("vida_util_meses")
+  /// Venda/descarte: sai do balanço a partir deste mês.
+  baixa            DateTime? @db.Date
+  ativo            Boolean   @default(true)
+  atualizadoPor    String?   @map("atualizado_por")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@index([entidadeId, ativo])
+  @@map("fin_bens")
+}
+
+/// Linha informada à mão no balanço (empréstimo, capital social, estoque…). grupo: AC|ANC|PC|PNC|PL.
+model FinBalancoItem {
+  id            String   @id @default(cuid())
+  entidadeId    String   @map("entidade_id")
+  grupo         String
+  descricao     String
+  valorCentavos BigInt   @map("valor_centavos")
+  atualizadoPor String?  @map("atualizado_por")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@index([entidadeId])
+  @@map("fin_balanco_itens")
 }
