@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import {
   CheckCheck,
   FileText,
+  GitCompareArrows,
   Home,
   Inbox,
   Landmark,
@@ -41,7 +42,13 @@ function grupos(contadores?: ContadoresFin): { label: string; itens: Item[] }[] 
         { key: "fluxo", label: "Fluxo de caixa", icon: Landmark, href: `${FIN_BASE}?aba=fluxo` },
       ],
     },
-    { label: "Relatórios", itens: [{ key: "dre", label: "DRE", icon: LineChart, href: `${FIN_BASE}?aba=dre` }] },
+    {
+      label: "Relatórios",
+      itens: [
+        { key: "dre", label: "DRE", icon: LineChart, href: `${FIN_BASE}?aba=dre` },
+        { key: "cruzamento", label: "Cruzamento", icon: GitCompareArrows, href: `${FIN_BASE}?aba=cruzamento` },
+      ],
+    },
     {
       label: "Fiscal",
       itens: [

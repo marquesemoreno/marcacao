@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getPortfolioClient } from "@/actions/bpo";
 import { DreTab } from "@/components/clinic/bi/dre-tab";
+import { CruzamentoTab } from "@/components/clinic/bi/cruzamento-tab";
 import { FinanceTab } from "@/components/clinic/bi/finance-tab";
 import { FiscalTab } from "@/components/clinic/bi/fiscal-tab";
 import { FiscalNotas } from "@/components/clinic/bi/fiscal-notas";
@@ -30,7 +31,7 @@ export default async function BpoClientPage({
   if (!cliente) notFound();
 
   // Sem fonte de dados (ex.: filial com CNPJ próprio), só os Cadastros fazem sentido.
-  const abas = cliente.temSistema ? ["dre", "financeiro", "pagar", "conciliacao", "notas", "fiscal", "cadastros"] : ["pagar", "conciliacao", "cadastros"];
+  const abas = cliente.temSistema ? ["dre", "cruzamento", "financeiro", "pagar", "conciliacao", "notas", "fiscal", "cadastros"] : ["pagar", "conciliacao", "cadastros"];
   const aba = sp.aba && abas.includes(sp.aba) ? sp.aba : abas[0];
   const basePath = `/bpo/${cliente.id}`;
   const scope = { entidadeId: cliente.id, basePath };
@@ -61,6 +62,7 @@ export default async function BpoClientPage({
         {cliente.temSistema && (
           <>
             {tab("dre", "DRE")}
+            {tab("cruzamento", "Cruzamento")}
             {tab("financeiro", "Financeiro")}
             {tab("notas", "Notas fiscais")}
             {tab("fiscal", "Fiscal")}
@@ -79,6 +81,8 @@ export default async function BpoClientPage({
           <CadastrosTab entidadeId={scope.entidadeId} />
         ) : aba === "dre" ? (
           <DreTab month={sp.mes} meses={sp.meses} arbitrado={sp.arbitrado === "1"} scope={scope} />
+        ) : aba === "cruzamento" ? (
+          <CruzamentoTab month={sp.mes} scope={scope} />
         ) : aba === "fiscal" ? (
           <FiscalTab scope={scope} />
         ) : aba === "notas" ? (

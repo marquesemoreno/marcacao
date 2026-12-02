@@ -8,6 +8,7 @@ import { getResumoFinanceiro } from "@/actions/fin-resumo";
 import { ContasPagarTab } from "@/components/clinic/bi/contas-pagar-tab";
 import { FinanceTab } from "@/components/clinic/bi/finance-tab";
 import { DreTab } from "@/components/clinic/bi/dre-tab";
+import { CruzamentoTab } from "@/components/clinic/bi/cruzamento-tab";
 import { FiscalNotas } from "@/components/clinic/bi/fiscal-notas";
 import { FiscalTab } from "@/components/clinic/bi/fiscal-tab";
 import { CadastrosTab } from "@/components/clinic/bi/cadastros-tab";
@@ -26,6 +27,7 @@ const TEXTOS: Record<SecaoFin, { titulo: string; subtitulo: string; carregando: 
   conciliacao: { titulo: "Conciliação", subtitulo: "Extrato do banco × lançamentos, até a diferença dar zero.", carregando: "Lendo o extrato…" },
   fluxo: { titulo: "Fluxo de caixa", subtitulo: "Entradas e saídas do mês, lidas do sistema da clínica.", carregando: "Lendo o sistema da clínica…" },
   dre: { titulo: "DRE", subtitulo: "Resultado do mês pelo plano de contas padrão.", carregando: "Montando a DRE…" },
+  cruzamento: { titulo: "Cruzamento", subtitulo: "Faturado no sistema da clínica × nota emitida × dinheiro que entrou.", carregando: "Cruzando faturamento, notas e banco…" },
   notas: { titulo: "Notas fiscais", subtitulo: "Notas emitidas, lidas do XML e conferidas nota a nota.", carregando: "Lendo as notas…" },
   fiscal: { titulo: "Ficha fiscal", subtitulo: "Ficha fiscal dos serviços pela reforma tributária.", carregando: "Conferindo as fichas…" },
   cadastros: { titulo: "Cadastros", subtitulo: "Centros de custo, contas bancárias, fornecedores e filiais.", carregando: "Lendo os cadastros…" },
@@ -63,6 +65,8 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
             <FinanceTab month={sp.mes} />
           ) : secao === "dre" ? (
             <DreTab month={sp.mes} meses={sp.meses} arbitrado={sp.arbitrado === "1"} />
+          ) : secao === "cruzamento" ? (
+            <CruzamentoTab month={sp.mes} />
           ) : secao === "notas" ? (
             <FiscalNotas />
           ) : secao === "fiscal" ? (
