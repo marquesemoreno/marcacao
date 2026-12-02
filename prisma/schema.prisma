@@ -2080,6 +2080,7 @@ model FinEntidade {
   contasObrigatorias FinContaObrigatoria[]
   metas             FinMeta[]
   tarefas           FinTarefa[]
+  procedimentos     FinProcedimento[]
 
   @@index([escritorioId])
   @@index([grupoId])
@@ -2950,4 +2951,27 @@ model AiLimite {
   updatedAt       DateTime @updatedAt @map("updated_at")
 
   @@map("ai_limites")
+}
+
+/// Ficha de custo de um procedimento (Prioridade 3, item 17): duração (tempo de sala), insumos,
+/// repasse (% do preço e/ou valor fixo) e o preço em cada tabela. precos = [{tabela, precoCentavos}].
+model FinProcedimento {
+  id                  String   @id @default(cuid())
+  entidadeId          String   @map("entidade_id")
+  nome                String
+  duracaoMin          Int      @map("duracao_min")
+  insumosCentavos     BigInt   @default(0) @map("insumos_centavos")
+  repasseBp           Int      @default(0) @map("repasse_bp")
+  repasseFixoCentavos BigInt   @default(0) @map("repasse_fixo_centavos")
+  margemAlvoBp        Int      @default(2000) @map("margem_alvo_bp")
+  precos              Json     @default("[]")
+  ativo               Boolean  @default(true)
+  atualizadoPor       String?  @map("atualizado_por")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@index([entidadeId, ativo])
+  @@map("fin_procedimentos")
 }

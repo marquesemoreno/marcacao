@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
+  Calculator,
   CheckCheck,
   FileText,
   GitCompareArrows,
@@ -47,6 +48,7 @@ function grupos(contadores?: ContadoresFin): { label: string; itens: Item[] }[] 
       itens: [
         { key: "dre", label: "DRE", icon: LineChart, href: `${FIN_BASE}?aba=dre` },
         { key: "cruzamento", label: "Cruzamento", icon: GitCompareArrows, href: `${FIN_BASE}?aba=cruzamento` },
+        { key: "precificacao", label: "Precificação", icon: Calculator, href: `${FIN_BASE}?aba=precificacao` },
       ],
     },
     {
