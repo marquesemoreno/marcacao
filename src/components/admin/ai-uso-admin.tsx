@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { salvarLimiteIa, type UsoAdminRow } from "@/actions/ai-uso";
+import { salvarLimiteIa, type UsoAdminRow } from "@/actions/admin-ai-uso";
 
 const num = (n: number) => n.toLocaleString("pt-BR");
 const mil = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi` : n >= 1_000 ? `${(n / 1_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : num(n));

@@ -1,4 +1,4 @@
-import { getUsoIaAdmin } from "@/actions/ai-uso";
+import { getUsoIaAdmin } from "@/actions/admin-ai-uso";
 import { AiUsoAdmin } from "@/components/admin/ai-uso-admin";
 
 export const metadata = { title: "Consumo de IA" };
