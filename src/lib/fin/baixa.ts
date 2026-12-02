@@ -37,3 +37,16 @@ export function statusTitulo(parcelas: string[]): "ABERTO" | "PARCIAL" | "QUITAD
   if (vivas.some((p) => p === "QUITADA" || p === "PARCIAL")) return "PARCIAL";
   return "ABERTO";
 }
+
+/** "Já foi paga" no formulário do lançamento: confere a baixa antes de gravar a conta. */
+export function baixaNoLancamento(e: { data: string; hoje: string; pagoCentavos: number; valorCentavos: number; contaBancariaId: string | null }): { ok: true } | { ok: false; erro: string } {
+  if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(e.data)) return { ok: false, erro: "Data do pagamento inválida." };
+  if (e.data > e.hoje) return { ok: false, erro: "A data do pagamento não pode ser no futuro." };
+  if (!e.contaBancariaId) return { ok: false, erro: "Escolha a conta bancária de onde saiu o pagamento." };
+  if (!Number.isSafeInteger(e.pagoCentavos) || e.pagoCentavos <= 0) return { ok: false, erro: "Informe o valor pago." };
+  if (e.pagoCentavos > e.valorCentavos) return { ok: false, erro: "O valor pago passa do valor da conta: lance juros e multa pelo Pagar." };
+  return { ok: true };
+}
+
+/** Depois de enviar a conta: aprovada já recebe o pagamento; senão o pagamento espera a aprovação. */
+export const depoisDeEnviar = (etapa: string): "pagar" | "aguardar" => (etapa === "APROVADO" ? "pagar" : "aguardar");

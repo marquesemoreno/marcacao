@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2 } from "lucide-react";
-import { acaoTitulo, salvarAlcada, salvarTitulo, type ContasPagarData, type TituloInput } from "@/actions/fin-titulos";
+import { acaoTitulo, lancarJaPago, salvarAlcada, salvarTitulo, type ContasPagarData, type TituloInput } from "@/actions/fin-titulos";
 import { previaRateio, mesMais, dividir } from "@/lib/fin/rateio";
 import { ROTULO_ETAPA, ROTULO_EVENTO, type EtapaPagar, type EventoPagar } from "@/lib/fin/workflow";
 import { formatBRL, toCentavos } from "@/lib/fin/money";
@@ -371,6 +371,12 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
   const [padrao, setPadrao] = useState(false);
   const [repetir, setRepetir] = useState(false);
   const [repetirAte, setRepetirAte] = useState("");
+  // Baixa no próprio formulário: a conta já foi paga.
+  const [jaPago, setJaPago] = useState(false);
+  const [pagoData, setPagoData] = useState(hoje());
+  const [pagoConta, setPagoConta] = useState(dados.contasBancarias[0]?.id ?? "");
+  const [pagoTxt, setPagoTxt] = useState("");
+  const podeJaPago = !inicial && dados.pagamentoDisponivel && dados.contasBancarias.length > 0;
   const repeticao = repetir && repetirAte ? datasRecorrencia({ vencimento, emissao, competencia, ate: repetirAte }) : null;
   const [linhas, setLinhas] = useState<Linha[]>(
     inicial?.rateios.length
@@ -437,7 +443,18 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
       documentoId: documento?.id ?? null,
       repetirAte: !inicial && repetir ? repetirAte : null,
     };
+    const pago = jaPago && podeJaPago ? (pagoTxt.trim() ? lerReais(pagoTxt) : total) : null;
+    if (jaPago && podeJaPago && !pago) return toast.error("Valor pago no formato 1.234,56.");
     start(async () => {
+      if (pago) {
+        const r = await lancarJaPago(input, { data: pagoData, contaBancariaId: pagoConta, pagoCentavos: pago }, entidadeId);
+        if (!r.ok) return void toast.error(r.error);
+        if (r.pago) toast.success("Conta lançada, aprovada e paga.");
+        else toast.warning(r.aviso ?? "Conta lançada.");
+        fechar();
+        router.refresh();
+        return;
+      }
       const r = await salvarTitulo(input, entidadeId);
       if (!r.ok) return void toast.error(r.error);
       const n = repeticao?.ok ? repeticao.datas.length : 1;
@@ -631,10 +648,44 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
         </p>
       </fieldset>
 
+      {podeJaPago && (
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-semibold">Pagamento</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={jaPago} onChange={(e) => setJaPago(e.target.checked)} /> Esta conta já foi paga
+          </label>
+          {jaPago && (
+            <>
+              <div className="flex flex-wrap items-end gap-3">
+                <Rotulo texto="Pago em">
+                  <input type="date" value={pagoData} max={hoje()} onChange={(e) => setPagoData(e.target.value)} className={campo} />
+                </Rotulo>
+                <Rotulo texto="Saiu da conta">
+                  <select value={pagoConta} onChange={(e) => setPagoConta(e.target.value)} className={campo}>
+                    {dados.contasBancarias.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.apelido}
+                      </option>
+                    ))}
+                  </select>
+                </Rotulo>
+                <Rotulo texto="Valor pago (R$)">
+                  <input value={pagoTxt} onChange={(e) => setPagoTxt(e.target.value)} inputMode="decimal" placeholder={total ? reaisTxt(total) : "igual ao da conta"} className={`${campo} w-32`} />
+                </Rotulo>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                A conta é enviada na hora. Se a alçada ou a gestão aprovarem, o pagamento entra junto; se ficar aguardando aprovação, registre o pagamento depois pelo Pagar.
+                {repetir && " Só a primeira conta da repetição recebe este pagamento."}
+              </p>
+            </>
+          )}
+        </fieldset>
+      )}
+
       <div className="flex items-center gap-3">
         <button type="submit" disabled={pending || !previa?.ok} className={botao}>
           {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          {inicial ? "Salvar correção" : "Lançar em rascunho"}
+          {inicial ? "Salvar correção" : jaPago && podeJaPago ? "Lançar e registrar o pagamento" : "Lançar em rascunho"}
         </button>
         <button type="button" className={link} onClick={fechar}>
           Cancelar

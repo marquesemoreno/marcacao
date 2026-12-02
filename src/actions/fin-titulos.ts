@@ -11,7 +11,8 @@ import { arvoreCentros, ROTULO_TIPO_CONTRAPARTE, type TipoCentro, type TipoContr
 import { grade, type LinhaRateio } from "@/lib/fin/rateio";
 import { lerBoleto } from "@/lib/fin/boleto";
 import { acoesPossiveis, ALCADA_PADRAO, aoEnviar, precisa2fa, transicao, ETAPAS_PAGAR, type Alcada, type EtapaPagar, type EventoPagar } from "@/lib/fin/workflow";
-import { saldoParcela } from "@/lib/fin/baixa";
+import { baixaNoLancamento, depoisDeEnviar, saldoParcela } from "@/lib/fin/baixa";
+import { registrarBaixas } from "@/actions/fin-conciliacao";
 import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-server";
 import type { FinRole } from "@/lib/fin/fin-permissions";
 import { chaveRecorrencia, datasRecorrencia, lerChaveRecorrencia, ORIGEM_RECORRENCIA, podeParar, resumirSeries, type DataRecorrencia } from "@/lib/fin/recorrencia";
@@ -26,6 +27,7 @@ const limpar = (s: unknown, max: number) => (typeof s === "string" ? s.trim().sl
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const DIA = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+const hojeBahia = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 const FORMAS = ["PIX", "BOLETO", "CARTAO_CREDITO", "CARTAO_DEBITO", "DINHEIRO", "TRANSFERENCIA", "DEBITO_AUTOMATICO"] as const;
 
 function revalidar() {
@@ -426,6 +428,32 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
   }
 }
 
+// ───────────── Lançar já pago ─────────────
+
+/** "Já foi paga": grava a conta, envia (a alçada ou a gestão aprovam na hora) e, aprovada,
+ * registra o pagamento no mesmo passo. Se a conta parar na aprovação, o pagamento fica para o Pagar. */
+export async function lancarJaPago(
+  input: TituloInput,
+  baixa: { data: string; contaBancariaId: string; pagoCentavos: number },
+  entidadeId?: string,
+): Promise<{ ok: true; id: string; pago: boolean; aviso?: string } | { ok: false; error: string }> {
+  if (input.id) return { ok: false, error: "O pagamento no formulário é só para conta nova; para esta, use Pagar." };
+  const v = baixaNoLancamento({ data: baixa?.data ?? "", hoje: hojeBahia(), pagoCentavos: baixa?.pagoCentavos, valorCentavos: input.valorCentavos, contaBancariaId: baixa?.contaBancariaId || null });
+  if (!v.ok) return { ok: false, error: v.erro };
+  const salvo = await salvarTitulo(input, entidadeId);
+  if (!salvo.ok || !salvo.id) return { ok: false, error: salvo.ok ? "Conta não gravada." : salvo.error };
+  const id = salvo.id;
+  const enviado = await executar(id, "enviar_aprovacao", {}, entidadeId, false);
+  if (!enviado.ok) return { ok: true, id, pago: false, aviso: `Conta lançada em rascunho, mas não foi aprovada agora (${enviado.error}). Pague depois pelo Pagar.` };
+  if (depoisDeEnviar(enviado.etapa ?? "") !== "pagar") return { ok: true, id, pago: false, aviso: "Conta lançada e enviada para aprovação. Depois de aprovada, registre o pagamento pelo Pagar." };
+  const parcela = await prisma.finParcela.findFirst({ where: { tituloId: id, numero: 1 }, select: { id: true } });
+  if (!parcela) return { ok: true, id, pago: false, aviso: "Conta aprovada, mas sem parcela para pagar. Recarregue a tela." };
+  const r = await registrarBaixas([{ parcelaId: parcela.id, pagoCentavos: baixa.pagoCentavos }], { contaBancariaId: baixa.contaBancariaId, data: baixa.data }, entidadeId);
+  if (!r.ok) return { ok: true, id, pago: false, aviso: `Conta aprovada, mas o pagamento não entrou: ${r.error}` };
+  if (r.erros.length) return { ok: true, id, pago: false, aviso: `Conta aprovada, mas o pagamento não entrou: ${r.erros[0]}` };
+  return { ok: true, id, pago: true };
+}
+
 // ───────────── Etapas ─────────────
 
 const PERMISSAO: Partial<Record<EventoPagar, FinPermission>> = { aprovar: "fin.aprovar_pagamento", rejeitar: "fin.aprovar_pagamento" };
@@ -513,8 +541,6 @@ async function executar(id: string, evento: EventoPagar, extra: { motivo?: strin
 }
 
 // ───────────── Recorrentes ─────────────
-
-const hojeBahia = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 
 /** Contas das séries de repetição (cabeça + cópias), com o que já foi pago. */
 async function titulosDasSeries(entidadeId: string) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularBaixa, saldoParcela, statusTitulo } from "./baixa";
+import { baixaNoLancamento, calcularBaixa, depoisDeEnviar, saldoParcela, statusTitulo } from "./baixa";
 
 describe("calcularBaixa", () => {
   it("pagamento exato quita", () => {
@@ -51,5 +51,29 @@ describe("statusTitulo", () => {
     expect(statusTitulo(["PARCIAL"])).toBe("PARCIAL");
     expect(statusTitulo(["ABERTA"])).toBe("ABERTO");
     expect(statusTitulo(["CANCELADA"])).toBe("CANCELADO");
+  });
+});
+
+describe("baixaNoLancamento", () => {
+  const ok = { data: "2026-12-01", hoje: "2026-12-02", pagoCentavos: 10_000, valorCentavos: 10_000, contaBancariaId: "cb1" };
+  it("aceita pagamento até hoje, na conta escolhida", () => {
+    expect(baixaNoLancamento(ok)).toEqual({ ok: true });
+    expect(baixaNoLancamento({ ...ok, data: "2026-12-02" })).toEqual({ ok: true });
+    expect(baixaNoLancamento({ ...ok, pagoCentavos: 4_000 })).toEqual({ ok: true });
+  });
+  it("recusa data futura, sem conta, valor zero ou maior que a conta", () => {
+    expect(baixaNoLancamento({ ...ok, data: "2026-12-03" })).toMatchObject({ ok: false });
+    expect(baixaNoLancamento({ ...ok, data: "01/12/2026" })).toMatchObject({ ok: false });
+    expect(baixaNoLancamento({ ...ok, contaBancariaId: "" })).toMatchObject({ ok: false });
+    expect(baixaNoLancamento({ ...ok, pagoCentavos: 0 })).toMatchObject({ ok: false });
+    expect(baixaNoLancamento({ ...ok, pagoCentavos: 10_001 })).toMatchObject({ ok: false });
+  });
+});
+
+describe("depoisDeEnviar", () => {
+  it("aprovada já paga; parada na aprovação guarda o pagamento para depois", () => {
+    expect(depoisDeEnviar("APROVADO")).toBe("pagar");
+    expect(depoisDeEnviar("AGUARDANDO_APROVACAO")).toBe("aguardar");
+    expect(depoisDeEnviar("RASCUNHO")).toBe("aguardar");
   });
 });
