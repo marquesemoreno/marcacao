@@ -14,6 +14,8 @@ import { ContasPagarTab } from "@/components/clinic/bi/contas-pagar-tab";
 import { ConciliacaoTab } from "@/components/clinic/bi/conciliacao-tab";
 import { biCard as card } from "@/components/clinic/bi/shared";
 import { TarefasTab } from "@/components/clinic/bi/tarefas-tab";
+import { TravaGestao } from "@/components/clinic/bi/trava-gestao";
+import { getTravaGestao } from "@/actions/fin-trava-gestao";
 
 export const metadata = { title: "Cliente · BPO financeiro" };
 /** Caixa de entrada do financeiro lê foto/PDF pela IA dentro da server action (B3). */
@@ -32,6 +34,7 @@ export default async function BpoClientPage({
   const sp = await searchParams;
   const cliente = await getPortfolioClient(entidadeId).catch(() => null);
   if (!cliente) notFound();
+  const trava = await getTravaGestao(entidadeId).catch(() => null);
 
   // Sem fonte de dados (ex.: filial com CNPJ próprio), só os Cadastros fazem sentido.
   const abas = cliente.temSistema ? ["dre", "cruzamento", "precificacao", "balanco", "financeiro", "pagar", "conciliacao", "notas", "fiscal", "cadastros", "tarefas"] : ["pagar", "conciliacao", "balanco", "cadastros", "tarefas"];
@@ -55,6 +58,7 @@ export default async function BpoClientPage({
           ← Carteira
         </Link>
         <h1 className="text-xl font-semibold">{cliente.nome}</h1>
+        {trava && <TravaGestao entidadeId={cliente.id} travada={trava.travada} podeMudar={trava.podeMudar} />}
       </div>
       {!cliente.temSistema && (
         <section className={card}>

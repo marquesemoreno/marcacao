@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { finCan, resolveFinRole, type FinAccessInput } from "./fin-permissions";
+import { finCan, podeCadastrarGerencial, resolveFinRole, type FinAccessInput } from "./fin-permissions";
 
 const entidade = { id: "e1", escritorioId: "sinergia", clinicId: "urolaser" };
 const base: FinAccessInput = {
@@ -58,5 +58,19 @@ describe("finCan", () => {
 
   it("sem papel, nada", () => {
     expect(finCan(null, "fin.ver")).toBe(false);
+  });
+});
+
+describe("podeCadastrarGerencial (balanço e precificação)", () => {
+  it("escritório lança sempre; contador só lê", () => {
+    expect(podeCadastrarGerencial("SOCIO", true)).toBe(true);
+    expect(podeCadastrarGerencial("ANALISTA", true)).toBe(true);
+    expect(podeCadastrarGerencial("CONTADOR_LEITURA", false)).toBe(false);
+  });
+  it("gestão da clínica cadastra, a menos que o BPO trave", () => {
+    expect(podeCadastrarGerencial("GESTOR", false)).toBe(true);
+    expect(podeCadastrarGerencial("GESTOR", true)).toBe(false);
+    expect(podeCadastrarGerencial("PROFISSIONAL", false)).toBe(false);
+    expect(podeCadastrarGerencial(null, false)).toBe(false);
   });
 });

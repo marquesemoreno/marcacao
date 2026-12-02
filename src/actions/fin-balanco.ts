@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { resolveFinEntidade } from "@/lib/fin/fin-access";
-import { finCan } from "@/lib/fin/fin-permissions";
+import { podeCadastrar } from "@/lib/fin/trava-gestao";
 import { recordAudit } from "@/lib/audit-server";
 import { fetchBridgeOpenItems } from "@/lib/hospital-bridge";
 import { addDays, parseBridgeOpenItems } from "@/lib/fin/open-items";
@@ -15,6 +15,7 @@ import { CATEGORIAS_BEM, GRUPOS, depreciacao, montarBalanco, type ItemBalanco } 
 type Res = { ok: true } | { ok: false; error: string };
 const isMissingTable = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2021";
 const SEM_TABELA = "O balanço aparece depois que a atualização do banco (imobilizado e balanço) for aplicada.";
+const SEM_PERMISSAO = "O escritório do BPO cuida deste cadastro para a sua clínica.";
 const hojeBr = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
@@ -84,7 +85,7 @@ export async function getBalanco(entidadeId?: string) {
       bens: listaBens,
       depreciacaoMesCentavos: noBalanco.filter((b) => b.acumuladaCentavos < b.valorCentavos - b.residualCentavos).reduce((s, b) => s + b.mensalCentavos, 0),
       manuais: manuais.map((m) => ({ id: m.id, grupo: m.grupo, descricao: m.descricao, valorCentavos: Number(m.valorCentavos) })),
-      podeEditar: finCan(ctx.papel, "fin.lancar"),
+      podeEditar: await podeCadastrar(ctx),
     };
   } catch (e) {
     if (isMissingTable(e)) return { ok: false as const, error: SEM_TABELA };
@@ -96,7 +97,8 @@ export async function salvarBem(
   input: { id?: string | null; descricao: string; categoria: string; aquisicao: string; valorCentavos: number; residualCentavos: number; vidaUtilMeses: number; baixa: string | null },
   entidadeId?: string,
 ): Promise<Res> {
-  const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
+  const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
+  if (!(await podeCadastrar(ctx))) return { ok: false, error: SEM_PERMISSAO };
   const descricao = String(input.descricao ?? "").trim().slice(0, 150);
   const valor = Math.round(Number(input.valorCentavos));
   const residual = Math.round(Number(input.residualCentavos) || 0);
@@ -131,7 +133,8 @@ export async function salvarBem(
 
 /** Bem lançado por engano (venda/descarte é baixa, pelo formulário). */
 export async function removerBem(id: string, entidadeId?: string): Promise<Res> {
-  const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
+  const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
+  if (!(await podeCadastrar(ctx))) return { ok: false, error: SEM_PERMISSAO };
   const u = await prisma.finBem.updateMany({ where: { id, entidadeId: ctx.entidadeId, ativo: true }, data: { ativo: false, atualizadoPor: ctx.userId } });
   if (!u.count) return { ok: false, error: "Bem não encontrado." };
   await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.bem.remover", entity: "FinBem", entityId: id, before: null, after: null }).catch(() => {});
@@ -140,7 +143,8 @@ export async function removerBem(id: string, entidadeId?: string): Promise<Res> 
 }
 
 export async function salvarItemBalanco(input: { id?: string | null; grupo: string; descricao: string; valorCentavos: number }, entidadeId?: string): Promise<Res> {
-  const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
+  const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
+  if (!(await podeCadastrar(ctx))) return { ok: false, error: SEM_PERMISSAO };
   const descricao = String(input.descricao ?? "").trim().slice(0, 150);
   const valor = Math.round(Number(input.valorCentavos));
   if (!(input.grupo in GRUPOS)) return { ok: false, error: "Grupo inválido." };
@@ -160,7 +164,8 @@ export async function salvarItemBalanco(input: { id?: string | null; grupo: stri
 }
 
 export async function removerItemBalanco(id: string, entidadeId?: string): Promise<Res> {
-  const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
+  const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
+  if (!(await podeCadastrar(ctx))) return { ok: false, error: SEM_PERMISSAO };
   const it = await prisma.finBalancoItem.findFirst({ where: { id, entidadeId: ctx.entidadeId }, select: { descricao: true, valorCentavos: true } });
   if (!it) return { ok: false, error: "Item não encontrado." };
   await prisma.finBalancoItem.delete({ where: { id } });

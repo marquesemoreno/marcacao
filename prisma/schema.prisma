@@ -2083,6 +2083,7 @@ model FinEntidade {
   procedimentos     FinProcedimento[]
   bens              FinBem[]
   balancoItens      FinBalancoItem[]
+  travaGestao       FinTravaGestao?
 
   @@index([escritorioId])
   @@index([grupoId])
@@ -3016,4 +3017,15 @@ model FinBalancoItem {
 
   @@index([entidadeId])
   @@map("fin_balanco_itens")
+}
+
+/// Linha presente = o BPO travou o cadastro da gestão da clínica no Balanço e na Precificação.
+model FinTravaGestao {
+  entidadeId String   @id @map("entidade_id")
+  criadoPor  String?  @map("criado_por")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@map("fin_travas_gestao")
 }

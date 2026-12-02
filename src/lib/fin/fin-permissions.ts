@@ -45,6 +45,12 @@ export function finCan(role: FinRole | null, permission: FinPermission): boolean
   return role !== null && MATRIX[role].includes(permission);
 }
 
+/** Balanço (bens, linhas) e Precificação: o escritório lança; a gestão da clínica também,
+ * a menos que o BPO tenha travado este cliente (fin_travas_gestao). */
+export function podeCadastrarGerencial(role: FinRole | null, travado: boolean): boolean {
+  return finCan(role, "fin.lancar") || (role === "GESTOR" && !travado);
+}
+
 export type FinAccessInput = {
   entidade: { id: string; escritorioId: string | null; clinicId: string | null };
   user: { clinicId: string | null; clinicRole: string | null };

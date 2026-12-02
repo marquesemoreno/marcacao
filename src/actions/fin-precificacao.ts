@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { resolveFinEntidade } from "@/lib/fin/fin-access";
-import { finCan } from "@/lib/fin/fin-permissions";
+import { podeCadastrar } from "@/lib/fin/trava-gestao";
 import { recordAudit } from "@/lib/audit-server";
 import { analisarPreco, baseDoMes, precoMinimo, type BasePreco } from "@/lib/fin/precificacao";
 import { availableMinutes, parseRoomHours, type RoomKind } from "@/lib/room-occupancy";
@@ -41,6 +41,8 @@ async function minutosDeSala(clinicId: string, mes: string) {
   };
 }
 
+const SEM_PERMISSAO = "O escritório do BPO cuida deste cadastro para a sua clínica.";
+
 export async function getPrecificacao(entidadeId?: string) {
   const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
   const [y, m] = hoje().split("-").map(Number);
@@ -74,7 +76,7 @@ export async function getPrecificacao(entidadeId?: string) {
         precoMinimoCentavos: precoMinimo(proc, b, p.margemAlvoBp),
       };
     });
-    return { ok: true as const, base, semBase, procedimentos, podeEditar: finCan(ctx.papel, "fin.lancar") };
+    return { ok: true as const, base, semBase, procedimentos, podeEditar: await podeCadastrar(ctx) };
   } catch (e) {
     if (isMissingTable(e)) return { ok: false as const, error: "A precificação aparece depois que a atualização do banco (procedimentos) for aplicada." };
     throw e;
@@ -85,7 +87,8 @@ export async function salvarProcedimento(
   input: { id?: string | null; nome: string; duracaoMin: number; insumosCentavos: number; repasseBp: number; repasseFixoCentavos: number; margemAlvoBp: number; precos: Preco[] },
   entidadeId?: string,
 ): Promise<Res> {
-  const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
+  const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
+  if (!(await podeCadastrar(ctx))) return { ok: false, error: SEM_PERMISSAO };
   const nome = String(input.nome ?? "").trim().slice(0, 120);
   const duracao = Math.round(Number(input.duracaoMin));
   const insumos = Math.round(Number(input.insumosCentavos) || 0);
@@ -113,7 +116,8 @@ export async function salvarProcedimento(
 }
 
 export async function removerProcedimento(id: string, entidadeId?: string): Promise<Res> {
-  const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
+  const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
+  if (!(await podeCadastrar(ctx))) return { ok: false, error: SEM_PERMISSAO };
   const u = await prisma.finProcedimento.updateMany({ where: { id, entidadeId: ctx.entidadeId, ativo: true }, data: { ativo: false, atualizadoPor: ctx.userId } });
   if (!u.count) return { ok: false, error: "Procedimento não encontrado." };
   await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.procedimento.remover", entity: "FinProcedimento", entityId: id, before: null, after: null }).catch(() => {});
