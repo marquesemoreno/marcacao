@@ -14,6 +14,7 @@ import { Logo } from "@/components/brand/logo";
 import { UserMenu } from "@/components/clinic/user-menu";
 import { FinanceiroSidebar } from "@/components/clinic/financeiro/financeiro-sidebar";
 import { FinanceiroNav } from "@/components/clinic/financeiro/financeiro-nav";
+import { GlobalSearch } from "@/components/clinic/global-search";
 
 const loadClinicInfo = cache(() => getClinicInfo());
 
@@ -23,7 +24,7 @@ export const revalidate = 0;
 export async function generateMetadata(): Promise<Metadata> {
   const clinic = await loadClinicInfo().catch(() => null);
   if (!clinic) return { title: "Financeiro · Conecta Saúde" };
-  return { title: { template: `%s · Financeiro · ${clinic.tradeName}`, default: `Financeiro · ${clinic.tradeName}` } };
+  return { title: { template: `%s · ${clinic.tradeName} · Conecta Saúde`, default: `Financeiro · ${clinic.tradeName} · Conecta Saúde` } };
 }
 
 /** Módulo Financeiro (01/12/2026): sistema à parte, com o próprio trilho lateral — o menu da
@@ -65,6 +66,8 @@ export default async function FinanceiroLayout({ children }: Readonly<{ children
         </div>
         <main className="flex flex-1 flex-col overflow-hidden">{children}</main>
       </div>
+      {/* O cabeçalho das páginas tem o "Buscar /" do painel. */}
+      <GlobalSearch />
     </div>
   );
 }
