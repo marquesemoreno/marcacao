@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, CalendarClock, CheckCheck, Inbox, Landmark, LineChart, Wallet } from "lucide-react";
 import { formatBRL } from "@/lib/fin/money";
-import { FIN_BASE } from "./financeiro-nav";
+import { FIN_BASE } from "./secoes";
 
 type Soma = { quantidade: number; valorCentavos: number };
 type Resumo = {

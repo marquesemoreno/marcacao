@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { ManagerOnly, currentUserCan } from "@/components/clinic/manager-only";
 import { FinanceiroShell } from "@/components/clinic/financeiro/financeiro-shell";
-import { FIN_BASE, SECOES_FIN, type SecaoFin } from "@/components/clinic/financeiro/financeiro-nav";
+import { FIN_BASE, SECOES_FIN, type SecaoFin } from "@/components/clinic/financeiro/secoes";
 import { FinanceiroInicio } from "@/components/clinic/financeiro/inicio";
 import { getResumoFinanceiro } from "@/actions/fin-resumo";
 import { ContasPagarTab } from "@/components/clinic/bi/contas-pagar-tab";
@@ -44,12 +44,11 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
     redirect(`${FIN_BASE}?${q}`);
   }
   const secao: SecaoFin = (SECOES_FIN as readonly string[]).includes(sp.aba ?? "") ? (sp.aba as SecaoFin) : "inicio";
-  const resumo = await getResumoFinanceiro().catch(() => null);
-  const contadores = resumo?.ok ? { caixa: resumo.caixa.paraLancar + resumo.caixa.aguardandoInfo, aprovar: resumo.aprovacao.quantidade } : undefined;
+  const resumo = secao === "inicio" ? await getResumoFinanceiro().catch(() => null) : null;
   const t = TEXTOS[secao];
 
   return (
-    <FinanceiroShell ativa={secao} titulo={t.titulo} subtitulo={t.subtitulo} contadores={contadores}>
+    <FinanceiroShell ativa={secao} titulo={t.titulo} subtitulo={t.subtitulo}>
       {secao === "inicio" ? (
         <FinanceiroInicio resumo={resumo?.ok ? resumo : null} />
       ) : (

@@ -1,0 +1,5 @@
+/** Endereço e seções do módulo Financeiro (servidor e navegador usam). */
+export const FIN_BASE = "/clinic/financeiro";
+
+export const SECOES_FIN = ["inicio", "caixa", "pagar", "conciliacao", "fluxo", "dre", "notas", "fiscal", "cadastros"] as const;
+export type SecaoFin = (typeof SECOES_FIN)[number];

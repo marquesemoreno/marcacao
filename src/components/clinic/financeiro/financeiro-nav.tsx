@@ -1,6 +1,8 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
-  BookOpenCheck,
   CheckCheck,
   FileText,
   Home,
@@ -13,18 +15,16 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { FIN_BASE, SECOES_FIN, type SecaoFin } from "./secoes";
 
-export const FIN_BASE = "/clinic/financeiro";
-
-export const SECOES_FIN = ["inicio", "caixa", "pagar", "conciliacao", "fluxo", "dre", "notas", "fiscal", "cadastros"] as const;
-export type SecaoFin = (typeof SECOES_FIN)[number];
+export { FIN_BASE, SECOES_FIN, type SecaoFin };
 
 type Item = { key: SecaoFin | "aprovar"; label: string; icon: LucideIcon; href: string; contador?: number };
+export type ContadoresFin = { caixa?: number; aprovar?: number };
 
-/** Menu do módulo Financeiro, agrupado como num sistema financeiro (dia a dia → caixa → relatórios → fiscal → cadastros).
- * No computador fica em coluna ao lado do conteúdo; no celular vira uma faixa rolável. */
-export function FinanceiroNav({ ativa, contadores }: { ativa: SecaoFin | "aprovar"; contadores?: { caixa?: number; aprovar?: number } }) {
-  const grupos: { label: string; itens: Item[] }[] = [
+function grupos(contadores?: ContadoresFin): { label: string; itens: Item[] }[] {
+  return [
     {
       label: "Dia a dia",
       itens: [
@@ -41,10 +41,7 @@ export function FinanceiroNav({ ativa, contadores }: { ativa: SecaoFin | "aprova
         { key: "fluxo", label: "Fluxo de caixa", icon: Landmark, href: `${FIN_BASE}?aba=fluxo` },
       ],
     },
-    {
-      label: "Relatórios",
-      itens: [{ key: "dre", label: "DRE", icon: LineChart, href: `${FIN_BASE}?aba=dre` }],
-    },
+    { label: "Relatórios", itens: [{ key: "dre", label: "DRE", icon: LineChart, href: `${FIN_BASE}?aba=dre` }] },
     {
       label: "Fiscal",
       itens: [
@@ -52,58 +49,77 @@ export function FinanceiroNav({ ativa, contadores }: { ativa: SecaoFin | "aprova
         { key: "fiscal", label: "Ficha fiscal", icon: FileText, href: `${FIN_BASE}?aba=fiscal` },
       ],
     },
-    {
-      label: "Configurações",
-      itens: [{ key: "cadastros", label: "Cadastros", icon: Settings2, href: `${FIN_BASE}?aba=cadastros` }],
-    },
+    { label: "Configurações", itens: [{ key: "cadastros", label: "Cadastros", icon: Settings2, href: `${FIN_BASE}?aba=cadastros` }] },
   ];
+}
 
-  const link = (it: Item, compacto: boolean) => {
+/** Seção aberta pela URL: /clinic/financeiro/aprovar ou ?aba=… (sem aba = Início). */
+function useSecaoAtiva(): SecaoFin | "aprovar" {
+  const pathname = usePathname();
+  const aba = useSearchParams().get("aba") ?? "";
+  if (pathname?.startsWith(`${FIN_BASE}/aprovar`)) return "aprovar";
+  if (aba === "financeiro") return "fluxo";
+  return (SECOES_FIN as readonly string[]).includes(aba) ? (aba as SecaoFin) : "inicio";
+}
+
+/** Menu do módulo Financeiro, no mesmo trilho escuro do painel (ver ClinicNav). */
+export function FinanceiroNav({ contadores, collapsed = false, orientation = "vertical" }: { contadores?: ContadoresFin; collapsed?: boolean; orientation?: "vertical" | "horizontal" }) {
+  const ativa = useSecaoAtiva();
+  const horizontal = orientation === "horizontal";
+  const gs = grupos(contadores);
+
+  const item = (it: Item) => {
     const atual = it.key === ativa;
     const Icon = it.icon;
-    return (
+    const n = it.contador ?? 0;
+    const link = (
       <Link
+        prefetch={false}
         key={it.key}
         href={it.href}
         aria-current={atual ? "page" : undefined}
-        className={`flex items-center gap-2.5 whitespace-nowrap rounded-xl text-sm font-medium transition-colors ${compacto ? "px-3.5 py-2" : "px-3 py-2"} ${
-          atual
-            ? "bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900"
-            : "text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
-        }`}
+        aria-label={n > 0 ? `${it.label} (${n} pendentes)` : collapsed ? it.label : undefined}
+        className={`group relative flex shrink-0 items-center gap-2.5 rounded-lg text-sm font-semibold transition-colors duration-150 ${
+          collapsed ? "justify-center px-2 py-2" : horizontal ? "min-h-11 whitespace-nowrap px-3.5 py-2" : "px-3 py-2.5"
+        } ${atual ? "bg-emerald-600 text-white shadow-sm shadow-emerald-950/40" : "text-slate-300 hover:bg-slate-800/80 hover:text-white"}`}
       >
-        <Icon className="h-4 w-4 shrink-0" aria-hidden />
-        <span className="flex-1">{it.label}</span>
-        {!!it.contador && (
-          <span
-            className={`rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${atual ? "bg-white/20 text-white dark:bg-slate-900/10 dark:text-slate-900" : "bg-emerald-600 text-white"}`}
-            aria-label={`${it.contador} pendentes`}
-          >
-            {it.contador}
-          </span>
-        )}
+        <Icon className={`h-4 w-4 shrink-0 ${atual ? "text-white" : "text-slate-400 group-hover:text-slate-200"}`} aria-hidden />
+        {!collapsed && <span className={horizontal ? "" : "flex-1 truncate"}>{it.label}</span>}
+        {n > 0 &&
+          (collapsed ? (
+            <span className="absolute right-1 top-1 h-5 min-w-5 rounded-md bg-emerald-500 px-1 text-center text-xs font-bold leading-5 tabular-nums text-white">{n > 99 ? "99+" : n}</span>
+          ) : (
+            <span className="h-5 min-w-5 rounded-full bg-emerald-500 px-1.5 text-center text-xs font-bold leading-5 text-white">{n > 99 ? "99+" : n}</span>
+          ))}
       </Link>
+    );
+    if (!collapsed) return link;
+    return (
+      <Tooltip key={it.key}>
+        <TooltipTrigger render={link} />
+        <TooltipContent side="right">
+          {it.label}
+          {n > 0 ? ` · ${n} pendentes` : ""}
+        </TooltipContent>
+      </Tooltip>
     );
   };
 
+  if (horizontal)
+    return (
+      <nav className="no-scrollbar flex items-center gap-1 overflow-x-auto px-2 py-2" aria-label="Seções do financeiro">
+        {gs.flatMap((g) => g.itens).map(item)}
+      </nav>
+    );
+
   return (
-    <>
-      {/* Celular e tablet: faixa rolável */}
-      <nav aria-label="Seções do financeiro" className="glass-surface !rounded-full flex max-w-full gap-1 overflow-x-auto p-1.5 lg:hidden">
-        {grupos.flatMap((g) => g.itens).map((it) => link(it, true))}
-      </nav>
-      {/* Computador: coluna agrupada */}
-      <nav aria-label="Seções do financeiro" className="glass-surface sticky top-6 hidden w-60 shrink-0 space-y-4 self-start p-3 lg:block">
-        <p className="flex items-center gap-2 px-3 pt-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          <BookOpenCheck className="h-3.5 w-3.5" aria-hidden /> Financeiro
-        </p>
-        {grupos.map((g) => (
-          <div key={g.label} className="space-y-0.5">
-            <p className="px-3 pb-1 text-xs font-medium text-slate-500 dark:text-slate-400">{g.label}</p>
-            {g.itens.map((it) => link(it, false))}
-          </div>
-        ))}
-      </nav>
-    </>
+    <nav className={`flex flex-col px-2.5 ${collapsed ? "gap-1.5 py-2" : "gap-3 py-3"}`} aria-label="Seções do financeiro">
+      {gs.map((g, i) => (
+        <div key={g.label} role="group" aria-label={g.label} className="flex flex-col gap-0.5">
+          {collapsed ? i > 0 && <div className="mx-2 mb-1 border-t border-slate-800" aria-hidden="true" /> : <p className="px-3 pb-1 text-xs font-medium text-slate-400">{g.label}</p>}
+          {g.itens.map(item)}
+        </div>
+      ))}
+    </nav>
   );
 }
