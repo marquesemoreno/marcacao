@@ -85,6 +85,23 @@ export function aplicarRegras(regras: RegraConciliacao[], linhas: LinhaParaRegra
   return saida;
 }
 
+/** Palavras do jeito de pagar ("PIX ENVIADO", "DEB AUTOMATICO") e da razão social, que não dizem quem recebeu. */
+const RUIDO_BANCO = new Set([
+  "PIX", "ENVIADO", "ENVIADA", "RECEBIDO", "RECEBIDA", "TED", "DOC", "TEF", "DEB", "DEBITO", "AUTOMATICO", "AUT",
+  "PAG", "PAGTO", "PAGAMENTO", "BOLETO", "TIT", "TITULO", "TRANSF", "TRANSFERENCIA", "SISPAG", "CRED", "CREDITO",
+  "LTDA", "EIRELI", "ME", "EPP", "SA",
+]);
+
+/** Sugestão de texto para "criar regra" a partir da descrição do banco: tira o jeito de pagar,
+ * números e razão social; fica até 3 palavras de quem recebeu. */
+export function textoParaRegra(descricao: string | null): string {
+  return (descricao ?? "")
+    .split(/\s+/)
+    .filter((p) => p && !/\d/.test(p) && !RUIDO_BANCO.has(normal(p).replace(/[^A-Z]/g, "")))
+    .slice(0, 3)
+    .join(" ");
+}
+
 export type RegraEntrada = Omit<RegraConciliacao, "id" | "ordem" | "ativa">;
 const centavosOk = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
 const texto = (s: unknown, max: number) => (typeof s === "string" ? s.trim().slice(0, max) : "");

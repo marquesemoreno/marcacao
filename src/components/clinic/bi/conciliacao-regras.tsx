@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Loader2, Lock, LockOpen, Plus, Trash2 } from "lucide-react";
 import type { ConciliacaoData } from "@/actions/fin-conciliacao";
 import { bloquearSaldo, lancarDespesaDaLinha, liberarSaldo, mexerNaRegra, salvarRegra } from "@/actions/fin-regras";
-import { MAX_CONDICOES, OPERADORES_DO_CAMPO, ROTULO_CAMPO, ROTULO_OPERADOR, type CampoRegra, type CondicaoRegra, type OperadorRegra } from "@/lib/fin/regras-conciliacao";
+import { MAX_CONDICOES, OPERADORES_DO_CAMPO, ROTULO_CAMPO, ROTULO_OPERADOR, textoParaRegra, type CampoRegra, type CondicaoRegra, type OperadorRegra } from "@/lib/fin/regras-conciliacao";
 import { formatBRL, toCentavos } from "@/lib/fin/money";
 import { biCard as card, brDate } from "./shared";
 
@@ -18,16 +18,6 @@ const secundario = "inline-flex h-9 items-center gap-2 rounded-lg border border-
 const link = "text-xs font-medium text-slate-600 hover:underline disabled:opacity-40 dark:text-slate-300";
 const campo = "h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
 const rotulo = "block text-xs font-medium text-slate-600 dark:text-slate-400";
-
-/** Primeiras palavras da descrição do banco, sem números (para a regra pegar as próximas). */
-export function trechoDaDescricao(d: string | null) {
-  return (d ?? "")
-    .replace(/[\d.,/\-:]+/g, " ")
-    .split(/\s+/)
-    .filter((p) => p.length >= 3)
-    .slice(0, 3)
-    .join(" ");
-}
 
 // ───────────── Bloquear saldo ─────────────
 
@@ -133,7 +123,7 @@ export function DespesaDaLinha({
   const [contraparteId, setForn] = useState("");
   const [descricao, setDescricao] = useState(linha.descricao ?? "");
   const [criar, setCriar] = useState(true);
-  const [texto, setTexto] = useState(trechoDaDescricao(linha.descricao));
+  const [texto, setTexto] = useState(textoParaRegra(linha.descricao));
 
   const salvar = () =>
     start(async () => {
@@ -225,6 +215,8 @@ export function RegrasConciliacao({ dados, entidadeId }: { dados: Dados; entidad
   const router = useRouter();
   const [pending, start] = useTransition();
   const [editando, setEditando] = useState<Regra | "nova" | null>(null);
+  // Aberta por quem mexe: salvar ou atualizar a tela não fecha a seção.
+  const [aberta, setAberta] = useState(false);
   const mexer = (id: string, acao: Parameters<typeof mexerNaRegra>[1]) =>
     start(async () => {
       const r = await mexerNaRegra(id, acao, entidadeId);
@@ -233,7 +225,7 @@ export function RegrasConciliacao({ dados, entidadeId }: { dados: Dados; entidad
     });
 
   return (
-    <details className={card} open={editando !== null || undefined}>
+    <details className={card} open={aberta || editando !== null} onToggle={(e) => setAberta(e.currentTarget.open)}>
       <summary className="cursor-pointer text-sm font-semibold">Regras automáticas ({dados.regras.length})</summary>
       <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
         SE a linha do extrato bate com as condições, ENTÃO o Conecta sugere a ação — você confirma. Vale a primeira regra da lista (use as setas para mudar a ordem).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aplicarRegras, regraBate, validarRegra, type RegraConciliacao } from "./regras-conciliacao";
+import { aplicarRegras, regraBate, textoParaRegra, validarRegra, type RegraConciliacao } from "./regras-conciliacao";
 
 const base: RegraConciliacao = {
   id: "r1",
@@ -148,5 +148,19 @@ describe("validarRegra", () => {
   it("no máximo 5 condições", () => {
     const c = { campo: "DESCRICAO", operador: "CONTEM", texto: "x" };
     expect(validarRegra({ ...entrada, condicoes: [c, c, c, c, c, c] }).ok).toBe(false);
+  });
+});
+
+describe("textoParaRegra", () => {
+  it("tira o jeito de pagar do banco e os números, fica o nome de quem recebeu", () => {
+    expect(textoParaRegra("PIX ENVIADO CONTABILIDADE SILVA")).toBe("CONTABILIDADE SILVA");
+    expect(textoParaRegra("DEB AUTOMATICO TELEFONE VIVO")).toBe("TELEFONE VIVO");
+    expect(textoParaRegra("PAG BOLETO ENERGIA 12/2026")).toBe("ENERGIA");
+    expect(textoParaRegra("TED 237.1234 FULANO DE TAL LTDA")).toBe("FULANO DE TAL");
+  });
+  it("no máximo 3 palavras; sem nada útil, devolve vazio", () => {
+    expect(textoParaRegra("TARIFA PACOTE SERVIÇOS MENSAL EMPRESA")).toBe("TARIFA PACOTE SERVIÇOS");
+    expect(textoParaRegra("PIX ENVIADO 123456")).toBe("");
+    expect(textoParaRegra(null)).toBe("");
   });
 });

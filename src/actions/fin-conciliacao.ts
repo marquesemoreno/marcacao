@@ -13,6 +13,7 @@ import { baixarNaTx, conciliarNaTx, erroDe, isMissingTable, isUnique, pode, Recu
 import { aplicarRegras, resumoCondicoes, ROTULO_ACAO } from "@/lib/fin/regras-conciliacao";
 import { dataBloqueada, podeMexerNoBloqueio } from "@/lib/fin/bloqueio";
 import { formatBRL } from "@/lib/fin/money";
+import { serveParaSaida, type DreGroup } from "@/lib/fin/chart-of-accounts";
 
 /** Baixa e conciliação (B4, ARQUITETURA_BPO_FINANCEIRO.md §4.1, §6.4): pagar contas (em lote, com
  * desconto, juros e multa), estornar, importar o extrato OFX e casar cada linha com o movimento,
@@ -278,7 +279,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
       }),
       prisma.finPlanoConta.findMany({
         where: { aceitaLancamento: true, ativo: true, OR: [{ entidadeId: ctx.entidadeId }, { entidadeId: null }] },
-        select: { id: true, entidadeId: true, codigo: true, nome: true },
+        select: { id: true, entidadeId: true, codigo: true, nome: true, grupoDre: true },
         orderBy: { codigo: "asc" },
       }),
       prisma.finCentroCusto.findMany({ where: { entidadeId: ctx.entidadeId, ativo: true }, select: { id: true, nome: true }, orderBy: { nome: "asc" } }),
@@ -317,7 +318,8 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
       ).map((x) => [x.linhaId, x]),
     );
     const temProprio = plano.some((p) => p.entidadeId === ctx.entidadeId);
-    const contasPlano = plano.filter((p) => (temProprio ? p.entidadeId === ctx.entidadeId : p.entidadeId === null)).map(({ id, codigo, nome }) => ({ id, rotulo: `${codigo} ${nome}` }));
+    // Despesa pelo extrato é sempre saída: receita e transferência ficam de fora.
+    const contasPlano = plano.filter((p) => (temProprio ? p.entidadeId === ctx.entidadeId : p.entidadeId === null) && serveParaSaida(p.grupoDre as DreGroup)).map(({ id, codigo, nome }) => ({ id, rotulo: `${codigo} ${nome}` }));
     const travaRow = b4b?.[0].find((c) => c.id === conta.id);
     const agora = new Date();
     const semEscritorio = !ctx.escritorioId;

@@ -25,6 +25,12 @@ export type ChartAccount = {
   aceitaLancamento: boolean;
 };
 
+/** Conta que pode receber uma saída de dinheiro do banco (despesa lançada pelo extrato):
+ * tudo menos receita e transferência entre contas. */
+export function serveParaSaida(grupo: DreGroup): boolean {
+  return grupo !== "RECEITA_BRUTA" && grupo !== "TRANSFERENCIA";
+}
+
 /** Não operacional entra no fluxo de caixa (DFC), não na DRE; transferência não entra em nenhum. */
 export function isInDre(grupo: DreGroup): boolean {
   return grupo !== "NAO_OPERACIONAL" && grupo !== "TRANSFERENCIA";

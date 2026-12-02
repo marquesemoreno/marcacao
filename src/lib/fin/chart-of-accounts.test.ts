@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DEFAULT_CHART, isInDre, parentCode, validateChart } from "./chart-of-accounts";
+import { DEFAULT_CHART, isInDre, parentCode, serveParaSaida, validateChart } from "./chart-of-accounts";
 
 describe("plano de contas padrão (modelo Sinergia, plano §4.5)", () => {
   it("é consistente: códigos únicos, toda conta filha tem pai, grupos válidos", () => {
@@ -48,5 +48,16 @@ describe("parentCode e isInDre", () => {
     expect(isInDre("TRANSFERENCIA")).toBe(false);
     expect(isInDre("NAO_OPERACIONAL")).toBe(false);
     expect(isInDre("DEDUCAO")).toBe(true);
+  });
+});
+
+describe("serveParaSaida", () => {
+  it("receita e transferência não servem para lançar uma saída do banco", () => {
+    expect(serveParaSaida("RECEITA_BRUTA")).toBe(false);
+    expect(serveParaSaida("TRANSFERENCIA")).toBe(false);
+  });
+  it("despesas, custos, deduções, financeiro, impostos e não operacional servem", () => {
+    for (const g of ["DEDUCAO", "CUSTO_DIRETO", "DESPESA_PESSOAL", "DESPESA_OCUPACAO", "DESPESA_ADMIN", "DESPESA_MARKETING", "RESULTADO_FINANCEIRO", "IMPOSTO_LUCRO", "NAO_OPERACIONAL"] as const)
+      expect(serveParaSaida(g)).toBe(true);
   });
 });
