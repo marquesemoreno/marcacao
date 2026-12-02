@@ -36,6 +36,11 @@ describe("parecerDoMes", () => {
     expect(p[0]).toBe("Até agora o mês tem prejuízo de R$ 30.000,00.");
   });
 
+  it("mês aberto não se compara com o mês anterior inteiro (seria injusto)", () => {
+    const p = parecerDoMes({ ...base, mesAberto: true });
+    expect(p.some((f) => f.includes("novembro"))).toBe(false);
+  });
+
   it("contas obrigatórias faltando vêm primeiro, como alerta", () => {
     const p = parecerDoMes({ ...base, faltantes: 2 });
     expect(p[0]).toBe("Atenção: 2 contas obrigatórias ainda não foram lançadas; o resultado está melhor do que deve ficar.");

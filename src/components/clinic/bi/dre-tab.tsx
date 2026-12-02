@@ -206,7 +206,7 @@ function DuasLeituras({ dre }: { dre: Dre }) {
                 {d.subtotal ? `= ${d.rotulo}` : d.rotulo}
               </th>
               <td className={`py-1 text-right tabular-nums ${tone(d.centavos)}`}>{brl(d.centavos)}</td>
-              <td className="w-16 py-1 text-right tabular-nums text-slate-500">{d.pctBp == null ? "—" : `${(d.pctBp / 100).toFixed(1).replace(".", ",")}%`}</td>
+              <td className="w-16 py-1 text-right tabular-nums text-slate-500">{pct(d.centavos, dre.subtotais.receitaBruta)}</td>
             </tr>
           ))}
         </tbody>

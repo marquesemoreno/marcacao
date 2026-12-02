@@ -25,7 +25,9 @@ const pct = (x: number) => `${x.toLocaleString("pt-BR", { maximumFractionDigits:
 const MAX = 5;
 
 export function parecerDoMes(e: EntradaParecer): string[] {
-  const { atual, anterior } = e;
+  const { atual } = e;
+  // Mês em andamento contra o anterior inteiro seria injusto: só compara mês fechado.
+  const anterior = e.mesAberto ? null : e.anterior;
   const temMovimento = atual.some((s) => s.centavos !== 0);
   if (!temMovimento) return ["Ainda não há receita nem gasto lançados neste mês."];
   const frases: string[] = [];
