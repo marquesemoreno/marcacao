@@ -285,6 +285,7 @@ model Clinic {
   arrivalRadiusM           Int     @default(150) @map("arrival_radius_m")
 
   @@map("clinics")
+  memorias ClinicMemoria[]
 }
 
 enum WhatsappInstanceStatus {
@@ -2900,4 +2901,25 @@ model FinTarefa {
   @@unique([entidadeId, mesRef, chave])
   @@index([entidadeId, concluidaEm])
   @@map("fin_tarefas")
+}
+
+/// Base interna da clínica (Prioridade 3, item 14): decisões, processos e contratos para o
+/// Copiloto da Recepção. Nunca vai para o atendente nem para resposta ao paciente
+/// (src/lib/clinic-memoria.guard.test.ts). tipo: DECISAO | PROCESSO | CONTRATO | OUTRO.
+model ClinicMemoria {
+  id            String   @id @default(cuid())
+  clinicId      String   @map("clinic_id")
+  tipo          String
+  titulo        String
+  conteudo      String   @db.Text
+  ativo         Boolean  @default(true)
+  criadoPor     String?  @map("criado_por")
+  atualizadoPor String?  @map("atualizado_por")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, ativo])
+  @@map("clinic_memorias")
 }

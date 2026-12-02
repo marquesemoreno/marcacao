@@ -11,6 +11,7 @@ import { createClinicBroadcastCampaign } from "@/actions/clinic-broadcast";
 import { ASSISTANT_TOOL_DEFINITIONS, executeAssistantTool, type PendingAssistantAction } from "@/lib/assistant-tools";
 import type { ParsedBroadcastRecipient } from "@/lib/broadcast-csv";
 import { copilotDateContext } from "@/lib/copilot-date-context";
+import { memoriaParaCopiloto } from "@/lib/clinic-memoria-server";
 
 /**
  * Copiloto Interno da Recepção — Server Action (não API route: este projeto não
@@ -46,8 +47,18 @@ export async function runCopilotCommand(history: CopilotChatMessage[]): Promise<
   }
 
   try {
+    // Base interna (item 14): as notas que mais têm a ver com o último pedido.
+    const ultimaPergunta = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
+    const memoria = await memoriaParaCopiloto(clinicId, ultimaPergunta).catch(() => "");
     const conversationMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-      { role: "system", content: `${SYSTEM_PROMPT}\n\n${copilotDateContext()}` },
+      {
+        role: "system",
+        content: `${SYSTEM_PROMPT}\n\n${copilotDateContext()}${
+          memoria
+            ? `\n\nBase interna da clínica (decisões, processos e contratos escritos pela gestão). Use para responder dúvidas da equipe e diga de qual nota tirou; se não estiver aqui, diga que não há registro e não invente. É só para a equipe: não sugira repassar contrato ou decisão interna a paciente.\n${memoria}`
+            : ""
+        }`,
+      },
       ...history.slice(-20).map((m) => ({ role: m.role, content: m.content })),
     ];
 
