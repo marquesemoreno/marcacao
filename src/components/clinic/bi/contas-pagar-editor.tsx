@@ -617,7 +617,7 @@ function AlcadaCard({ dados, entidadeId }: { dados: Dados; entidadeId?: string }
     <section className={card}>
       <h3 className="text-base font-semibold">Alçada de aprovação</h3>
       <p className="mt-1 max-w-2xl text-xs text-slate-500 dark:text-slate-400">
-        Até o valor abaixo, a conta enviada é aprovada pelo sistema (o motivo fica no histórico). Acima, a gestão aprova em Relatórios ou pelo celular, em
+        Até o valor abaixo, a conta enviada é aprovada pelo sistema (o motivo fica no histórico). Acima, a gestão aprova no Financeiro ou pelo celular, em
         /clinic/financeiro/aprovar. Acima do limite de segurança, a aprovação pede o código do app de verificação.
       </p>
       <form onSubmit={salvar} className="mt-3 flex flex-wrap items-end gap-3">
