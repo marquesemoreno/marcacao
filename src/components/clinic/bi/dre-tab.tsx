@@ -4,6 +4,7 @@ import type { Dre, DreSection } from "@/lib/fin/dre";
 import Link from "next/link";
 import { AccountMappingEditor } from "./account-mapping-editor";
 import { LancarFaltantesDre } from "./contas-obrigatorias";
+import { MetasDre } from "./metas-dre";
 import { DreCompareView } from "./dre-compare-view";
 import { BridgeProblem, MonthPicker, basePathOf, biCard as card, monthLabel, type FinScope } from "./shared";
 
@@ -78,6 +79,7 @@ export async function DreTab({ month, meses, scope, arbitrado = false }: { month
         </div>
       )}
       <DreTable dre={dre} />
+      <MetasDre dados={data.metas} mes={data.month} entidadeId={scope?.entidadeId} />
       {(conecta.lancadoCentavos > 0 || conecta.previstoCentavos > 0) && (
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {conecta.lancadoCentavos > 0 && <>Inclui {brl(conecta.lancadoCentavos)} de contas lançadas no Conecta com competência neste mês, pagas ou não. </>}

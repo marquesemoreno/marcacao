@@ -12,6 +12,8 @@ import { compareDre, monthsEnding } from "@/lib/fin/dre-compare";
 import { linhasDosTitulos } from "@/lib/fin/dre-titulos";
 import { linhasArbitradas } from "@/lib/fin/obrigatorias";
 import { faltantesDaEntidade } from "@/lib/fin/obrigatorias-server";
+import { gastosDoMes, pontoEquilibrio, progressoMeta } from "@/lib/fin/metas";
+import { metaDaEntidade } from "@/lib/fin/metas-server";
 
 /** Mês AAAA-MM → primeiro e último dia. */
 function monthRange(month: string) {
@@ -68,6 +70,29 @@ async function obrigatoriasDoMes(clinicId: string, mes: string) {
   return { faltantes: f.faltantes.map((o) => ({ nome: o.nome, valorCentavos: o.valorMedioCentavos })), arbitrado };
 }
 
+/** Metas e ponto de equilíbrio do mês sobre a DRE mostrada. Mês corrente projeta no ritmo dos dias. */
+async function metasDoMes(clinicId: string, mes: string, dre: ReturnType<typeof buildDre>) {
+  const ent = await prisma.finEntidade.findUnique({ where: { clinicId }, select: { id: true } }).catch(() => null);
+  const m = ent ? await metaDaEntidade(ent.id, mes).catch(() => null) : null;
+  const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  const [y, mm] = mes.split("-").map(Number);
+  const diasNoMes = new Date(Date.UTC(y, mm, 0)).getUTCDate();
+  const ritmo = hoje.slice(0, 7) === mes ? { dia: Number(hoje.slice(8, 10)), diasNoMes } : {};
+  const gastos = gastosDoMes(dre.secoes);
+  const meta = m?.meta ?? null;
+  const item = (real: number, alvo: number | null, sentido: "ALCANCAR" | "NAO_PASSAR") => (alvo == null ? null : { real, meta: alvo, ...progressoMeta(real, alvo, { sentido, ...ritmo }) });
+  return {
+    disponivel: m !== null,
+    propria: m?.propria ?? false,
+    valores: { receitaCentavos: meta?.receitaCentavos ?? null, resultadoCentavos: meta?.resultadoCentavos ?? null, gastoMaxCentavos: meta?.gastoMaxCentavos ?? null },
+    receita: item(dre.subtotais.receitaBruta, meta?.receitaCentavos ?? null, "ALCANCAR"),
+    resultado: item(dre.subtotais.resultadoLiquido, meta?.resultadoCentavos ?? null, "ALCANCAR"),
+    gastos: item(gastos, meta?.gastoMaxCentavos ?? null, "NAO_PASSAR"),
+    pontoEquilibrio: pontoEquilibrio(dre.secoes),
+    mesAberto: "dia" in ritmo,
+  };
+}
+
 /** Relatórios › DRE: o plano de contas da clínica (ERP) classificado no plano padrão.
  * Só a classificação SALVA entra na DRE; a sugestão automática só pré-preenche a tela. */
 export async function getOwnerDre(month: string, entidadeId?: string, arbitrado = false) {
@@ -90,6 +115,7 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
   const conecta = (await titulosPorMes(clinicId, [safeMonth])).get(safeMonth)!;
   const obrigatorias = await obrigatoriasDoMes(clinicId, safeMonth);
   const arb = arbitrado && obrigatorias ? obrigatorias.arbitrado : { linhas: [], mapa: {}, totalCentavos: 0 };
+  const dre = buildDre([...linhas, ...conecta.linhas, ...arb.linhas], { ...salvos, ...conecta.mapa, ...arb.mapa });
   await recordAudit({ clinicId, userId, action: "owner_panel.view", entity: "Clinic", entityId: clinicId, before: null, after: { month: safeMonth, aba: "dre" } }).catch(() => {});
   return {
     month: safeMonth,
@@ -97,7 +123,8 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
     descartadas,
     arbitrado: arb.totalCentavos > 0,
     obrigatorias: obrigatorias && { faltantes: obrigatorias.faltantes, totalCentavos: obrigatorias.arbitrado.totalCentavos },
-    dre: buildDre([...linhas, ...conecta.linhas, ...arb.linhas], { ...salvos, ...conecta.mapa, ...arb.mapa }),
+    dre,
+    metas: await metasDoMes(clinicId, safeMonth, dre),
     contas: accountsToClassify(linhas, salvos),
     conecta: { lancadoCentavos: conecta.lancadoCentavos, previstoCentavos: conecta.previstoCentavos },
   };

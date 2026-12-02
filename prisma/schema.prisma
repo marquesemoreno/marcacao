@@ -2077,6 +2077,7 @@ model FinEntidade {
   conciliacoes      FinConciliacao[]
   regrasConciliacao FinRegraConciliacao[]
   contasObrigatorias FinContaObrigatoria[]
+  metas             FinMeta[]
 
   @@index([escritorioId])
   @@index([grupoId])
@@ -2855,4 +2856,23 @@ model FinContaObrigatoria {
 
   @@index([entidadeId])
   @@map("fin_contas_obrigatorias")
+}
+
+/// Meta do mês (Prioridade 2, item 8): faturamento, resultado e teto de gasto. mes = "AAAA-MM"
+/// ou "PADRAO" (vale para todo mês sem meta própria). Campo vazio = sem meta daquele número.
+model FinMeta {
+  id                String   @id @default(cuid())
+  entidadeId        String   @map("entidade_id")
+  mes               String
+  receitaCentavos   BigInt?  @map("receita_centavos")
+  resultadoCentavos BigInt?  @map("resultado_centavos")
+  gastoMaxCentavos  BigInt?  @map("gasto_max_centavos")
+  atualizadoPor     String?  @map("atualizado_por")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@unique([entidadeId, mes])
+  @@map("fin_metas")
 }
