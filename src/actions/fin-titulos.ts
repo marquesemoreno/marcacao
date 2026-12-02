@@ -14,6 +14,7 @@ import { acoesPossiveis, ALCADA_PADRAO, aoEnviar, precisa2fa, transicao, ETAPAS_
 import { saldoParcela } from "@/lib/fin/baixa";
 import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-server";
 import type { FinRole } from "@/lib/fin/fin-permissions";
+import { chaveRecorrencia, datasRecorrencia, lerChaveRecorrencia, ORIGEM_RECORRENCIA, podeParar, resumirSeries, type DataRecorrencia } from "@/lib/fin/recorrencia";
 
 /** Contas a pagar (B2): título com rateio por % ou valor e competência dividida em meses,
  * etapas pela regra pura de workflow.ts, alçada por entidade e o histórico em fin_eventos. */
@@ -119,6 +120,8 @@ export async function getContasPagar(entidadeId?: string) {
           competencia: ymd(t.dataCompetencia).slice(0, 7),
           meses: t.apropriacaoMeses,
           valorCentavos: valor,
+          /** Nº na série de repetição (a 1ª conta da série não sabe que é a 1ª: só as cópias). */
+          repeticao: t.origem === ORIGEM_RECORRENCIA ? (lerChaveRecorrencia(t.origemId)?.numero ?? null) : null,
           etapa,
           aprovacaoRegra: t.aprovacaoRegra,
           rejeitadoMotivo: t.rejeitadoMotivo,
@@ -232,6 +235,8 @@ export type TituloInput = {
   salvarComoPadrao?: boolean;
   /** Documento da caixa de entrada que vira esta conta (B3). Só na criação. */
   documentoId?: string | null;
+  /** "Repetir todo mês até" (YYYY-MM, mês do vencimento). Só na criação. */
+  repetirAte?: string | null;
 };
 
 /** Cria ou corrige uma conta a pagar (só em rascunho ou rejeitada). Rejeitada volta a rascunho. */
@@ -254,6 +259,13 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
     if (!b.ok) return { ok: false, error: `Linha digitável: ${b.erro}` };
   }
   if (input.documentoId && input.id) return { ok: false, error: "O documento só vira conta nova." };
+  let repeticoes: DataRecorrencia[] = [];
+  if (input.repetirAte) {
+    if (input.id) return { ok: false, error: "A repetição se escolhe ao lançar a conta." };
+    const r = datasRecorrencia({ vencimento: input.vencimento, emissao: input.dataEmissao, competencia: input.competenciaInicio, ate: input.repetirAte });
+    if (!r.ok) return { ok: false, error: r.erro };
+    repeticoes = r.datas.slice(1);
+  }
   if (!Array.isArray(input.linhas) || !input.linhas.length || input.linhas.length > 30) return { ok: false, error: "O rateio precisa de 1 a 30 linhas." };
 
   // As contas, centros e fornecedor precisam ser desta empresa (o banco confere de novo).
@@ -276,9 +288,10 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
     valor: l.valor ?? null,
   }));
   let celulas: ReturnType<typeof grade>;
+  const celulasDe = (competencia: string) => grade(input.valorCentavos, linhas, input.meses, competencia, null);
   try {
     // B6 traz o fechamento de mês; até lá não há mês fechado para empurrar o ajuste.
-    celulas = grade(input.valorCentavos, linhas, input.meses, input.competenciaInicio, null);
+    celulas = celulasDe(input.competenciaInicio);
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
@@ -332,34 +345,55 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
           await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "DOCUMENTO", alvoId: input.documentoId, evento: "classificar", de: doc.status, para: "CLASSIFICADO", papel: ctx.papel, userId: ctx.userId } });
         }
       }
-      const porIndice = new Map<number, typeof celulas>();
-      for (const c of celulas) porIndice.set(c.indice, [...(porIndice.get(c.indice) ?? []), c]);
-      for (const [indice, meses] of porIndice) {
-        const l = linhas[indice];
-        const rateio = await tx.finTituloRateio.create({
+      const gravarRateio = async (alvoId: string, cels: typeof celulas, vencimento: string, digitavel: string | null) => {
+        const porIndice = new Map<number, typeof celulas>();
+        for (const c of cels) porIndice.set(c.indice, [...(porIndice.get(c.indice) ?? []), c]);
+        for (const [indice, meses] of porIndice) {
+          const l = linhas[indice];
+          const rateio = await tx.finTituloRateio.create({
+            data: {
+              tituloId: alvoId,
+              contaId: l.conta,
+              centroCustoId: l.centroCustoId,
+              percentualBp: l.valor == null ? l.bp : null,
+              valorCentavos: BigInt(meses.reduce((s, m) => s + m.valor, 0)),
+              ordem: indice,
+            },
+            select: { id: true },
+          });
+          await tx.finTituloApropriacao.createMany({
+            data: meses.map((m) => ({
+              entidadeId: ctx.entidadeId,
+              rateioId: rateio.id,
+              competencia: new Date(`${m.competencia}-01T00:00:00Z`),
+              valorCentavos: BigInt(m.valor),
+              ajusteDeMesesFechados: !!m.ajuste,
+            })),
+          });
+        }
+        await tx.finParcela.create({
+          data: { tituloId: alvoId, numero: 1, vencimento: new Date(`${vencimento}T00:00:00Z`), valorCentavos: BigInt(input.valorCentavos), forma, linhaDigitavel: digitavel },
+        });
+      };
+      await gravarRateio(tituloId, celulas, input.vencimento, linhaDigitavel);
+      // Repetição: uma conta por mês, cada uma com o próprio rascunho, aprovação e pagamento.
+      for (const d of repeticoes) {
+        const copia = await tx.finTitulo.create({
           data: {
-            tituloId,
-            contaId: l.conta,
-            centroCustoId: l.centroCustoId,
-            percentualBp: l.valor == null ? l.bp : null,
-            valorCentavos: BigInt(meses.reduce((s, m) => s + m.valor, 0)),
-            ordem: indice,
+            ...dados,
+            dataEmissao: new Date(`${d.emissao}T00:00:00Z`),
+            dataCompetencia: new Date(`${d.competencia}-01T00:00:00Z`),
+            entidadeId: ctx.entidadeId,
+            natureza: "PAGAR",
+            criadoPor: ctx.userId,
+            origem: ORIGEM_RECORRENCIA,
+            origemId: chaveRecorrencia(tituloId, d.numero),
           },
           select: { id: true },
         });
-        await tx.finTituloApropriacao.createMany({
-          data: meses.map((m) => ({
-            entidadeId: ctx.entidadeId,
-            rateioId: rateio.id,
-            competencia: new Date(`${m.competencia}-01T00:00:00Z`),
-            valorCentavos: BigInt(m.valor),
-            ajusteDeMesesFechados: !!m.ajuste,
-          })),
-        });
+        await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: copia.id, evento: "criar", para: "RASCUNHO", papel: ctx.papel, userId: ctx.userId, motivo: `Repetição ${d.numero} de ${repeticoes.length + 1}` } });
+        await gravarRateio(copia.id, celulasDe(d.competencia), d.vencimento, null);
       }
-      await tx.finParcela.create({
-        data: { tituloId, numero: 1, vencimento: new Date(`${input.vencimento}T00:00:00Z`), valorCentavos: BigInt(input.valorCentavos), forma, linhaDigitavel },
-      });
       if (input.salvarComoPadrao && linhas.length > 1) {
         const contaId = linhas[0].conta;
         const modelo = input.linhas.map((l) => ({ contaId: l.contaId, centroCustoId: l.centroCustoId ?? null, bp: l.valor == null ? l.bp : null, valor: l.valor ?? null }));
@@ -370,7 +404,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
         });
       }
       return tituloId;
-    });
+    }, { timeout: 60_000, maxWait: 10_000 });
     await recordAudit({
       clinicId: ctx.clinicId,
       userId: ctx.userId,
@@ -378,7 +412,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
       entity: "FinTitulo",
       entityId: id,
       before: null,
-      after: { descricao, valorCentavos: input.valorCentavos, meses: input.meses, linhas: input.linhas.length },
+      after: { descricao, valorCentavos: input.valorCentavos, meses: input.meses, linhas: input.linhas.length, repeticoes: repeticoes.length },
     }).catch(() => {});
     revalidar();
     return { ok: true, id };
@@ -476,6 +510,82 @@ async function executar(id: string, evento: EventoPagar, extra: { motivo?: strin
   await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: `fin.titulo.${ev}`, entity: "FinTitulo", entityId: id, before: { etapa }, after: { etapa: r.destino, motivo } }).catch(() => {});
   revalidar();
   return { ok: true, id, etapa: r.destino };
+}
+
+// ───────────── Recorrentes ─────────────
+
+const hojeBahia = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+
+/** Contas das séries de repetição (cabeça + cópias), com o que já foi pago. */
+async function titulosDasSeries(entidadeId: string) {
+  const copias = await prisma.finTitulo.findMany({ where: { entidadeId, natureza: "PAGAR", origem: ORIGEM_RECORRENCIA }, select: { origemId: true }, take: 5000 });
+  const cabecas = [...new Set(copias.map((c) => (c.origemId ?? "").split("#")[0]).filter(Boolean))];
+  if (!cabecas.length) return [];
+  const titulos = await prisma.finTitulo.findMany({
+    where: { entidadeId, natureza: "PAGAR", OR: [{ origem: ORIGEM_RECORRENCIA }, { id: { in: cabecas } }] },
+    select: {
+      id: true,
+      origem: true,
+      origemId: true,
+      descricao: true,
+      valorCentavos: true,
+      etapa: true,
+      contraparte: { select: { nome: true } },
+      parcelas: { orderBy: { numero: "asc" }, take: 1, select: { vencimento: true, status: true } },
+    },
+    take: 5000,
+  });
+  return titulos.map((t) => ({
+    id: t.id,
+    origem: t.origem,
+    origemId: t.origemId,
+    descricao: t.descricao,
+    contraparte: t.contraparte?.nome ?? null,
+    valorCentavos: Number(t.valorCentavos),
+    vencimento: t.parcelas[0] ? ymd(t.parcelas[0].vencimento) : "9999-12-31",
+    etapa: t.etapa,
+    temBaixa: !!t.parcelas[0] && t.parcelas[0].status !== "ABERTA" && t.parcelas[0].status !== "CANCELADA",
+  }));
+}
+
+/** Lista "Recorrentes" de Contas a pagar. */
+export async function getRecorrentes(entidadeId?: string) {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
+  try {
+    const series = resumirSeries(await titulosDasSeries(ctx.entidadeId), hojeBahia());
+    const podeCancelar = transicao({ etapa: "RASCUNHO", evento: "cancelar", papel: ctx.papel, ctx: { semEscritorio: !ctx.escritorioId } }).ok;
+    return { ok: true as const, series, podeParar: podeCancelar };
+  } catch (e) {
+    if (isMissingTable(e)) return { ok: false as const, reason: "migration" as const };
+    throw e;
+  }
+}
+
+/** Para a repetição: cancela as contas futuras da série que ainda não tiveram pagamento. */
+export async function pararRecorrencia(serieId: string, entidadeId?: string): Promise<{ ok: true; canceladas: number } | { ok: false; error: string }> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
+  const semEscritorio = !ctx.escritorioId;
+  if (!transicao({ etapa: "RASCUNHO", evento: "cancelar", papel: ctx.papel, ctx: { semEscritorio } }).ok) return { ok: false, error: "Seu papel não permite cancelar contas." };
+  const serie = resumirSeries(await titulosDasSeries(ctx.entidadeId), hojeBahia()).find((s) => s.serieId === serieId);
+  if (!serie) return { ok: false, error: "Repetição não encontrada ou já encerrada." };
+  if (!serie.paraParar.length) return { ok: false, error: "Não há conta futura sem pagamento para cancelar." };
+  const motivo = "Repetição parada";
+  const canceladas = await prisma.$transaction(async (tx) => {
+    let n = 0;
+    for (const id of serie.paraParar) {
+      const t = await tx.finTitulo.findFirst({ where: { id, entidadeId: ctx.entidadeId }, select: { etapa: true, versao: true, parcelas: { select: { status: true } } } });
+      if (!t || !podeParar(t.etapa) || t.parcelas.some((p) => p.status === "PARCIAL" || p.status === "QUITADA")) continue;
+      const u = await tx.finTitulo.updateMany({ where: { id, etapa: t.etapa, versao: t.versao }, data: { etapa: "CANCELADO", status: "CANCELADO", canceladoMotivo: motivo, versao: { increment: 1 } } });
+      if (!u.count) continue;
+      await tx.finParcela.updateMany({ where: { tituloId: id }, data: { status: "CANCELADA" } });
+      await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: id, evento: "cancelar", de: t.etapa, para: "CANCELADO", papel: ctx.papel, userId: ctx.userId, motivo } });
+      n++;
+    }
+    return n;
+  }, { timeout: 60_000, maxWait: 10_000 });
+  await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.recorrencia.parar", entity: "FinTitulo", entityId: serieId, before: null, after: { canceladas } }).catch(() => {});
+  revalidar();
+  return { ok: true, canceladas };
 }
 
 /** Histórico de uma conta (quem fez o quê). */

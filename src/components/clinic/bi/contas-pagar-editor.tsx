@@ -13,6 +13,8 @@ import { CaixaEntrada, type Caixa, type DocCaixa } from "./caixa-entrada";
 import { PagarLote } from "./pagar-lote";
 import { ComprovanteBaixa } from "./comprovante-baixa";
 import { estornarBaixa } from "@/actions/fin-conciliacao";
+import { Recorrentes } from "./recorrentes";
+import { datasRecorrencia, type Serie } from "@/lib/fin/recorrencia";
 
 type Dados = Extract<ContasPagarData, { ok: true }>;
 type Titulo = Dados["titulos"][number];
@@ -61,7 +63,19 @@ const pctTxt = (bp: number) => (bp / 100).toLocaleString("pt-BR", { maximumFract
 const reaisTxt = (c: number) => formatBRL(c).replace(/^R\$\s?/, "");
 
 /** `modo`: "caixa" mostra só a caixa de entrada (e o formulário ao lançar), "pagar" só as contas; "tudo" junta (carteira do BPO). */
-export function ContasPagarEditor({ dados, entidadeId, caixa, modo = "tudo" }: { dados: Dados; entidadeId?: string; caixa?: Caixa | null; modo?: "tudo" | "caixa" | "pagar" }) {
+export function ContasPagarEditor({
+  dados,
+  entidadeId,
+  caixa,
+  modo = "tudo",
+  recorrentes = null,
+}: {
+  dados: Dados;
+  entidadeId?: string;
+  caixa?: Caixa | null;
+  modo?: "tudo" | "caixa" | "pagar";
+  recorrentes?: { series: Serie[]; podeParar: boolean } | null;
+}) {
   const [form, setForm] = useState<Titulo | "novo" | { doc: DocCaixa } | null>(null);
   const [filtro, setFiltro] = useState<EtapaPagar | "">("");
   const contagem = useMemo(() => {
@@ -200,6 +214,7 @@ export function ContasPagarEditor({ dados, entidadeId, caixa, modo = "tudo" }: {
         )}
       </section>
       )}
+      {modo !== "caixa" && recorrentes && <Recorrentes series={recorrentes.series} podeParar={recorrentes.podeParar} entidadeId={entidadeId} />}
       {modo !== "caixa" && <AlcadaCard dados={dados} entidadeId={entidadeId} />}
     </div>
   );
@@ -280,7 +295,10 @@ function LinhaTitulo({
       )}
       <td className={`py-2 pr-3 tabular-nums ${vencido ? "font-semibold text-rose-700 dark:text-rose-400" : ""}`}>{brDate(t.vencimento)}</td>
       <td className="py-2 pr-3">
-        <div className="font-medium">{t.descricao}</div>
+        <div className="font-medium">
+          {t.descricao}
+          {t.repeticao && <span className="ml-2 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-normal text-slate-600 dark:bg-slate-800 dark:text-slate-300">repete · {t.repeticao}º mês</span>}
+        </div>
         <div className="text-xs text-slate-500">
           {[t.contraparte, t.documentoNumero && `doc. ${t.documentoNumero}`].filter(Boolean).join(" · ") || "sem fornecedor"}
           {t.rateios.length > 1 && ` · rateio em ${t.rateios.length}`}
@@ -351,6 +369,9 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
   const [competencia, setCompetencia] = useState(inicial?.competencia ?? sug?.competencia ?? hoje().slice(0, 7));
   const [meses, setMeses] = useState(inicial?.meses ?? 1);
   const [padrao, setPadrao] = useState(false);
+  const [repetir, setRepetir] = useState(false);
+  const [repetirAte, setRepetirAte] = useState("");
+  const repeticao = repetir && repetirAte ? datasRecorrencia({ vencimento, emissao, competencia, ate: repetirAte }) : null;
   const [linhas, setLinhas] = useState<Linha[]>(
     inicial?.rateios.length
       ? inicial.rateios.map((r) => ({
@@ -397,6 +418,8 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
     if (!total) return toast.error("Valor no formato 1.234,56.");
     if (invalida >= 0) return toast.error(`Linha ${invalida + 1} do rateio: percentual ou valor inválido.`);
     if (previa && !previa.ok) return toast.error(previa.erro);
+    if (repetir && !repetirAte) return toast.error("Escolha até que mês a conta se repete.");
+    if (repeticao && !repeticao.ok) return toast.error(repeticao.erro);
     const input: TituloInput = {
       id: inicial?.id,
       descricao,
@@ -412,11 +435,21 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
       linhas: entrada.map((l) => ({ contaId: l.conta, centroCustoId: l.centro, bp: l.bp, valor: l.valor })),
       salvarComoPadrao: padrao,
       documentoId: documento?.id ?? null,
+      repetirAte: !inicial && repetir ? repetirAte : null,
     };
     start(async () => {
       const r = await salvarTitulo(input, entidadeId);
       if (!r.ok) return void toast.error(r.error);
-      toast.success(inicial ? "Conta corrigida (em rascunho)." : documento ? "Documento virou conta em rascunho." : "Conta lançada em rascunho. Use Enviar para seguir à aprovação.");
+      const n = repeticao?.ok ? repeticao.datas.length : 1;
+      toast.success(
+        inicial
+          ? "Conta corrigida (em rascunho)."
+          : n > 1
+            ? `${n} contas lançadas em rascunho, uma por mês. Use Enviar em cada uma para seguir à aprovação.`
+            : documento
+              ? "Documento virou conta em rascunho."
+              : "Conta lançada em rascunho. Use Enviar para seguir à aprovação.",
+      );
       fechar();
       router.refresh();
     });
@@ -508,6 +541,29 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
           </p>
         )}
       </fieldset>
+
+      {!inicial && (
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-semibold">Repetição</legend>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex items-center gap-2 pb-2 text-sm">
+              <input type="checkbox" checked={repetir} onChange={(e) => setRepetir(e.target.checked)} /> Repetir todo mês
+            </label>
+            {repetir && (
+              <Rotulo texto="Até (mês do vencimento)">
+                <input type="month" value={repetirAte} min={vencimento.slice(0, 7)} onChange={(e) => setRepetirAte(e.target.value)} className={campo} />
+              </Rotulo>
+            )}
+          </div>
+          {repeticao && (
+            <p className={`text-xs ${repeticao.ok ? "text-slate-600 dark:text-slate-400" : "text-rose-700 dark:text-rose-400"}`}>
+              {repeticao.ok
+                ? `${repeticao.datas.length} contas iguais, vencendo de ${brDate(repeticao.datas[0].vencimento)} a ${brDate(repeticao.datas[repeticao.datas.length - 1].vencimento)}. A linha digitável fica só na primeira.`
+                : repeticao.erro}
+            </p>
+          )}
+        </fieldset>
+      )}
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold">Rateio</legend>
