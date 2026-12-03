@@ -88,9 +88,8 @@ export const cenas: Cena[] = [
     acoes: async (d) => {
       await d.rolar(titulo(d, /Valores fora do padrão/));
       await d.mover(titulo(d, /Valores fora do padrão/), { pausa: 1800 });
-      await d.rolarPagina(-4000);
-      await d.clicar(d.page.getByRole("link", { name: "Estoque" }), { pausa: 1500 });
-      await d.mover(titulo(d, "Mais usados (30 dias)"), { pausa: 1500 });
+      await d.mover(titulo(d, "Por convênio"), { pausa: 1500 });
+      await d.mover(titulo(d, "Por médico"), { pausa: 1500 });
     },
   },
   {

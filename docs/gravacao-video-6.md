@@ -1,7 +1,7 @@
 # Vídeo 6 — Relatórios e BI (gravação)
 
-Login de **gestão** (`npm run login -- gestao`, demo@clinicavida.demo): Faturamento, Estoque e Ocupação são só da gestão.
-Faturamento, Financeiro e Estoque usam o modo demo da ponte: números fictícios, com "DEMONSTRAÇÃO" na linha Fonte (deixar aparecer).
+Login de **gestão** (`npm run login -- gestao`, demo@clinicavida.demo): Faturamento e Ocupação são só da gestão.
+Faturamento usa o modo demo da ponte: números fictícios, com "DEMONSTRAÇÃO" na linha Fonte (deixar aparecer).
 Nada aqui muda a demo: pode regravar sem rodar o seed.
 
 ## Falas para a voz (um arquivo por cena)
@@ -28,7 +28,7 @@ Sem tempo para ler tudo? A inteligência artificial escreve o resumo do período
 Com o sistema da clínica conectado, o dono vê o faturamento comparado por dia útil, para um mês curto não parecer queda, e com o que entra em cada número explicado.
 
 **v6-c8**
-Ele avisa quando algum valor está fora do padrão e também mostra o estoque, com os itens mais usados no mês. Só a gestão vê essa parte.
+Ele também avisa quando algum valor está fora do padrão, por convênio ou por médico. Só a gestão vê essa parte.
 
 **v6-c8b**
 E a ocupação de cada consultório e da sala de exames: quanto do horário está marcado, quanto se perdeu com falta e em que horários ainda sobra espaço.
@@ -47,6 +47,6 @@ Assim, as decisões da clínica passam a ser tomadas com números, e não com im
 | c5 | Confirmações dos lembretes |
 | c6 | Resumo da IA |
 | c7 | Aba Faturamento |
-| c8 | Valores fora do padrão (Faturamento) e aba Estoque |
+| c8 | Faturamento: valores fora do padrão, por convênio e por médico |
 | c8b | Aba Ocupação: cartões das salas e mapa por dia/hora |
 | c9 | Relatório › Atendimento de novo (topo) |
