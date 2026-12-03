@@ -91,9 +91,14 @@ export const cenas: Cena[] = [
       await d.clicar(d.page.getByRole("button", { name: "Abrir Copiloto da Recepção" }), { pausa: 600 });
       await d.digitar(d.page.getByPlaceholder(/desmarcar consulta/), "tem horário com a Dra. Lívia na quinta?");
       await d.page.keyboard.press("Enter");
-      const resposta = d.page.getByText(/quinta-feira/).last();
-      await resposta.waitFor({ timeout: 45_000 });
-      await d.mover(resposta, { pausa: 2500 });
+      // A IA leva alguns segundos: a espera é cortada do vídeo. Hoje pode ser quinta, então não dá para
+      // esperar o texto "quinta-feira" (a agenda já mostra): espera o "Pensando…" sumir.
+      const pensando = d.page.getByText(/Pensando/).filter({ visible: true });
+      await d.esperar(async () => {
+        await pensando.first().waitFor({ timeout: 10_000 }).catch(() => {});
+        await d.page.waitForFunction(() => !/Pensando/.test(document.body.innerText), undefined, { timeout: 90_000 });
+      });
+      await d.mover(d.page.getByText(/Lívia/).filter({ visible: true }).last(), { pausa: 3000 });
     },
   },
   {
