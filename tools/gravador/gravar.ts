@@ -66,12 +66,24 @@ const CURSOR_SCRIPT = `
     window.addEventListener("mousedown", () => { ring.style.opacity = "1"; ring.style.transform = "scale(1)"; }, true);
     window.addEventListener("mouseup", () => { ring.style.opacity = "0"; ring.style.transform = "scale(1.6)"; setTimeout(() => { ring.style.transform = "scale(0)"; }, 350); }, true);
   };
+  // Anda até (x, y) a cada quadro da tela; o gravador espera a promessa e depois move o mouse de verdade.
+  window.__gravadorAndar = (x0, y0, x1, y1, ms) => new Promise((fim) => {
+    const el = document.getElementById(KEY);
+    if (!el) return fim();
+    const t0 = performance.now();
+    function passo(agora) {
+      const t = Math.min(1, (agora - t0) / ms);
+      const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      el.style.transform = "translate(" + (x0 + (x1 - x0) * e) + "px," + (y0 + (y1 - y0) * e) + "px)";
+      if (t < 1) requestAnimationFrame(passo); else fim();
+    }
+    requestAnimationFrame(passo);
+  });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", montar); else montar();
   new MutationObserver(() => montar()).observe(document, { childList: true, subtree: true });
 })();
 `;
 
-const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
 function criarDiretor(page: Page): Diretor {
   let pos = { x: VIEWPORT.width / 2, y: VIEWPORT.height / 2 };
@@ -80,16 +92,11 @@ function criarDiretor(page: Page): Diretor {
   const andarAte = async (x: number, y: number) => {
     const dist = Math.hypot(x - pos.x, y - pos.y);
     const dur = Math.min(900, 300 + dist * 0.5);
-    // Segue o relógio: se a página demorar a responder, o cursor pula passos em vez de atrasar a cena.
-    const de = { ...pos };
-    const t0 = Date.now();
-    for (;;) {
-      const t = Math.min(1, (Date.now() - t0) / dur);
-      const e = ease(t);
-      await page.mouse.move(de.x + (x - de.x) * e, de.y + (y - de.y) * e);
-      if (t >= 1) break;
-      await pausa(12);
-    }
+    // O cursor anda dentro da página, a cada quadro (requestAnimationFrame): um mouse.move por passo
+    // dependia da ida e volta ao navegador e dava trancos quando a página estava ocupada.
+    // No fim, um mouse.move real no destino (hover e clique continuam de verdade).
+    await page.evaluate(`window.__gravadorAndar && window.__gravadorAndar(${pos.x}, ${pos.y}, ${x}, ${y}, ${dur})`).catch(() => {});
+    await page.mouse.move(x, y);
     pos = { x, y };
   };
   const centro = async (a: Alvo) => {
@@ -147,13 +154,15 @@ interface Quadro { arquivo: string; t: number }
 async function capturar(cdp: CDPSession, pasta: string) {
   const quadros: Quadro[] = [];
   let n = 0;
-  cdp.on("Page.screencastFrame", async (f) => {
+  cdp.on("Page.screencastFrame", (f) => {
+    // Confirma antes de gravar o arquivo: o Chromium só pinta o próximo quadro depois do ack.
+    cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
     const arquivo = join(pasta, `q${String(++n).padStart(6, "0")}.jpg`);
     writeFileSync(arquivo, Buffer.from(f.data, "base64"));
-    quadros.push({ arquivo, t: Date.now() / 1000 });
-    await cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+    // Hora em que o quadro foi pintado (não a hora em que chegou aqui): movimento sem tranco.
+    quadros.push({ arquivo, t: f.metadata.timestamp ?? Date.now() / 1000 });
   });
-  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: SAIDA.width, maxHeight: SAIDA.height, everyNthFrame: 1 });
+  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 85, maxWidth: SAIDA.width, maxHeight: SAIDA.height, everyNthFrame: 1 });
   return {
     quadros,
     parar: () => cdp.send("Page.stopScreencast").catch(() => {}),
