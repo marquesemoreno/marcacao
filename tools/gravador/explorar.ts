@@ -1,15 +1,15 @@
 /** Só leitura: abre uma página do painel com a sessão salva e grava um print + a árvore de
  * acessibilidade em narracao/explorar/, para escrever as cenas com os seletores certos.
  *
- * Uso: npx tsx explorar.ts /clinic/agenda [/clinic/inbox …] */
+ * Uso: npx tsx explorar.ts /clinic/agenda [/clinic/inbox …]   (GRAVADOR_PERFIL=gestao para outro login) */
 import { writeFileSync } from "fs";
 import { join } from "path";
-import { BASE_URL, NARRACAO, abrirNavegador, garantirPasta, novoContexto } from "./comum";
+import { BASE_URL, NARRACAO, abrirNavegador, garantirPasta, novoContexto, type Perfil } from "./comum";
 
 const rotas = process.argv.slice(2);
 const pasta = garantirPasta(join(NARRACAO, "explorar"));
 const browser = await abrirNavegador();
-const context = await novoContexto(browser);
+const context = await novoContexto(browser, (process.env.GRAVADOR_PERFIL as Perfil) ?? "recepcao");
 const page = await context.newPage();
 for (const rota of rotas) {
   await page.goto(`${BASE_URL}${rota}`, { waitUntil: "domcontentloaded" });
