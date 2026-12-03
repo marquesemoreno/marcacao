@@ -103,7 +103,7 @@ function criarDiretor(page: Page): Diretor {
   const d: Diretor = {
     page,
     alvo,
-    texto: (t) => page.getByText(t).first(),
+    texto: (t) => page.getByText(t).filter({ visible: true }).first(),
     pausa,
     async ir(rota) {
       await page.goto(`${BASE_URL}${rota}`, { waitUntil: "domcontentloaded", timeout: 120_000 });

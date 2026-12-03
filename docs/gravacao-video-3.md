@@ -7,7 +7,7 @@ As cenas no celular usam o link da ficha que o seed salva em `narracao/.auth/dem
 ## Falas para a voz (um arquivo por cena)
 
 **v3-c1**
-Esta é a agenda do dia. Cada médico, cada horário, quem confirmou, quem já chegou e quem está atrasado.
+Esta é a agenda do dia. Cada médico, cada horário, quem confirmou, quem já chegou e quem faltou.
 
 **v3-c2**
 Na visão da semana, o gestor vê a carga de cada médico e onde ainda sobra horário.

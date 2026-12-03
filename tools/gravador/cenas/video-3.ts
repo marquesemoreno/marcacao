@@ -17,7 +17,7 @@ export const cenas: Cena[] = [
       await d.mover(d.texto(/\d+ confirmado/), { pausa: 700 });
       await d.mover(d.texto(/\d+ chegou/), { pausa: 700 });
       await d.mover(d.texto(/\d+ em atendimento/), { pausa: 700 });
-      await d.mover(d.texto(/\d+ atrasados?/), { pausa: 900 });
+      await d.mover(d.texto(/\d+ faltou/), { pausa: 900 });
     },
   },
   {
@@ -26,7 +26,7 @@ export const cenas: Cena[] = [
     acoes: async (d) => {
       await d.clicar(d.page.getByRole("button", { name: "Semana", exact: true }).or(d.page.getByRole("tab", { name: "Semana" })).first(), { pausa: 800 });
       await d.mover(d.texto("Carga por médico"), { pausa: 700 });
-      await d.mover(d.page.getByText("Dra. Lívia Andrade").last(), { pausa: 1200 });
+      await d.mover(d.page.getByText("Dra. Lívia Andrade").filter({ visible: true }).last(), { pausa: 1200 });
       await d.mover(d.texto("Total"), { pausa: 900 });
     },
   },
@@ -60,7 +60,7 @@ export const cenas: Cena[] = [
     preparar: agendaHoje,
     acoes: async (d) => {
       await d.mover(d.texto("Recepção agora"), { pausa: 800 });
-      await d.mover(d.texto("Aguardando"), { pausa: 700 });
+      await d.mover(d.page.getByText("Aguardando", { exact: true }).filter({ visible: true }).first(), { pausa: 700 });
       await d.mover(d.page.getByText(/esperando \d+ min/).first(), { pausa: 1200 });
     },
   },
