@@ -19,6 +19,10 @@ Open Finance — desenho quando entrar:
 
 Pix: guardar o **E2E id** (chave forte da conciliação). Boleto: **linha digitável / nosso número** (`boleto.ts` já lê). Cartão: **NSU** + data de liquidação da adquirente.
 
+**Split payment (a partir do 2º semestre de 2027, previsto):** o crédito no banco virá **líquido do IBS/CBS** retido na liquidação. Preparar sem código novo agora (`shortcut:` até o leiaute sair): o casamento por valor deve aceitar "valor do título − tributo destacado na nota" como alvo, e a parte retida entra como quitação do tributo, não como diferença. Quando o leiaute do arquivo de retorno/extrato com o valor retido existir, ler o retido dele em vez de calcular.
+
+Outras modalidades Pix a considerar quando aparecerem clientes que usam: Pix Cobrança (QR dinâmico com vencimento, txid = chave forte), Pix Automático (recorrência com autorização do pagador) e split entre contas em marketplace (exige instituição de pagamento autorizada — não é coisa do Conecta).
+
 ## Emissão fiscal
 
 O Conecta **não é emissor**: integra com um emissor (prefeituras/emissor nacional via API de terceiros — ex.: Focus NFe, PlugNotas, eNotas, NFE.io — escolha é do usuário). Fluxo:

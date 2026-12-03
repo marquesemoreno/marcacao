@@ -42,6 +42,8 @@ Detalhes do módulo: `docs/PLANO_MODULO_FINANCEIRO.md` (plano aprovado) e `docs/
 | Comissão / repasse a profissional | custo direto na competência da venda | quando paga ao profissional |
 | Compra de bem durável | **não** é despesa: imobilizado + depreciação (`lib/fin/balanco.ts`) | sai no pagamento |
 | Transferência entre contas/empresas do grupo | nem receita nem despesa | movimento nas duas pontas |
+| Venda com **split payment** (IBS/CBS, previsto p/ 2º sem. 2027) | receita bruta; IBS/CBS destacado como dedução | chega **líquido** do tributo retido pelo banco/adquirente: a conciliação espera o líquido, o tributo retido vira crédito/quitação na conta-corrente fiscal |
+| Retenção na fonte (IRRF, CSRF, ISS, INSS) | receita cheia; retenção como tributo antecipado | entra o líquido |
 
 PF (carnê-leão / livro-caixa) é **regime de caixa** por lei: para entidade PF a DFC é o relatório principal.
 
@@ -51,8 +53,13 @@ Fluxo que já existe — estender, não refazer:
 1. **Caixa de entrada** (`caixa.ts`, `caixa-ia.ts`): foto/PDF/XML de boleto, NF, comprovante → rascunho de título.
 2. **Título** (`workflow.ts`: RASCUNHO → AGUARDANDO_APROVACAO → APROVADO → AGENDADO → PAGO / REJEITADO). Previsto (rascunho/aprovação/rejeitado) **fica fora da DRE**.
 3. **Aprovação do dono com 1 clique**: `/clinic/financeiro/aprovar`; aviso por WhatsApp/e-mail.
-4. **Conciliação** (`ofx.ts`, `conciliacao.ts`, `regras-conciliacao.ts`): passes chave forte (E2E Pix, nosso número, NSU) → valor + janela ±3 dias úteis → transposição (diferença ÷ 9, só sugestão) → agrupamento de adquirente. Sobra vai para "Banco a identificar" (`conta-espera.ts`).
-5. **Fechamento**: roteiro de tarefas (`tarefas.ts`), auditoria (`auditoria.ts`), cruzamento com o ERP (`cruzamento.ts`), DRE + parecer (`parecer.ts`).
+4. **Conciliação** (`ofx.ts`, `conciliacao.ts`, `regras-conciliacao.ts`): passes chave forte (E2E Pix, nosso número, NSU) → valor + janela ±3 dias úteis → transposição (diferença ÷ 9, só sugestão) → agrupamento de adquirente. Sobra vai para "Banco a identificar" (`conta-espera.ts`). Cada pendência tem **um tipo**:
+   - *prazo* (some sozinha em 1–5 dias úteis: Pix agendado, crédito de cartão D+1) — não lança nada;
+   - *ajuste* (tarifa, juros, IOF, erro de valor/conta, duplicado) — lança a correção, nunca "diferença";
+   - *investigar* (sem explicação, contestada, velha).
+   Escalar por **valor** (acima da materialidade da entidade, `materialidadeCentavos`/`materialidadeBp`) e por **idade** (0–30 acompanha, 31–60 investiga, 61–90 consultor, 90+ sócio). O mesmo tipo de pendência em 3+ meses seguidos = problema de processo: virar regra de conciliação ou tarefa.
+5. **Fechamento**: roteiro de tarefas (`tarefas.ts`), auditoria (`auditoria.ts`), cruzamento com o ERP (`cruzamento.ts`), DRE + parecer (`parecer.ts`). **Portão**: projeção e parecer só sobre mês com conciliação fechada; mês aberto aparece como "parcial".
+6. **Cobrança** (contas a receber vencidas): pontuar o pagador pelo histórico (paga em dia / às vezes atrasa / atrasa sempre) e escolher o tom; uma mensagem por cliente juntando os títulos; **nunca cobrar quem pagou nos últimos 14 dias** sem conferir a baixa (marcar "pode já ter pago"); nada sai sem o dono ou o analista aprovar. Canal: o WhatsApp/e-mail que o Conecta já usa, respeitando consentimento.
 
 Papéis (`fin-permissions.ts`): SOCIO fecha/reabre/configura; ANALISTA lança e concilia; CONTADOR_LEITURA só lê; GESTOR (dono) aprova pagamento e, sem escritório ou com chave liberada, cadastra o gerencial (`podeCadastrarGerencial` + `fin_travas_gestao`). **Ação que escreve confere a regra no servidor**, não só esconde o botão.
 
@@ -73,6 +80,10 @@ O código nasceu em clínicas; ao generalizar:
 | Preço de serviço, produto e pacote; markup; ponto de equilíbrio | `references/motor-precificacao.md` |
 | DRE em cascata, termômetro de equilíbrio, caixa 30 dias, texto narrativo, consultas | `references/bi-didatico-queries.md` |
 | OFX, Open Finance, emissores fiscais, pontes de ERP | `references/integracoes.md` |
+
+**Regra tributária detalhada e datada** (alíquotas, anexos, prazos, datas de leiaute): skills do OpenAccountants instaladas em `~/.claude/skills` (fora do repo — licença AGPL + licença de conteúdo própria; se faltarem, baixar de `github.com/openaccountants/openaccountants/agent-skills/<nome>`):
+`br-simples-nacional` (anexos, Fator R, opção IBS/CBS fora do DAS em 2027) · `brazil-vat` (PIS/Cofins, ano-teste 2026, transição até 2033) · `brazil-einvoice` (NF-e, NFC-e, NFS-e nacional, datas dos grupos IBS/CBS) · `br-municipal-taxes` (ISS por município) · `br-income-tax` (PF, livro-caixa, carnê-leão) · `brazil-payroll` (folha, encargos — base do Fator R).
+Elas são **ano-calendário 2026**: conferir a data de cópia no fim de cada arquivo antes de usar um número.
 
 ## 6. Como trabalhar aqui (regras do projeto)
 

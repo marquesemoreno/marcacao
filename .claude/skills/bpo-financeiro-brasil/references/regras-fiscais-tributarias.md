@@ -1,6 +1,6 @@
 # Regras fiscais e tributárias (Brasil)
 
-> Números aqui são **referência para desenho e teste**, não fonte de alíquota em produção. Alíquota, anexo, presunção e redutor vêm de **tabela versionada com data de vigência** (padrão já usado em `src/lib/fin/fiscal-tabelas.ts`: tabelas oficiais da RFB convertidas e conferidas no CI) ou do cadastro da entidade. Na dúvida, perguntar ao contador; nunca chutar.
+> Números aqui são **referência para desenho e teste**, não fonte de alíquota em produção. Para o detalhe datado e com link para a lei, carregar as skills do OpenAccountants listadas no SKILL.md (§5). Alíquota, anexo, presunção e redutor vêm de **tabela versionada com data de vigência** (padrão já usado em `src/lib/fin/fiscal-tabelas.ts`: tabelas oficiais da RFB convertidas e conferidas no CI) ou do cadastro da entidade. Na dúvida, perguntar ao contador; nunca chutar.
 
 ## Regimes
 
@@ -17,9 +17,15 @@ No sistema: `FinEntidade.regimeTributario` (SIMPLES | PRESUMIDO | REAL | PF_CARN
 ## Reforma Tributária (EC 132/2023 + LC 214/2025): IBS e CBS
 
 - **IBS** (estados+municípios, substitui ICMS e ISS) e **CBS** (federal, substitui PIS/Cofins). IVA dual, **não cumulativo amplo**, cobrado "por fora", crédito do que foi pago na etapa anterior; split payment previsto.
-- **Transição** (conferir cronograma vigente): 2026 ano-teste com alíquotas simbólicas destacadas na nota; 2027 CBS cheia e fim de PIS/Cofins; 2029–2032 ICMS/ISS caem gradualmente enquanto o IBS sobe; 2033 regime novo completo. O sistema precisa calcular **os dois mundos ao mesmo tempo** durante a transição → tabela por data, nunca constante no código.
+- **Transição** (fonte: skill `brazil-vat`, lida em 11/2026; confirmar a vigência na data de uso):
+  - **2026**: ano-teste — CBS 0,9% e IBS estadual 0,1% destacados; o pago compensa PIS/Cofins do período; **operações do Simples ficam fora do teste** (DAS normal).
+  - **2027–2028**: CBS substitui PIS/Cofins; IBS 0,05% estadual + 0,05% municipal; IPI zerado (exceto Zona Franca). A **alíquota de referência da CBS para 2027 ainda não estava em lei** em nov/2026 (TCU calculou 11,3%) — não gravar como constante.
+  - **2029–2032**: ICMS/ISS a 9/10, 8/10, 7/10 e 6/10 das alíquotas legais; **2033**: ICMS/ISS extintos.
+  O sistema precisa calcular **os dois mundos ao mesmo tempo** durante a transição → tabela por data, nunca constante no código.
+- **Documentos com grupo IBS/CBS** (Ato Conjunto RFB/CGIBS 4, via skill `brazil-einvoice`): NF-e/NFC-e desde **03/08/2026**; NFS-e comum desde **01/10/2026**; plataformas e alguns itens de serviço em 01/12/2026; **contribuinte do Simples a partir de 01/01/2027**. Leiaute vigente: documentação técnica da NFS-e nacional (gov.br/nfse) e notas técnicas do RTC — a correlação serviço × NBS × cClassTrib do anexo VIII ainda é **preliminar**.
+- **Split payment** (LC 214 arts. 31–35): o banco/adquirente/Pix/boleto retém o IBS/CBS **no momento da liquidação** e repassa ao fisco; o fornecedor recebe o **líquido**. Não opera em 2026; previsto para o **2º semestre de 2027**. Impacto no Conecta: conciliação e caixa projetado passam a esperar o líquido; o tributo retido é quitação na conta-corrente fiscal, não despesa nova.
 - **Redutores setoriais**: reduções de alíquota por classificação (ex.: serviços de saúde, educação e dispositivos médicos com redução de 60%; profissões intelectuais regulamentadas com 30%; alguns itens com 100%). A classificação vem do **cClassTrib** + **NBS** (serviços) / **NCM** (produtos) da nota. O repositório já confere isso: `GABARITO_SAUDE` em `fiscal-tabelas.ts` (consulta → NBS 123012100, cClassTrib 200029, redução 60%).
-- **Simples Nacional** continua; a empresa do Simples pode optar por recolher IBS/CBS por fora para transferir crédito ao cliente PJ. Para a precificação isso muda o preço "efetivo" para cliente PJ (ver `motor-precificacao.md`).
+- **Simples Nacional** continua. A partir de **2027** a ME/EPP pode manter o IBS/CBS dentro do DAS ou **optar pelo regime regular de IBS/CBS** mantendo o resto do Simples — opção semestral (setembro para janeiro, março para julho; para o 1º semestre de 2027 a janela foi 01/09–30/10/2026). Quem fica com tudo no DAS transfere crédito limitado ao cliente PJ. Para a precificação isso muda o preço "efetivo" para cliente PJ (ver `motor-precificacao.md`); a escolha é do contador — o sistema só mostra os dois cenários. Detalhe: skill `br-simples-nacional`.
 
 ## ISS (até a extinção na transição)
 
