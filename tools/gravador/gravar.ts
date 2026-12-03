@@ -29,6 +29,8 @@ export interface Diretor {
   rolar(a: Alvo): Promise<void>;
   rolarPagina(px: number): Promise<void>;
   pausa(ms: number): Promise<void>;
+  /** Espera algo lento (servidor) fora do vídeo: o trecho parado é cortado e a cena continua dali. */
+  esperar(fn: () => Promise<unknown>): Promise<void>;
 }
 
 export interface Cena {
@@ -85,6 +87,12 @@ const CURSOR_SCRIPT = `
 `;
 
 
+/** Trechos cortados da cena atual (segundos, relógio do sistema). */
+const cortes: [number, number][] = [];
+/** Tempo da cena sem os trechos cortados. */
+const tempoUtil = (t: number, inicio: number) =>
+  t - inicio - cortes.reduce((s, [a, b]) => s + Math.max(0, Math.min(b, t) - Math.max(a, inicio)), 0);
+
 function criarDiretor(page: Page): Diretor {
   let pos = { x: VIEWPORT.width / 2, y: VIEWPORT.height / 2 };
   const alvo = (a: Alvo) => (typeof a === "string" ? page.locator(a).first() : a);
@@ -112,6 +120,12 @@ function criarDiretor(page: Page): Diretor {
     alvo,
     texto: (t) => page.getByText(t).filter({ visible: true }).first(),
     pausa,
+    async esperar(fn) {
+      const t0 = Date.now() / 1000;
+      await fn();
+      await pausa(300);
+      cortes.push([t0, Date.now() / 1000]);
+    },
     async ir(rota) {
       await page.goto(`${BASE_URL}${rota}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
       await page.waitForLoadState("networkidle", { timeout: 60_000 }).catch(() => {});
@@ -178,8 +192,8 @@ function montarCena(quadros: Quadro[], inicio: number, total: number, audio: str
   if (!quadros.length) throw new Error("Nenhum quadro capturado");
   const lista: string[] = ["ffconcat version 1.0"];
   for (let i = 0; i < quadros.length; i++) {
-    const ini = Math.max(quadros[i].t - inicio, 0);
-    const fim = i + 1 < quadros.length ? Math.max(quadros[i + 1].t - inicio, 0) : total;
+    const ini = Math.max(tempoUtil(quadros[i].t, inicio), 0);
+    const fim = i + 1 < quadros.length ? Math.max(tempoUtil(quadros[i + 1].t, inicio), 0) : total;
     lista.push(`file '${quadros[i].arquivo.replace(/\\/g, "/")}'`, `duration ${Math.max(fim - ini, 0.001).toFixed(3)}`);
   }
   lista.push(`file '${quadros[quadros.length - 1].arquivo.replace(/\\/g, "/")}'`);
@@ -248,6 +262,7 @@ for (const cena of escolhidas) {
   await page.waitForTimeout(400);
   const cdp = await context.newCDPSession(page);
   const cap = await capturar(cdp, pastaQuadros);
+  cortes.length = 0;
   const inicio = Date.now() / 1000;
   await page.mouse.move(VIEWPORT.width / 2 + 1, VIEWPORT.height / 2 + 1).catch(() => {});
   try {
@@ -259,11 +274,11 @@ for (const cena of escolhidas) {
     continue;
   }
   const alvoFim = fala ? ATRASO_FALA + fala + FOLGA_FINAL : 0;
-  const faltam = alvoFim - (Date.now() / 1000 - inicio);
+  const faltam = alvoFim - tempoUtil(Date.now() / 1000, inicio);
   if (faltam > 0) await page.waitForTimeout(faltam * 1000);
   await cap.parar();
   await cdp.detach().catch(() => {});
-  const total = Date.now() / 1000 - inicio;
+  const total = tempoUtil(Date.now() / 1000, inicio);
   montarCena(cap.quadros, inicio, total, audio, join(pastaVideo, `${cena.id}.mp4`), pastaQuadros);
   rmSync(pastaQuadros, { recursive: true, force: true });
   console.log(`ok (${total.toFixed(1)} s${fala && total > alvoFim + 0.5 ? " — ações mais longas que a fala" : ""})`);

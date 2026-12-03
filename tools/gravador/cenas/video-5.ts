@@ -70,9 +70,14 @@ export const cenas: Cena[] = [
     id: "v5-c3",
     perfil: PERFIL,
     acoes: async (d) => {
-      await d.clicar(d.page.getByRole("button", { name: "Criar rascunho" }), { pausa: 1500 });
-      await d.clicar(d.page.getByRole("button", { name: "Iniciar Check-up de dezembro" }), { pausa: 1500 });
-      await d.mover(d.texto(/não deram? consentimento/), { pausa: 2500 });
+      // Criar o rascunho e montar a prévia levam ~15 s no servidor: essa espera é cortada do vídeo.
+      const iniciar = d.page.getByRole("button", { name: "Iniciar Check-up de dezembro" });
+      const aviso = d.texto(/não deram? consentimento/);
+      await d.clicar(d.page.getByRole("button", { name: "Criar rascunho" }), { pausa: 300 });
+      await d.esperar(() => iniciar.waitFor({ state: "visible", timeout: 60_000 }));
+      await d.clicar(iniciar, { pausa: 300 });
+      await d.esperar(() => aviso.waitFor({ state: "visible", timeout: 60_000 }));
+      await d.mover(aviso, { pausa: 2500 });
     },
   },
   {
