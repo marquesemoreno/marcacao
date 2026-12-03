@@ -16,6 +16,7 @@ import { formatBRL } from "@/lib/fin/money";
 import { serveParaSaida, type DreGroup } from "@/lib/fin/chart-of-accounts";
 import { APELIDO_ESPERA, chaveIdentificacao, pendenciasEspera, resolucaoValida, TIPO_ESPERA } from "@/lib/fin/conta-espera";
 import type { Tx, Ctx } from "@/lib/fin/conciliacao-nucleo";
+import { planoDe } from "@/lib/fin/plano-entidade";
 
 /** Baixa e conciliação (B4, ARQUITETURA_BPO_FINANCEIRO.md §4.1, §6.4): pagar contas (em lote, com
  * desconto, juros e multa), estornar, importar o extrato OFX e casar cada linha com o movimento,
@@ -280,7 +281,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
         take: 2000,
       }),
       prisma.finPlanoConta.findMany({
-        where: { aceitaLancamento: true, ativo: true, OR: [{ entidadeId: ctx.entidadeId }, { entidadeId: null }] },
+        where: { aceitaLancamento: true, ativo: true, entidadeId: await planoDe(ctx.entidadeId) },
         select: { id: true, entidadeId: true, codigo: true, nome: true, grupoDre: true },
         orderBy: { codigo: "asc" },
       }),
@@ -319,9 +320,8 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
         pendentes.filter((l) => !sugPorLinha.has(l.id)).map((l) => ({ id: l.id, contaBancariaId: conta.id, valorCentavos: Number(l.valorCentavos), descricao: l.descricao, documento: l.documento })),
       ).map((x) => [x.linhaId, x]),
     );
-    const temProprio = plano.some((p) => p.entidadeId === ctx.entidadeId);
     // Despesa pelo extrato é sempre saída: receita e transferência ficam de fora.
-    const contasPlano = plano.filter((p) => (temProprio ? p.entidadeId === ctx.entidadeId : p.entidadeId === null) && serveParaSaida(p.grupoDre as DreGroup)).map(({ id, codigo, nome }) => ({ id, rotulo: `${codigo} ${nome}` }));
+    const contasPlano = plano.filter((p) => serveParaSaida(p.grupoDre as DreGroup)).map(({ id, codigo, nome }) => ({ id, rotulo: `${codigo} ${nome}` }));
     const travaRow = b4b?.[0].find((c) => c.id === conta.id);
     const agora = new Date();
     const semEscritorio = !ctx.escritorioId;

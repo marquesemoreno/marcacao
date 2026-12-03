@@ -1,6 +1,6 @@
 /** Lista de contas do sistema de origem para a gestão classificar no plano padrão. */
 import { suggestChartCode } from "./account-suggest";
-import { DEFAULT_CHART } from "./chart-of-accounts";
+import { DEFAULT_CHART, type ChartAccount } from "./chart-of-accounts";
 import type { SourceLine } from "./dre";
 
 export type AccountToClassify = {
@@ -14,10 +14,9 @@ export type AccountToClassify = {
   sugestao: string | null;
 };
 
-const LEAVES = new Set(DEFAULT_CHART.filter((c) => c.aceitaLancamento).map((c) => c.codigo));
-
-export function validateMappingCode(codigo: string): boolean {
-  return LEAVES.has(codigo);
+/** Conta final (que recebe lançamento) do plano da empresa. */
+export function validateMappingCode(codigo: string, chart: ChartAccount[] = DEFAULT_CHART): boolean {
+  return chart.some((c) => c.codigo === codigo && c.aceitaLancamento);
 }
 
 export function accountsToClassify(linhas: SourceLine[], salvos: Record<string, string>): AccountToClassify[] {

@@ -15,6 +15,8 @@ import { faltantesDaEntidade } from "@/lib/fin/obrigatorias-server";
 import { gastosDoMes, pontoEquilibrio, progressoMeta } from "@/lib/fin/metas";
 import { metaDaEntidade } from "@/lib/fin/metas-server";
 import { parecerDoMes } from "@/lib/fin/parecer";
+import { DEFAULT_CHART } from "@/lib/fin/chart-of-accounts";
+import { chartDe } from "@/lib/fin/plano-entidade";
 
 /** Mês AAAA-MM → primeiro e último dia. */
 function monthRange(month: string) {
@@ -32,6 +34,17 @@ async function loadSavedMapping(clinicId: string): Promise<Record<string, string
     select: { mapeamentos: { where: { origem: "ERP" }, select: { contaOrigemId: true, planoCodigo: true } } },
   });
   return Object.fromEntries((entidade?.mapeamentos ?? []).map((m) => [m.contaOrigemId, m.planoCodigo]));
+}
+
+/** Plano de contas da empresa da clínica (o modelo enquanto ela não editar o dela). */
+async function chartDaClinica(clinicId: string) {
+  try {
+    const ent = await prisma.finEntidade.findUnique({ where: { clinicId }, select: { id: true } });
+    return ent ? await chartDe(ent.id) : DEFAULT_CHART;
+  } catch (e) {
+    if (isMissingTable(e)) return DEFAULT_CHART;
+    throw e;
+  }
 }
 
 /** Contas lançadas no Conecta (B2), por competência, para cada mês pedido. Sem a tabela ainda
@@ -117,15 +130,15 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
   }
 
   const { linhas, descartadas } = parseBridgeDreLines(raw.data.linhas ?? []);
-  const porMes = await titulosPorMes(clinicId, [safeMonth, anteriorMes]);
+  const [porMes, chart] = await Promise.all([titulosPorMes(clinicId, [safeMonth, anteriorMes]), chartDaClinica(clinicId)]);
   const conecta = porMes.get(safeMonth)!;
   const obrigatorias = await obrigatoriasDoMes(clinicId, safeMonth);
   const arb = arbitrado && obrigatorias ? obrigatorias.arbitrado : { linhas: [], mapa: {}, totalCentavos: 0 };
-  const dre = buildDre([...linhas, ...conecta.linhas, ...arb.linhas], { ...salvos, ...conecta.mapa, ...arb.mapa });
+  const dre = buildDre([...linhas, ...conecta.linhas, ...arb.linhas], { ...salvos, ...conecta.mapa, ...arb.mapa }, chart);
   const metas = await metasDoMes(clinicId, safeMonth, dre);
   // Mês anterior para o parecer (sem ele, o parecer só não compara).
   const ca = porMes.get(anteriorMes)!;
-  const dreAnterior = rawAnterior.ok ? buildDre([...parseBridgeDreLines(rawAnterior.data.linhas ?? []).linhas, ...ca.linhas], { ...salvos, ...ca.mapa }) : null;
+  const dreAnterior = rawAnterior.ok ? buildDre([...parseBridgeDreLines(rawAnterior.data.linhas ?? []).linhas, ...ca.linhas], { ...salvos, ...ca.mapa }, chart) : null;
   const parecer = parecerDoMes({
     atual: dre.secoes,
     anterior: dreAnterior && { rotulo: new Date(`${anteriorMes}-15T12:00:00Z`).toLocaleString("pt-BR", { month: "long", timeZone: "UTC" }), secoes: dreAnterior.secoes },
@@ -145,6 +158,7 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
     metas,
     parecer,
     contas: accountsToClassify(linhas, salvos),
+    plano: chart,
     conecta: { lancadoCentavos: conecta.lancadoCentavos, previstoCentavos: conecta.previstoCentavos },
   };
 }
@@ -171,12 +185,12 @@ export async function getOwnerDreComparison(month: string, meses: number, entida
 
   let descartadas = 0;
   const pendentes = new Set<string>();
-  const conecta = await titulosPorMes(clinicId, lista);
+  const [conecta, chart] = await Promise.all([titulosPorMes(clinicId, lista), chartDaClinica(clinicId)]);
   const colunas = respostas.map((r, i) => {
     const parsed = parseBridgeDreLines(r.ok ? (r.data.linhas ?? []) : []);
     descartadas += parsed.descartadas;
     const c = conecta.get(lista[i])!;
-    const dre = buildDre([...parsed.linhas, ...c.linhas], { ...salvos, ...c.mapa });
+    const dre = buildDre([...parsed.linhas, ...c.linhas], { ...salvos, ...c.mapa }, chart);
     for (const c of dre.naoClassificado.contas) pendentes.add(c.contaId);
     return { month: lista[i], dre };
   });
@@ -199,10 +213,10 @@ export async function getReceitaTrimestre(month: string, entidadeId?: string) {
     const salvos = await loadSavedMapping(clinicId);
     const respostas = await Promise.all(lista.map((x) => fetchBridgeDreLines(clinicId, monthRange(x).inicio, monthRange(x).fim)));
     if (respostas.some((r) => !r.ok)) return null;
-    const conecta = await titulosPorMes(clinicId, lista);
+    const [conecta, chart] = await Promise.all([titulosPorMes(clinicId, lista), chartDaClinica(clinicId)]);
     const receitaCentavos = respostas.reduce((s, r, i) => {
       const c = conecta.get(lista[i])!;
-      return s + buildDre([...parseBridgeDreLines(r.ok ? (r.data.linhas ?? []) : []).linhas, ...c.linhas], { ...salvos, ...c.mapa }).subtotais.receitaBruta;
+      return s + buildDre([...parseBridgeDreLines(r.ok ? (r.data.linhas ?? []) : []).linhas, ...c.linhas], { ...salvos, ...c.mapa }, chart).subtotais.receitaBruta;
     }, 0);
     return { ano, trimestre, meses: lista, receitaCentavos, regime: ent?.regimeTributario ?? null };
   } catch (e) {
@@ -219,9 +233,10 @@ export async function saveAccountMapping(entries: MappingInput[], entidadeId?: s
   // Classificar é trabalho do BPO (sócio/analista) ou da gestão da clínica.
   const { clinicId, userId } = await resolveFinClinic(entidadeId, "fin.lancar");
   if (!Array.isArray(entries) || entries.length === 0 || entries.length > 500) return { ok: false as const, error: "Nada para salvar." };
+  const chart = await chartDaClinica(clinicId);
   for (const e of entries) {
     if (typeof e?.contaId !== "string" || !e.contaId || typeof e.contaNome !== "string") return { ok: false as const, error: "Conta inválida." };
-    if (e.planoCodigo !== null && !validateMappingCode(e.planoCodigo)) return { ok: false as const, error: `Conta do plano padrão inválida: ${e.planoCodigo}` };
+    if (e.planoCodigo !== null && !validateMappingCode(e.planoCodigo, chart)) return { ok: false as const, error: `Conta do plano padrão inválida: ${e.planoCodigo}` };
   }
 
   const clinic = await prisma.clinic.findUniqueOrThrow({ where: { id: clinicId }, select: { name: true } });

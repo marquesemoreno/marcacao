@@ -6,25 +6,28 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { saveAccountMapping } from "@/actions/fin-dre";
 import type { AccountToClassify } from "@/lib/fin/account-mapping";
-import { DEFAULT_CHART, parentCode } from "@/lib/fin/chart-of-accounts";
+import { parentCode, type ChartAccount } from "@/lib/fin/chart-of-accounts";
 import { formatCurrency } from "@/lib/format";
 
 const select =
   "h-9 w-full max-w-[22rem] rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
 
-/** Contas folha do plano padrão agrupadas pela conta de cima (raiz ou subgrupo, como 4.2
+/** Contas folha do plano da empresa agrupadas pela conta de cima (raiz ou subgrupo, como 4.2
  * Ocupação), para o <select>. Raiz que é folha (6, 8) fica no próprio grupo. */
-const GROUPS = DEFAULT_CHART.filter((c) => !c.aceitaLancamento || parentCode(c.codigo) === null)
-  .map((root) => ({
-    root,
-    leaves: DEFAULT_CHART.filter((c) => c.aceitaLancamento && (c.codigo === root.codigo || parentCode(c.codigo) === root.codigo)),
-  }))
-  .filter((g) => g.leaves.length > 0);
-const NAME = new Map(DEFAULT_CHART.map((c) => [c.codigo, c.nome]));
+const gruposDo = (plano: ChartAccount[]) =>
+  plano
+    .filter((c) => !c.aceitaLancamento || parentCode(c.codigo) === null)
+    .map((root) => ({
+      root,
+      leaves: plano.filter((c) => c.aceitaLancamento && (c.codigo === root.codigo || parentCode(c.codigo) === root.codigo)),
+    }))
+    .filter((g) => g.leaves.length > 0);
 
 /** Classificação das contas do sistema da clínica no plano padrão. A sugestão só preenche;
  * vale o que a gestão salva. */
-export function AccountMappingEditor({ contas, entidadeId }: { contas: AccountToClassify[]; entidadeId?: string }) {
+export function AccountMappingEditor({ contas, plano, entidadeId }: { contas: AccountToClassify[]; plano: ChartAccount[]; entidadeId?: string }) {
+  const GROUPS = useMemo(() => gruposDo(plano), [plano]);
+  const NAME = useMemo(() => new Map(plano.map((c) => [c.codigo, c.nome])), [plano]);
   const router = useRouter();
   const [pending, start] = useTransition();
   const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(contas.map((c) => [c.contaId, c.salvo ?? ""])));

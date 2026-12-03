@@ -20,6 +20,7 @@
 import "dotenv/config";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { CONTAS_DESDOBRADAS, DEFAULT_CHART, parentCode, validateChart } from "../src/lib/fin/chart-of-accounts";
+import { trocarContasRateioPadrao } from "../src/lib/fin/plano-contas";
 
 const prisma = new PrismaClient();
 const confirm = process.argv.includes("--confirmar");
@@ -85,20 +86,16 @@ async function main() {
     movidos += total;
     console.log(`> ${antiga} → ${nova}: ${rateios} rateio(s), ${obrigatorias} obrigatória(s), ${regras} regra(s), ${mapeamentos} classificação(ões) do ERP, ${modelos.length} rateio(s) padrão`);
     if (!confirm) continue;
-    // O rateio padrão guarda a conta também no nome ("padrao:<contaId>") e em cada linha.
-    const trocaConta = (linhas: Prisma.JsonValue) =>
-      (Array.isArray(linhas) ? linhas : []).map((l) => (l && typeof l === "object" && !Array.isArray(l) && l.contaId === de.id ? { ...l, contaId: para.id } : l));
+    const mapa = new Map([[de.id, para.id]]);
     await prisma.$transaction([
       prisma.finTituloRateio.updateMany({ where: { contaId: de.id }, data: { contaId: para.id } }),
       prisma.finContaObrigatoria.updateMany({ where: { contaId: de.id }, data: { contaId: para.id } }),
       prisma.finRegraConciliacao.updateMany({ where: { despesaContaId: de.id }, data: { despesaContaId: para.id } }),
       prisma.finMapeamentoConta.updateMany({ where: { planoCodigo: antiga }, data: { planoCodigo: nova } }),
-      ...modelos.map((m) =>
-        prisma.finRateioModelo.update({
-          where: { id: m.id },
-          data: { contaId: para.id, nome: m.nome === `padrao:${de.id}` ? `padrao:${para.id}` : m.nome, linhas: trocaConta(m.linhas) as Prisma.InputJsonValue },
-        }),
-      ),
+      ...modelos.map((m) => {
+        const r = trocarContasRateioPadrao(m, mapa);
+        return prisma.finRateioModelo.update({ where: { id: m.id }, data: { ...r, linhas: r.linhas as Prisma.InputJsonValue } });
+      }),
     ]);
   }
 

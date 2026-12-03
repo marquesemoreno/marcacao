@@ -18,6 +18,7 @@ import {
   type Centro,
   type TipoCentro,
 } from "@/lib/fin/cadastros";
+import { planoDe } from "@/lib/fin/plano-entidade";
 
 /** Cadastros do financeiro (B1): centros de custo, contas bancárias, contrapartes, filiais e os
  * papéis do plano. Gravam por entidade: a da clínica do login, ou o cliente/filial do BPO. */
@@ -72,11 +73,8 @@ export async function getCadastros(entidadeId?: string) {
         take: 1000,
         select: { id: true, tipo: true, nome: true, documento: true, cpfFinal: true, registroAns: true, prazoRecebimentoDias: true, email: true, telefone: true, ativo: true },
       }),
-      prisma.finPlanoConta.findMany({ where: { OR: [{ entidadeId: ctx.entidadeId }, { entidadeId: null }] }, select: { entidadeId: true, codigo: true, nome: true, papelSistema: true } }),
+      prisma.finPlanoConta.findMany({ where: { entidadeId: await planoDe(ctx.entidadeId) }, select: { entidadeId: true, codigo: true, nome: true, papelSistema: true } }),
     ]);
-    // Plano próprio da empresa, se houver; senão o modelo.
-    const temProprio = plano.some((p) => p.entidadeId === ctx.entidadeId);
-    const contasPlano = plano.filter((p) => (temProprio ? p.entidadeId === ctx.entidadeId : p.entidadeId === null));
     return {
       ok: true as const,
       viaBpo: ctx.viaBpo,
@@ -95,8 +93,8 @@ export async function getCadastros(entidadeId?: string) {
         ativo: c.ativo,
       })),
       contrapartes,
-      papeis: papeisDoPlano(contasPlano),
-      planoProprio: temProprio,
+      papeis: papeisDoPlano(plano),
+      planoProprio: plano.some((p) => p.entidadeId !== null),
     };
   } catch (e) {
     if (isMissingTable(e)) return { ok: false as const, reason: "migration" as const };

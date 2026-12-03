@@ -8,6 +8,7 @@ import { addDays, parseBridgeOpenItems } from "@/lib/fin/open-items";
 import { listPortfolioEntities, requireBpoSession, requireFinEntityAccess } from "@/lib/fin/fin-access";
 import { portfolioHealth, type HealthAlert, type HealthColor } from "@/lib/fin/portfolio-health";
 import { resumoTarefasPorEntidade } from "@/lib/fin/tarefas-server";
+import { chartDe } from "@/lib/fin/plano-entidade";
 
 export type PortfolioRow = {
   id: string;
@@ -56,10 +57,11 @@ async function readClient(e: { id: string; nome: string; clinicId: string | null
     return row;
   }
 
-  const [dreRaw, abertosRaw, mapa] = await Promise.all([
+  const [dreRaw, abertosRaw, mapa, chart] = await Promise.all([
     fetchBridgeDreLines(e.clinicId, `${mes}-01`, fimDoMes(mes)),
     fetchBridgeOpenItems(e.clinicId, addDays(hoje, -730), hoje),
     prisma.finMapeamentoConta.findMany({ where: { entidadeId: e.id, origem: "ERP" }, select: { contaOrigemId: true, planoCodigo: true } }),
+    chartDe(e.id),
   ]);
   if (!dreRaw.ok || !abertosRaw.ok) {
     const unavailable = (!dreRaw.ok && dreRaw.reason === "unavailable") || (!abertosRaw.ok && abertosRaw.reason === "unavailable");
@@ -67,7 +69,7 @@ async function readClient(e: { id: string; nome: string; clinicId: string | null
     return { ...row, ...h };
   }
 
-  const dre = buildDre(parseBridgeDreLines(dreRaw.data.linhas ?? []).linhas, Object.fromEntries(mapa.map((m) => [m.contaOrigemId, m.planoCodigo])));
+  const dre = buildDre(parseBridgeDreLines(dreRaw.data.linhas ?? []).linhas, Object.fromEntries(mapa.map((m) => [m.contaOrigemId, m.planoCodigo])), chart);
   const aging = agingBuckets(parseBridgeOpenItems(abertosRaw.data.abertos ?? []).itens, hoje);
   const vencidoPagar = soma(aging.pagar);
   const h = portfolioHealth({

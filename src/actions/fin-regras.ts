@@ -10,6 +10,7 @@ import { tipoPorArquivo } from "@/lib/fin/caixa";
 import { regraBate, validarRegra } from "@/lib/fin/regras-conciliacao";
 import { podeMexerNoBloqueio, validarBloqueio, validarLiberacao } from "@/lib/fin/bloqueio";
 import { baixarNaTx, conciliarNaTx, erroDe, isMissingTable, pode, Recusa, regrasDaEntidade, semColuna, ymd, type Ctx, type Tx } from "@/lib/fin/conciliacao-nucleo";
+import { planoDe } from "@/lib/fin/plano-entidade";
 
 /** Conciliação B4b (ARQUITETURA_BPO_FINANCEIRO.md §6.4): regras SE/ENTÃO, despesa lançada pela
  * linha do extrato, bloquear saldo da conta e comprovante anexado ao pagamento. */
@@ -50,7 +51,7 @@ export async function salvarRegra(input: Record<string, unknown>, id?: string | 
       return { ok: false, error: "Conta bancária não encontrada." };
     if (r.despesa) {
       const [conta, centro, forn] = await Promise.all([
-        prisma.finPlanoConta.findFirst({ where: { id: r.despesa.contaId, aceitaLancamento: true, ativo: true, OR: [{ entidadeId: ctx.entidadeId }, { entidadeId: null }] }, select: { id: true } }),
+        prisma.finPlanoConta.findFirst({ where: { id: r.despesa.contaId, aceitaLancamento: true, ativo: true, entidadeId: await planoDe(ctx.entidadeId) }, select: { id: true } }),
         r.despesa.centroCustoId ? prisma.finCentroCusto.findFirst({ where: { id: r.despesa.centroCustoId, entidadeId: ctx.entidadeId }, select: { id: true } }) : true,
         r.despesa.contraparteId ? prisma.finContraparte.findFirst({ where: { id: r.despesa.contraparteId, entidadeId: ctx.entidadeId }, select: { id: true } }) : true,
       ]);
@@ -128,7 +129,7 @@ async function despesaNaTx(tx: Tx, ctx: Ctx, linhaId: string, d: Despesa, regra:
   if (linha.valorCentavos >= BigInt(0)) throw new Recusa("Despesa é saída: esta linha é uma entrada.");
   const descricao = limpar(d.descricao, 200) || linha.descricao || "Despesa";
   const [conta, centro, forn] = await Promise.all([
-    tx.finPlanoConta.findFirst({ where: { id: d.contaId, aceitaLancamento: true, ativo: true, OR: [{ entidadeId: ctx.entidadeId }, { entidadeId: null }] }, select: { id: true } }),
+    tx.finPlanoConta.findFirst({ where: { id: d.contaId, aceitaLancamento: true, ativo: true, entidadeId: await planoDe(ctx.entidadeId) }, select: { id: true } }),
     d.centroCustoId ? tx.finCentroCusto.findFirst({ where: { id: d.centroCustoId, entidadeId: ctx.entidadeId }, select: { id: true } }) : true,
     d.contraparteId ? tx.finContraparte.findFirst({ where: { id: d.contraparteId, entidadeId: ctx.entidadeId }, select: { id: true } }) : true,
   ]);

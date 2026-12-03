@@ -120,7 +120,7 @@ export async function DreTab({ month, meses, scope, arbitrado = false }: { month
           {descartadas > 0 && ` ${descartadas} linha(s) com dado inválido ficaram de fora.`}
         </p>
         <div className="mt-4">
-          {contas.length === 0 ? <p className="text-sm text-slate-500">Nenhum lançamento no mês.</p> : <AccountMappingEditor contas={contas} entidadeId={scope?.entidadeId} />}
+          {contas.length === 0 ? <p className="text-sm text-slate-500">Nenhum lançamento no mês.</p> : <AccountMappingEditor contas={contas} plano={data.plano} entidadeId={scope?.entidadeId} />}
         </div>
       </section>
     </div>

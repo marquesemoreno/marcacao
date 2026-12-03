@@ -16,6 +16,7 @@ import { registrarBaixas } from "@/actions/fin-conciliacao";
 import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-server";
 import type { FinRole } from "@/lib/fin/fin-permissions";
 import { chaveRecorrencia, datasRecorrencia, lerChaveRecorrencia, ORIGEM_RECORRENCIA, podeParar, resumirSeries, type DataRecorrencia } from "@/lib/fin/recorrencia";
+import { planoDe } from "@/lib/fin/plano-entidade";
 
 /** Contas a pagar (B2): título com rateio por % ou valor e competência dividida em meses,
  * etapas pela regra pura de workflow.ts, alçada por entidade e o histórico em fin_eventos. */
@@ -67,7 +68,7 @@ export async function getContasPagar(entidadeId?: string) {
   try {
     const [plano, centros, contrapartes, modelos, alcada, titulos] = await Promise.all([
       prisma.finPlanoConta.findMany({
-        where: { aceitaLancamento: true, ativo: true, OR: [{ entidadeId: ctx.entidadeId }, { entidadeId: null }] },
+        where: { aceitaLancamento: true, ativo: true, entidadeId: await planoDe(ctx.entidadeId) },
         select: { id: true, entidadeId: true, codigo: true, nome: true },
         orderBy: { codigo: "asc" },
       }),
@@ -272,7 +273,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
 
   // As contas, centros e fornecedor precisam ser desta empresa (o banco confere de novo).
   const [contasOk, centrosOk, contraparte] = await Promise.all([
-    prisma.finPlanoConta.findMany({ where: { id: { in: input.linhas.map((l) => l.contaId) }, aceitaLancamento: true, OR: [{ entidadeId: ctx.entidadeId }, { entidadeId: null }] }, select: { id: true } }),
+    prisma.finPlanoConta.findMany({ where: { id: { in: input.linhas.map((l) => l.contaId) }, aceitaLancamento: true, entidadeId: await planoDe(ctx.entidadeId) }, select: { id: true } }),
     prisma.finCentroCusto.findMany({ where: { id: { in: input.linhas.map((l) => l.centroCustoId).filter((x): x is string => !!x) }, entidadeId: ctx.entidadeId }, select: { id: true } }),
     input.contraparteId ? prisma.finContraparte.findFirst({ where: { id: input.contraparteId, entidadeId: ctx.entidadeId }, select: { id: true } }) : null,
   ]);

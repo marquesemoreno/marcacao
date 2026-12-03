@@ -8,6 +8,7 @@ import { recordAudit } from "@/lib/audit-server";
 import { atrasadas, faltantesDoMes, situacaoDoMes, sugerirMedia, vencimentoNoMes, type Obrigatoria } from "@/lib/fin/obrigatorias";
 import { salvarTitulo } from "./fin-titulos";
 import { faltantesDaEntidade, lancadosNoMes } from "@/lib/fin/obrigatorias-server";
+import { planoDe } from "@/lib/fin/plano-entidade";
 
 /** Contas obrigatórias (Prioridade 2, item 7): cadastro com o valor médio, o aviso "faltou
  * lançar X este mês" e "lançar os faltantes" (viram rascunho com o valor médio). */
@@ -37,15 +38,13 @@ export async function getObrigatorias(entidadeId?: string) {
     const [lista, contas, contrapartes] = await Promise.all([
       prisma.finContaObrigatoria.findMany({ where: { entidadeId: ctx.entidadeId, ativo: true }, select: SELECT, orderBy: { nome: "asc" } }),
       prisma.finPlanoConta.findMany({
-        where: { aceitaLancamento: true, ativo: true, OR: [{ entidadeId: ctx.entidadeId }, { entidadeId: null }] },
+        where: { aceitaLancamento: true, ativo: true, entidadeId: await planoDe(ctx.entidadeId) },
         select: { id: true, entidadeId: true, codigo: true, nome: true, grupoDre: true },
         orderBy: { codigo: "asc" },
       }),
       prisma.finContraparte.findMany({ where: { entidadeId: ctx.entidadeId, ativo: true }, select: { id: true, nome: true }, orderBy: { nome: "asc" } }),
     ]);
-    // A conta da própria empresa vence a do modelo padrão de mesmo código.
-    const proprias = new Set(contas.filter((c) => c.entidadeId).map((c) => c.codigo));
-    const plano = contas.filter((c) => c.entidadeId || !proprias.has(c.codigo)).filter((c) => c.grupoDre !== "RECEITA_BRUTA" && c.grupoDre !== "TRANSFERENCIA");
+    const plano = contas.filter((c) => c.grupoDre !== "RECEITA_BRUTA" && c.grupoDre !== "TRANSFERENCIA");
     const obr = lista.map(paraObrigatoria);
     const { faltantes, emAprovacao } = situacaoDoMes(obr, await lancadosNoMes(ctx.entidadeId, mes));
     const emAprov = new Set(emAprovacao.map((o) => o.id));
@@ -103,7 +102,7 @@ export async function salvarObrigatoria(
   if (dia != null && (!Number.isFinite(dia) || dia < 1 || dia > 31)) return { ok: false, error: "Dia de vencimento entre 1 e 31." };
   try {
     const [conta, contra] = await Promise.all([
-      prisma.finPlanoConta.findFirst({ where: { id: String(input.contaId), aceitaLancamento: true, OR: [{ entidadeId: ctx.entidadeId }, { entidadeId: null }] }, select: { id: true } }),
+      prisma.finPlanoConta.findFirst({ where: { id: String(input.contaId), aceitaLancamento: true, entidadeId: await planoDe(ctx.entidadeId) }, select: { id: true } }),
       input.contraparteId ? prisma.finContraparte.findFirst({ where: { id: String(input.contraparteId), entidadeId: ctx.entidadeId }, select: { id: true } }) : null,
     ]);
     if (!conta) return { ok: false, error: "Escolha a conta do plano." };
