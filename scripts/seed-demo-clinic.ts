@@ -112,7 +112,8 @@ async function wipeDemo(clinicId: string) {
   const media = await prisma.message.findMany({ where: { conversationId: { in: ids.conversationId }, mediaPath: { not: null } }, select: { mediaPath: true } });
   const storage = getSupabaseServerClient();
   if (storage && media.length) await storage.storage.from(WHATSAPP_MEDIA_BUCKET).remove(media.map((m) => m.mediaPath!));
-  const models = Prisma.dmmf.datamodel.models.filter((m) => !["Clinic", "User", "Contact", "Procedure"].includes(m.name));
+  // Financeiro/BPO fica: a empresa é solta da clínica velha e presa na nova (main).
+  const models = Prisma.dmmf.datamodel.models.filter((m) => !["Clinic", "User", "Contact", "Procedure"].includes(m.name) && !/^(Fin|Bpo)/.test(m.name));
   const client = prisma as unknown as Record<string, { deleteMany: (a: unknown) => Promise<unknown> }>;
   for (let pass = 0; pass < 6; pass++) {
     let failed = 0;
@@ -133,7 +134,10 @@ async function wipeDemo(clinicId: string) {
     if (!failed) break;
   }
   await prisma.user.deleteMany({ where: { clinicId } });
+  const fin = await prisma.finEntidade.findUnique({ where: { clinicId }, select: { id: true } });
+  if (fin) await prisma.finEntidade.update({ where: { id: fin.id }, data: { clinicId: null } });
   await prisma.clinic.delete({ where: { id: clinicId } });
+  return fin?.id;
 }
 
 async function main() {
@@ -141,7 +145,7 @@ async function main() {
   if (!process.env.DEMO_PASSWORD) appendFileSync(".env", `\nDEMO_PASSWORD="${password}"\n`);
 
   const old = await prisma.clinic.findUnique({ where: { cnpj: CNPJ }, select: { id: true } });
-  if (old) await wipeDemo(old.id);
+  const finEntidadeId = old ? await wipeDemo(old.id) : undefined;
   await prisma.contact.deleteMany({ where: { OR: [{ phone: { startsWith: "5500900000" } }, { externalId: { startsWith: "demo-ig-" } }] } });
 
   const clinic = await prisma.clinic.create({
@@ -163,6 +167,7 @@ async function main() {
       technicalDirectorCrm: "CRM 000000 (demo)",
     },
   });
+  if (finEntidadeId) await prisma.finEntidade.update({ where: { id: finEntidadeId }, data: { clinicId: clinic.id } });
   await prisma.whatsappInstance.create({
     data: { clinicId: clinic.id, apiUrl: "https://demo.invalid", apiKey: "demo", instanceName: `DEMO-${clinic.id}`, status: "CONNECTED" },
   });
