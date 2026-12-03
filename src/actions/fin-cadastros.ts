@@ -6,11 +6,13 @@ import { prisma } from "@/lib/prisma";
 import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import { recordAudit } from "@/lib/audit-server";
 import { encryptToken } from "@/lib/token-crypto";
+import { podeCadastrar } from "@/lib/fin/trava-gestao";
 import {
   arvoreCentros,
   erroCentro,
   erroContaBancaria,
   lerDocumento,
+  lerRegime,
   papeisDoPlano,
   TIPOS_CONTRAPARTE,
   type Centro,
@@ -52,6 +54,7 @@ export async function getCadastros(entidadeId?: string) {
           id: true,
           nome: true,
           documento: true,
+          regimeTributario: true,
           grupo: { select: { id: true, nome: true } },
           filiais: { where: { ativo: true }, select: { id: true, nome: true, documento: true }, orderBy: { nome: "asc" } },
         },
@@ -77,6 +80,7 @@ export async function getCadastros(entidadeId?: string) {
     return {
       ok: true as const,
       viaBpo: ctx.viaBpo,
+      podeEditarRegime: await podeCadastrar(ctx),
       entidade,
       centros: arvoreCentros(centros.map((c) => ({ ...c, tipo: c.tipo as TipoCentro }))).map((n) => ({ ...n, documento: centros.find((c) => c.id === n.id)?.documento ?? null })),
       contas: contas.map((c) => ({
@@ -98,6 +102,22 @@ export async function getCadastros(entidadeId?: string) {
     if (isMissingTable(e)) return { ok: false as const, reason: "migration" as const };
     throw e;
   }
+}
+
+// ───────────── Regime tributário ─────────────
+
+/** Regime da empresa (DRE, conferência de notas). Mesma regra do Balanço: BPO sempre; gestão
+ * da clínica se o escritório não travou. */
+export async function saveRegimeTributario(valor: string | null, entidadeId?: string): Promise<Res> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
+  if (!(await podeCadastrar(ctx))) return { ok: false, error: "O escritório do BPO cuida deste cadastro para a sua clínica." };
+  const r = lerRegime(valor);
+  if (!r.ok) return { ok: false, error: "Regime inválido." };
+  const antes = await prisma.finEntidade.findUniqueOrThrow({ where: { id: ctx.entidadeId }, select: { regimeTributario: true } });
+  await prisma.finEntidade.update({ where: { id: ctx.entidadeId }, data: { regimeTributario: r.regime } });
+  await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.regime.update", entity: "FinEntidade", entityId: ctx.entidadeId, before: antes, after: { regimeTributario: r.regime } }).catch(() => {});
+  revalidar();
+  return { ok: true };
 }
 
 // ───────────── Centros de custo ─────────────

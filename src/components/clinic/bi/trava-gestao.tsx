@@ -25,7 +25,7 @@ export function TravaGestao({ entidadeId, travada, podeMudar }: { entidadeId: st
             });
           }}
         />
-        A gestão da clínica pode cadastrar no Balanço e na Precificação
+        A gestão da clínica pode cadastrar no Balanço, na Precificação e o regime tributário
       </label>
       {!podeMudar && <p className="text-xs text-slate-500">Só o sócio do escritório muda esta chave.</p>}
       {erro && <p role="alert" className="text-xs text-red-700 dark:text-red-400">{erro}</p>}

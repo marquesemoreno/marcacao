@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   validarCnpj,
   lerDocumento,
+  lerRegime,
   arvoreCentros,
   erroCentro,
   somarArvore,
@@ -97,5 +98,19 @@ describe("papéis do sistema no plano", () => {
     expect(r.find((p) => p.papel === "IMPOSTO_SOBRE_RECEITA")!.conta).toEqual({ codigo: "2.1", nome: "Impostos sobre a receita" });
     expect(r.find((p) => p.papel === "RETENCAO_ISS")!.conta).toBeNull();
     expect(r).toHaveLength(16);
+  });
+});
+
+describe("lerRegime", () => {
+  it("aceita os regimes conhecidos e vazio (= não informado)", () => {
+    expect(lerRegime("PRESUMIDO")).toEqual({ ok: true, regime: "PRESUMIDO" });
+    expect(lerRegime("PF_CARNE_LEAO")).toEqual({ ok: true, regime: "PF_CARNE_LEAO" });
+    expect(lerRegime("")).toEqual({ ok: true, regime: null });
+    expect(lerRegime(null)).toEqual({ ok: true, regime: null });
+  });
+  it("recusa qualquer outro valor", () => {
+    expect(lerRegime("presumido").ok).toBe(false);
+    expect(lerRegime("LUCRO_REAL").ok).toBe(false);
+    expect(lerRegime(42).ok).toBe(false);
   });
 });

@@ -2,6 +2,7 @@ import { getCadastros } from "@/actions/fin-cadastros";
 import { getObrigatorias } from "@/actions/fin-obrigatorias";
 import { CadastrosEditor } from "./cadastros-editor";
 import { ContasObrigatorias } from "./contas-obrigatorias";
+import { RegimeTributario } from "./regime-tributario";
 import { biCard as card } from "./shared";
 
 /** Financeiro › Cadastros (B1): centros de custo, contas, contrapartes, filiais e papéis do plano. */
@@ -15,6 +16,7 @@ export async function CadastrosTab({ entidadeId }: { entidadeId?: string }) {
     );
   return (
     <div className="space-y-5">
+      <RegimeTributario regime={dados.entidade.regimeTributario} podeEditar={dados.podeEditarRegime} entidadeId={entidadeId} />
       <CadastrosEditor dados={dados} entidadeId={entidadeId} />
       {obrigatorias.ok ? (
         <ContasObrigatorias dados={obrigatorias} entidadeId={entidadeId} />

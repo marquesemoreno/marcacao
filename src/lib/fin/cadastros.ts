@@ -198,3 +198,20 @@ export function papeisDoPlano(plano: { codigo: string; nome: string; papelSistem
     return { papel, rotulo: PAPEIS_SISTEMA[papel], conta: conta ? { codigo: conta.codigo, nome: conta.nome } : null };
   });
 }
+
+// ───────────── Regime tributário ─────────────
+
+export const REGIMES_TRIBUTARIOS = ["SIMPLES", "PRESUMIDO", "REAL", "PF_CARNE_LEAO"] as const;
+export type RegimeTributario = (typeof REGIMES_TRIBUTARIOS)[number];
+export const ROTULO_REGIME: Record<RegimeTributario, string> = {
+  SIMPLES: "Simples Nacional",
+  PRESUMIDO: "Lucro Presumido",
+  REAL: "Lucro Real",
+  PF_CARNE_LEAO: "Pessoa física (carnê-leão)",
+};
+
+/** Valor vindo do navegador → regime válido, ou null para "não informado". */
+export function lerRegime(v: unknown): { ok: true; regime: RegimeTributario | null } | { ok: false } {
+  if (v == null || v === "") return { ok: true, regime: null };
+  return (REGIMES_TRIBUTARIOS as readonly unknown[]).includes(v) ? { ok: true, regime: v as RegimeTributario } : { ok: false };
+}
