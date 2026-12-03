@@ -8,11 +8,27 @@
 |---|---|---|
 | **MEI** | faturamento até o teto do MEI | DAS fixo mensal → despesa fixa; sem destaque de tributo por nota |
 | **Simples Nacional** | ME/EPP | DAS sobre a receita bruta: alíquota **efetiva** = (RBT12 × nominal − parcela a deduzir) ÷ RBT12, por **anexo** (I comércio, II indústria, III/IV/V serviços). **Fator R** = folha 12m ÷ RBT12; ≥ 28% leva vários serviços do Anexo V para o III. Recalcular todo mês (RBT12 muda) |
-| **Lucro Presumido** | até o teto do regime | IRPJ/CSLL sobre **presunção** da receita (serviços em geral 32%; comércio 8%/12%; serviços hospitalares podem ter presunção reduzida se cumprirem requisitos) com IRPJ 15% + adicional 10% sobre o que passar do limite mensal/trimestral, CSLL 9%; PIS/Cofins **cumulativos**; ISS municipal |
+| **Lucro Presumido** | até o teto do regime | IRPJ/CSLL sobre **presunção** da receita (serviços em geral 32%; comércio 8%/12%; serviços hospitalares podem ter presunção reduzida se cumprirem requisitos) com IRPJ 15% + adicional 10% sobre o que passar de R$ 20 mil/mês (R$ 60 mil no trimestre), CSLL 9%; **desde 2026, presunção 10% maior sobre a receita acima de R$ 5 mi/ano** (LC 224/2025, ver abaixo); PIS/Cofins **cumulativos**; ISS municipal |
 | **Lucro Real** | obrigatórios ou optantes | IRPJ/CSLL sobre lucro contábil ajustado; PIS/Cofins **não cumulativos** com crédito (até a CBS substituir) |
 | **PF (autônomo/profissional liberal)** | profissional sem PJ | **Carnê-leão** mensal sobre receita de PF menos despesas de **livro-caixa** — regime de **caixa**. Saúde: recibo pelo **Receita Saúde** (recibo eletrônico da RFB para profissionais de saúde PF) |
 
 No sistema: `FinEntidade.regimeTributario` (SIMPLES | PRESUMIDO | REAL | PF_CARNE_LEAO). Tributo sobre receita → DRE seção **2 (Deduções)**; IRPJ/CSLL → seção **6**; DAS do Simples inteiro vai para a seção 2 (simplificação aceita no gerencial).
+
+## Imposto de renda: mudanças de 2026 (fora da Reforma do consumo)
+
+Fonte: skills `brazil-corporate-tax` e `br-income-tax` do OpenAccountants (leis lidas em 11/2026). Confirmar com o contador antes de virar regra de cálculo.
+
+**LC 224/2025 — Lucro Presumido acima de R$ 5 milhões/ano**
+- O percentual de presunção sobe **10% dele mesmo** (não 10 pontos) **só na parte da receita que passa de R$ 5 mi/ano**: serviços em geral 32% → **35,2%**; comércio 8% → **8,8%**; CSLL 12% → 13,2%.
+- Teste por trimestre: excesso sobre **R$ 1,25 mi por trimestre**. IRPJ desde o 1º trimestre de 2026; CSLL desde o **2º trimestre de 2026** (referência anual da CSLL em 2026: R$ 3,75 mi).
+- No sistema: a presunção vem da tabela com vigência e é aplicada em **duas faixas** (até o limite / excesso), nunca como um percentual único. Afeta o IR/CSLL (DRE seção 6), a precificação "líquida de tudo" e a comparação Presumido × Real.
+
+**Lei 15.270/2025 — dividendos e renda alta**
+- Dividendo **deixou de ser isento sem condição**. Pessoa física residente que recebe **mais de R$ 50 mil no mês da mesma empresa**: retenção de **10% de IRRF sobre o valor inteiro** do mês (não só o excesso). Remessa ao exterior: 10% sem a faixa de R$ 50 mil (com exceções).
+- Lucros apurados até 2025 têm regra de transição (aprovação da distribuição até 31/12/2025); conferir as condições com o contador.
+- Imposto mínimo anual sobre renda alta da PF (IRPFM, renda acima de ~R$ 600 mil/ano, até 10%): é da declaração do sócio, **não entra na DRE da empresa**.
+- Redução do IR mensal para salários menores (art. 3-A) muda a retenção da folha: o valor vem da folha/contador, o Conecta não recalcula IRRF.
+- No sistema: distribuição de lucro **não é despesa** (sai do caixa e do PL, não da DRE). Ao lançar distribuição a sócio PF, avisar quando o total do mês por sócio passar de R$ 50 mil (retenção a recolher) — **o sistema avisa, o contador decide** como distribuir.
 
 ## Reforma Tributária (EC 132/2023 + LC 214/2025): IBS e CBS
 

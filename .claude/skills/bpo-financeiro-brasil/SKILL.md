@@ -76,13 +76,13 @@ O código nasceu em clínicas; ao generalizar:
 
 | Assunto | Ler |
 |---|---|
-| Tributos (Simples, Presumido, Real, IBS/CBS, redutores, ISS, NFS-e/NF-e, carnê-leão, Receita Saúde) | `references/regras-fiscais-tributarias.md` |
+| Tributos (Simples, Presumido com LC 224, Real, dividendos da Lei 15.270, IBS/CBS, redutores, ISS, NFS-e/NF-e, carnê-leão, Receita Saúde) | `references/regras-fiscais-tributarias.md` |
 | Preço de serviço, produto e pacote; markup; ponto de equilíbrio | `references/motor-precificacao.md` |
 | DRE em cascata, termômetro de equilíbrio, caixa 30 dias, texto narrativo, consultas | `references/bi-didatico-queries.md` |
 | OFX, Open Finance, emissores fiscais, pontes de ERP | `references/integracoes.md` |
 
 **Regra tributária detalhada e datada** (alíquotas, anexos, prazos, datas de leiaute): skills do OpenAccountants instaladas em `~/.claude/skills` (fora do repo — licença AGPL + licença de conteúdo própria; se faltarem, baixar de `github.com/openaccountants/openaccountants/agent-skills/<nome>`):
-`br-simples-nacional` (anexos, Fator R, opção IBS/CBS fora do DAS em 2027) · `brazil-vat` (PIS/Cofins, ano-teste 2026, transição até 2033) · `brazil-einvoice` (NF-e, NFC-e, NFS-e nacional, datas dos grupos IBS/CBS) · `br-municipal-taxes` (ISS por município) · `br-income-tax` (PF, livro-caixa, carnê-leão) · `brazil-payroll` (folha, encargos — base do Fator R).
+`br-simples-nacional` (anexos, Fator R, opção IBS/CBS fora do DAS em 2027) · `brazil-vat` (PIS/Cofins, ano-teste 2026, transição até 2033) · `brazil-einvoice` (NF-e, NFC-e, NFS-e nacional, datas dos grupos IBS/CBS) · `br-municipal-taxes` (ISS por município) · `br-income-tax` (PF, livro-caixa, carnê-leão, dividendos da Lei 15.270) · `brazil-corporate-tax` (IRPJ/CSLL, Presumido × Real, aumento da presunção da LC 224) · `brazil-payroll` (folha, encargos — base do Fator R).
 Elas são **ano-calendário 2026**: conferir a data de cópia no fim de cada arquivo antes de usar um número.
 
 ## 6. Como trabalhar aqui (regras do projeto)
