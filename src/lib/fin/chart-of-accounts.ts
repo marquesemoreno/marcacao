@@ -81,6 +81,22 @@ const FLUXO_DO_GRUPO: Record<DreGroup, TipoFluxo | null> = {
   TRANSFERENCIA: "MOVIMENTACAO",
 };
 
+/** Tipo de fluxo de uma conta nova no grupo; null em não operacional (a pessoa escolhe). */
+export function fluxoPadrao(grupo: DreGroup): TipoFluxo | null {
+  return FLUXO_DO_GRUPO[grupo] ?? null;
+}
+
+export const ROTULO_FLUXO: Record<TipoFluxo, string> = {
+  RECEITA: "Receita",
+  VARIAVEL: "Custo variável",
+  FIXO: "Custo fixo",
+  FINANCEIRO: "Financeiro",
+  TRIBUTO_LUCRO: "IR e CSLL",
+  INVESTIMENTO: "Investimento",
+  FINANCIAMENTO: "Financiamento",
+  MOVIMENTACAO: "Transferência",
+};
+
 const group = (codigo: string, nome: string, grupoDre: DreGroup): ChartAccount => ({
   codigo,
   nome,

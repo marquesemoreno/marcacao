@@ -64,6 +64,7 @@ describe("validarEdicao", () => {
 
   it("só conta final se desativa; valores fora da lista são recusados", () => {
     expect(validarEdicao({ ...folha, aceitaLancamento: false }, { ativo: false }, false)).toMatch(/grupo/);
+    expect(validarEdicao({ ...folha, aceitaLancamento: false, tipoFluxo: null }, { tipoFluxo: "FIXO" }, false)).toMatch(/Grupo não tem tipo de fluxo/);
     expect(validarEdicao(folha, { grupoDre: "LUCRO" }, false)).toMatch(/inválido/);
     expect(validarEdicao(folha, { tipoFluxo: "OUTRO" }, false)).toMatch(/inválido/);
     expect(validarEdicao(folha, { nome: "  " }, false)).toMatch(/nome/i);

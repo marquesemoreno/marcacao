@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
 
-/** Trava do BPO sobre o cadastro da gestão (Balanço, Precificação, regime tributário).
+/** Trava do BPO sobre o cadastro da gestão (Balanço, Precificação, regime tributário, plano de contas).
  * A regra do papel está em fin-permissions.test.ts (podeCadastrarGerencial); aqui: a leitura
  * da trava no banco e a recusa NO SERVIDOR de cada ação que grava. */
 
@@ -24,6 +24,7 @@ import { gestaoTravada, podeCadastrar } from "./trava-gestao";
 import { removerBem, removerItemBalanco, salvarBem, salvarItemBalanco } from "@/actions/fin-balanco";
 import { removerProcedimento, salvarProcedimento } from "@/actions/fin-precificacao";
 import { saveRegimeTributario } from "@/actions/fin-cadastros";
+import { criarConta, editarConta } from "@/actions/fin-plano-contas";
 
 const GESTAO_COM_BPO = { entidadeId: "ent-1", userId: "u1", clinicId: "clinic-1", escritorioId: "esc-1", viaBpo: false, papel: "GESTOR" as const };
 const semTabela = () => new Prisma.PrismaClientKnownRequestError("tabela não existe", { code: "P2021", clientVersion: "5" });
@@ -83,6 +84,8 @@ describe("ações que gravam: gestão travada é recusada no servidor e nada toc
     ["salvarProcedimento", () => salvarProcedimento({ nome: "X", duracaoMin: 10, insumosCentavos: 0, repasseBp: 0, repasseFixoCentavos: 0, margemAlvoBp: 0, precos: [] })],
     ["removerProcedimento", () => removerProcedimento("proc-1")],
     ["saveRegimeTributario", () => saveRegimeTributario("PRESUMIDO")],
+    ["criarConta", () => criarConta({ paiCodigo: "4.2", nome: "X" })],
+    ["editarConta", () => editarConta("conta-1", { nome: "X" })],
   ];
 
   it.each(acoes)("%s", async (_nome, chamar) => {

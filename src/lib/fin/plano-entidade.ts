@@ -8,7 +8,7 @@ import { compararCodigo, trocarContasRateioPadrao } from "./plano-contas";
  * nulo); na primeira edição o modelo é copiado para ela (garantirPlanoProprio). Filial usa o
  * plano da matriz (decisão de 03/12/2026). Toda leitura do plano passa por planoDe. */
 
-async function donoDoPlano(entidadeId: string): Promise<string> {
+export async function donoDoPlano(entidadeId: string): Promise<string> {
   const e = await prisma.finEntidade.findUnique({ where: { id: entidadeId }, select: { grupoId: true } });
   return e?.grupoId ?? entidadeId;
 }

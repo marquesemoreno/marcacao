@@ -49,6 +49,7 @@ export function validarEdicao(conta: ContaAtual, m: Mudanca, temLancamento: bool
   if (m.tipoFluxo !== undefined && !(TIPOS_FLUXO as readonly string[]).includes(m.tipoFluxo)) return "Tipo de fluxo inválido.";
   const mudaClassificacao = (m.grupoDre !== undefined && m.grupoDre !== conta.grupoDre) || (m.tipoFluxo !== undefined && m.tipoFluxo !== conta.tipoFluxo);
   if (conta.papelSistema && (mudaClassificacao || m.ativo === false)) return "Conta do sistema: a automação usa esta conta, então ela não muda de grupo nem é desativada.";
+  if (m.tipoFluxo !== undefined && !conta.aceitaLancamento) return "Grupo não tem tipo de fluxo; ajuste nas contas dele.";
   if (m.ativo === false && !conta.aceitaLancamento) return "Só conta final se desativa; um grupo some quando todas as contas dele forem desativadas.";
   if (mudaClassificacao && temLancamento) return "Esta conta já tem lançamento: mudar o grupo ou o tipo de fluxo mudaria meses já vistos. Crie outra conta.";
   return null;
