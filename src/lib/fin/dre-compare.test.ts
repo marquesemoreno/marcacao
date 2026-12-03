@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { buildDre, type SourceLine } from "./dre";
 import { compareDre, monthsEnding, variacao } from "./dre-compare";
 
-const mapa = { rp: "1.1", rc: "1.2", iss: "2.1", sal: "4.1", alu: "4.2", tar: "5" };
+const mapa = { rp: "1.1", rc: "1.2", iss: "2.1", sal: "4.1.01", alu: "4.2.01", tar: "5.2" };
 const mes = (linhas: [string, "R" | "P", number][]) =>
   buildDre(
     linhas.map(([contaId, tipo, centavos]): SourceLine => ({ contaId, contaNome: contaId, tipo, centavos })),
@@ -71,7 +71,7 @@ describe("compareDre", () => {
 
   it("mostra conta que teve valor em algum mês e esconde conta zerada no período todo", () => {
     expect(row("l:1.2").valores).toEqual([0, 40_00]);
-    expect(row("l:4.2").variacao).toBeNull();
+    expect(row("l:4.2.01").variacao).toBeNull();
     expect(cmp.linhas.find((l) => l.key === "l:1.3")).toBeUndefined();
   });
 

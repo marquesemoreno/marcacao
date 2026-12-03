@@ -12,7 +12,7 @@ describe("accountsToClassify", () => {
     );
     expect(contas).toEqual([
       { contaId: "2", contaNome: "Convênio SUS", tipo: "R", centavos: 900, salvo: null, sugestao: "1.2" },
-      { contaId: "1", contaNome: "Salários", tipo: "P", centavos: 500, salvo: "4.3", sugestao: "4.1" },
+      { contaId: "1", contaNome: "Salários", tipo: "P", centavos: 500, salvo: "4.3", sugestao: "4.1.01" },
       { contaId: "3", contaNome: "Diversos", tipo: "P", centavos: 50, salvo: null, sugestao: null },
     ]);
   });
@@ -24,9 +24,10 @@ describe("accountsToClassify", () => {
 });
 
 describe("validateMappingCode", () => {
-  it("só aceita conta folha do plano padrão", () => {
+  it("só aceita conta folha do plano padrão (5 virou grupo em 03/12)", () => {
     expect(validateMappingCode("3.1")).toBe(true);
-    expect(validateMappingCode("5")).toBe(true);
+    expect(validateMappingCode("5.2")).toBe(true);
+    expect(validateMappingCode("5")).toBe(false);
     expect(validateMappingCode("3")).toBe(false);
     expect(validateMappingCode("9.9")).toBe(false);
   });

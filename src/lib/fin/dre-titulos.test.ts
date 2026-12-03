@@ -24,7 +24,7 @@ describe("contas lançadas no Conecta na DRE de competência", () => {
   });
 
   it("IPTU 1/12 entra na seção de despesas da DRE", () => {
-    const r = linhasDosTitulos([ap("APROVADO", "4.2", 10000)]);
+    const r = linhasDosTitulos([ap("APROVADO", "4.2.03", 10000)]);
     const dre = buildDre(r.linhas, r.mapa);
     expect(dre.secoes.find((s) => s.codigo === "4")!.centavos).toBe(-10000);
     expect(dre.naoClassificado.contas).toHaveLength(0);

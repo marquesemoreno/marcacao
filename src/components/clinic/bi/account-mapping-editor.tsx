@@ -12,11 +12,14 @@ import { formatCurrency } from "@/lib/format";
 const select =
   "h-9 w-full max-w-[22rem] rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
 
-/** Contas folha do plano padrão agrupadas pela raiz, para o <select>. */
-const GROUPS = DEFAULT_CHART.filter((c) => parentCode(c.codigo) === null).map((root) => ({
-  root,
-  leaves: DEFAULT_CHART.filter((c) => c.aceitaLancamento && (c.codigo === root.codigo || parentCode(c.codigo) === root.codigo)),
-}));
+/** Contas folha do plano padrão agrupadas pela conta de cima (raiz ou subgrupo, como 4.2
+ * Ocupação), para o <select>. Raiz que é folha (6, 8) fica no próprio grupo. */
+const GROUPS = DEFAULT_CHART.filter((c) => !c.aceitaLancamento || parentCode(c.codigo) === null)
+  .map((root) => ({
+    root,
+    leaves: DEFAULT_CHART.filter((c) => c.aceitaLancamento && (c.codigo === root.codigo || parentCode(c.codigo) === root.codigo)),
+  }))
+  .filter((g) => g.leaves.length > 0);
 const NAME = new Map(DEFAULT_CHART.map((c) => [c.codigo, c.nome]));
 
 /** Classificação das contas do sistema da clínica no plano padrão. A sugestão só preenche;

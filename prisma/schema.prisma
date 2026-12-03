@@ -2123,6 +2123,11 @@ model FinPlanoConta {
   ativo            Boolean @default(true)
   /// IMPOSTO_SOBRE_RECEITA, RETENCAO_ISS… (§4.9 b): a automação acha a conta pelo papel.
   papelSistema     String? @map("papel_sistema")
+  /// RECEITA, VARIAVEL, FIXO, FINANCEIRO, TRIBUTO_LUCRO, INVESTIMENTO, FINANCIAMENTO, MOVIMENTACAO
+  /// (TIPOS_FLUXO em chart-of-accounts.ts). Só nas folhas.
+  tipoFluxo        String? @map("tipo_fluxo")
+  /// Minúsculas e sem acento; acham a conta e sugerem a classificação.
+  palavrasChave    String[] @default([]) @map("palavras_chave")
 
   /// Restrict: apagar a entidade nunca pode transformar as contas dela em modelo padrão.
   entidade      FinEntidade?      @relation(fields: [entidadeId], references: [id], onDelete: Restrict)
