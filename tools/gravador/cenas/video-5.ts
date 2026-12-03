@@ -32,7 +32,11 @@ export const cenas: Cena[] = [
   {
     id: "v5-c1",
     perfil: PERFIL,
-    preparar: disparos,
+    preparar: async (d) => {
+      await disparos(d);
+      await d.texto(/Concluídas \(\d+\)/).waitFor({ timeout: 60_000 });
+      await d.pausa(800);
+    },
     acoes: async (d) => {
       await d.clicar(d.texto(/Concluídas \(\d+\)/), { pausa: 900 });
       await d.mover(titulo(d, "Check-up de novembro"), { pausa: 1500 });
