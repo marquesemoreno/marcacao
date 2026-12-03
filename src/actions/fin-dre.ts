@@ -185,6 +185,32 @@ export async function getOwnerDreComparison(month: string, meses: number, entida
   return { month: safeMonth, meses: n, ok: true as const, descartadas, contasSemClassificacao: pendentes.size, comparacao: compareDre(colunas) };
 }
 
+/** DRE › IRPJ/CSLL pelo Presumido: receita bruta do trimestre de `month`, do 1º mês do
+ * trimestre até `month`. Null quando a empresa é do Simples/PF ou a ponte falha (o card some). */
+export async function getReceitaTrimestre(month: string, entidadeId?: string) {
+  const { clinicId } = await resolveFinClinic(entidadeId, "fin.ver");
+  if (!/^\d{4}-\d{2}$/.test(month)) return null;
+  const [ano, m] = month.split("-").map(Number);
+  const trimestre = Math.ceil(m / 3) as 1 | 2 | 3 | 4;
+  const lista = monthsEnding(month, m - (trimestre - 1) * 3);
+  try {
+    const ent = await prisma.finEntidade.findUnique({ where: { clinicId }, select: { regimeTributario: true } });
+    if (ent?.regimeTributario === "SIMPLES" || ent?.regimeTributario === "PF_CARNE_LEAO") return null;
+    const salvos = await loadSavedMapping(clinicId);
+    const respostas = await Promise.all(lista.map((x) => fetchBridgeDreLines(clinicId, monthRange(x).inicio, monthRange(x).fim)));
+    if (respostas.some((r) => !r.ok)) return null;
+    const conecta = await titulosPorMes(clinicId, lista);
+    const receitaCentavos = respostas.reduce((s, r, i) => {
+      const c = conecta.get(lista[i])!;
+      return s + buildDre([...parseBridgeDreLines(r.ok ? (r.data.linhas ?? []) : []).linhas, ...c.linhas], { ...salvos, ...c.mapa }).subtotais.receitaBruta;
+    }, 0);
+    return { ano, trimestre, meses: lista, receitaCentavos, regime: ent?.regimeTributario ?? null };
+  } catch (e) {
+    if (isMissingTable(e)) return null;
+    throw e;
+  }
+}
+
 export type MappingInput ={ contaId: string; contaNome: string; planoCodigo: string | null };
 
 /** Salva a classificação das contas do ERP. planoCodigo null = tirar a classificação.

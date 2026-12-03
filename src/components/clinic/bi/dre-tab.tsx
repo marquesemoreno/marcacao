@@ -1,4 +1,6 @@
-import { getOwnerDre } from "@/actions/fin-dre";
+import { Suspense } from "react";
+import { getOwnerDre, getReceitaTrimestre } from "@/actions/fin-dre";
+import { PresumidoCard } from "./presumido-card";
 import { formatCurrency } from "@/lib/format";
 import type { Dre, DreSection } from "@/lib/fin/dre";
 import Link from "next/link";
@@ -95,6 +97,9 @@ export async function DreTab({ month, meses, scope, arbitrado = false }: { month
       <DreTable dre={dre} />
       <DuasLeituras dre={dre} />
       <MetasDre dados={data.metas} mes={data.month} entidadeId={scope?.entidadeId} />
+      <Suspense fallback={null}>
+        <PresumidoTrimestre month={data.month} entidadeId={scope?.entidadeId} />
+      </Suspense>
       {(conecta.lancadoCentavos > 0 || conecta.previstoCentavos > 0) && (
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {conecta.lancadoCentavos > 0 && <>Inclui {brl(conecta.lancadoCentavos)} de contas lançadas no Conecta com competência neste mês, pagas ou não. </>}
@@ -120,6 +125,12 @@ export async function DreTab({ month, meses, scope, arbitrado = false }: { month
       </section>
     </div>
   );
+}
+
+async function PresumidoTrimestre({ month, entidadeId }: { month: string; entidadeId?: string }) {
+  const t = await getReceitaTrimestre(month, entidadeId).catch(() => null);
+  if (!t || t.receitaCentavos <= 0) return null;
+  return <PresumidoCard ano={t.ano} trimestre={t.trimestre} ateMes={monthLabel(month)} receitaCentavos={t.receitaCentavos} regime={t.regime} />;
 }
 
 function DreTable({ dre }: { dre: Dre }) {
