@@ -9,7 +9,7 @@ const m = vi.hoisted(() => {
   const escritas: string[] = [];
   const trava = { findUnique: vi.fn() };
   // Qualquer outro acesso ao banco fica registrado: ação recusada não pode tocar em nada.
-  const modelo = (nome: string) => new Proxy({}, { get: (_, op) => (..._a: unknown[]) => (escritas.push(`${nome}.${String(op)}`), Promise.resolve(null)) });
+  const modelo = (nome: string) => new Proxy({}, { get: (_, op) => () => (escritas.push(`${nome}.${String(op)}`), Promise.resolve(null)) });
   const prisma = new Proxy({} as Record<string, unknown>, { get: (_, nome) => (nome === "finTravaGestao" ? trava : modelo(String(nome))) });
   return { escritas, trava, prisma, resolveFinEntidade: vi.fn() };
 });
