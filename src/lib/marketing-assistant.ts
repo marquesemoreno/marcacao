@@ -103,10 +103,11 @@ const KIND_INSTRUCTIONS: Record<AdKind, string> = {
     "Responda SOMENTE um JSON neste formato:",
     '{"adGroups":[{"name":"...","keywords":["..."],"headlines":["..."],"descriptions":["..."]}],"negativeKeywords":["..."],"sitelinks":[{"text":"...","description":"..."}]}',
     "- 2 a 4 grupos, um por tema de busca com intenção de marcar (não informacional).",
-    "- 8 a 15 palavras-chave por grupo, em minúsculas, do jeito que o paciente digita, com a cidade quando fizer sentido.",
+    "- 8 a 15 palavras-chave por grupo, em minúsculas, do jeito que o paciente digita, com a cidade quando fizer sentido. Sem urgência ou emergência.",
     `- 12 a 15 títulos por grupo, cada um com no máximo ${GOOGLE_HEADLINE_MAX} caracteres.`,
     `- 4 descrições por grupo, cada uma com no máximo ${GOOGLE_DESCRIPTION_MAX} caracteres.`,
-    "- 15 a 30 palavras-chave negativas (ex.: gratis, sus, emprego, curso, vaga, como fazer).",
+    "- Títulos e descrições escritos como frase (primeira letra maiúscula), citando a cidade ou um diferencial real.",
+    "- 15 a 30 palavras-chave negativas: buscas de quem NÃO vai marcar consulta particular (ex.: gratis, sus, emprego, curso, vaga, como fazer, o que é, sintomas, pdf). Não repita as regras abaixo como negativas.",
     `- 4 sitelinks com texto de até ${GOOGLE_SITELINK_MAX} caracteres.`,
   ].join("\n"),
   meta: [
@@ -183,7 +184,7 @@ function keepValid(texts: string[], max: number, what: string, warnings: string[
       warnings.push(`${what} removido (${reasons.join(", ")}): "${t}"`);
       continue;
     }
-    out.push(t);
+    out.push(t.charAt(0).toUpperCase() + t.slice(1));
   }
   return out;
 }

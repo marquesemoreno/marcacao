@@ -74,6 +74,12 @@ describe("parseGoogleAds", () => {
     expect(out.warnings.length).toBeGreaterThanOrEqual(3);
   });
 
+  it("põe a primeira letra de títulos e descrições em maiúscula", () => {
+    const out = parseGoogleAds({ adGroups: [{ name: "g", keywords: ["x"], headlines: ["consulta com urologista"], descriptions: ["agende pelo whatsapp."] }] });
+    expect(out.adGroups[0].headlines).toEqual(["Consulta com urologista"]);
+    expect(out.adGroups[0].descriptions).toEqual(["Agende pelo whatsapp."]);
+  });
+
   it("aguenta resposta torta sem estourar", () => {
     expect(parseGoogleAds(null).adGroups).toEqual([]);
     expect(parseGoogleAds({ adGroups: "x" }).adGroups).toEqual([]);
