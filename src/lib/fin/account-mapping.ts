@@ -1,5 +1,5 @@
 /** Lista de contas do sistema de origem para a gestão classificar no plano padrão. */
-import { suggestChartCode } from "./account-suggest";
+import { suggestChartCode, type ContaSugerivel } from "./account-suggest";
 import { DEFAULT_CHART, type ChartAccount } from "./chart-of-accounts";
 import type { SourceLine } from "./dre";
 
@@ -19,7 +19,7 @@ export function validateMappingCode(codigo: string, chart: ChartAccount[] = DEFA
   return chart.some((c) => c.codigo === codigo && c.aceitaLancamento);
 }
 
-export function accountsToClassify(linhas: SourceLine[], salvos: Record<string, string>): AccountToClassify[] {
+export function accountsToClassify(linhas: SourceLine[], salvos: Record<string, string>, plano: ContaSugerivel[] = DEFAULT_CHART): AccountToClassify[] {
   const porConta = new Map<string, { contaNome: string; R: number; P: number }>();
   for (const l of linhas) {
     const acc = porConta.get(l.contaId) ?? { contaNome: l.contaNome, R: 0, P: 0 };
@@ -29,7 +29,7 @@ export function accountsToClassify(linhas: SourceLine[], salvos: Record<string, 
   return [...porConta.entries()]
     .map(([contaId, { contaNome, R, P }]) => {
       const tipo: "R" | "P" = R >= P ? "R" : "P";
-      return { contaId, contaNome, tipo, centavos: R + P, salvo: salvos[contaId] ?? null, sugestao: suggestChartCode(contaNome, tipo) };
+      return { contaId, contaNome, tipo, centavos: R + P, salvo: salvos[contaId] ?? null, sugestao: suggestChartCode(contaNome, tipo, plano) };
     })
     .sort((a, b) => b.centavos - a.centavos);
 }

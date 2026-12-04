@@ -25,7 +25,7 @@ export async function planoDe(entidadeId: string): Promise<string | null> {
 export async function chartDe(entidadeId: string): Promise<ChartAccount[]> {
   const rows = await prisma.finPlanoConta.findMany({
     where: { entidadeId: await planoDe(entidadeId) },
-    select: { codigo: true, nome: true, grupoDre: true, aceitaLancamento: true, tipoFluxo: true, palavrasChave: true },
+    select: { codigo: true, nome: true, grupoDre: true, aceitaLancamento: true, tipoFluxo: true, palavrasChave: true, ativo: true },
   });
   if (!rows.length) return DEFAULT_CHART;
   return rows
@@ -36,6 +36,7 @@ export async function chartDe(entidadeId: string): Promise<ChartAccount[]> {
       aceitaLancamento: r.aceitaLancamento,
       tipoFluxo: r.tipoFluxo as TipoFluxo | null,
       palavrasChave: r.palavrasChave,
+      ativo: r.ativo,
     }))
     .sort((a, b) => compararCodigo(a.codigo, b.codigo));
 }

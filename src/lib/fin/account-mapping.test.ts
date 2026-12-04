@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { accountsToClassify, validateMappingCode } from "./account-mapping";
 import type { SourceLine } from "./dre";
+import { DEFAULT_CHART } from "./chart-of-accounts";
 
 const l = (contaId: string, contaNome: string, tipo: "R" | "P", centavos: number): SourceLine => ({ contaId, contaNome, tipo, centavos });
 
@@ -20,6 +21,12 @@ describe("accountsToClassify", () => {
   it("conta com receita e despesa no mesmo período: soma tudo e o tipo é o de maior valor", () => {
     const [conta] = accountsToClassify([l("5", "Juros", "R", 100), l("5", "Juros", "P", 300)], {});
     expect(conta).toMatchObject({ contaId: "5", tipo: "P", centavos: 400 });
+  });
+
+  it("a sugestão usa o plano da empresa (palavras-chave e contas desativadas)", () => {
+    const plano = DEFAULT_CHART.map((c) => (c.codigo === "4.2.05" ? { ...c, palavrasChave: [...c.palavrasChave, "embasa"] } : c.codigo === "4.2.01" ? { ...c, ativo: false } : c));
+    const contas = accountsToClassify([l("1", "Embasa", "P", 200), l("2", "Aluguel", "P", 100)], {}, plano);
+    expect(contas.map((c) => c.sugestao)).toEqual(["4.2.05", null]);
   });
 });
 

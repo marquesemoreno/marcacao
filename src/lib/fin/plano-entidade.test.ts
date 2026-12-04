@@ -82,7 +82,7 @@ describe("chartDe", () => {
     const chart = await chartDe("ent-1");
     expect(db.finPlanoConta.findMany.mock.calls[0][0].where).toEqual({ entidadeId: "ent-1" });
     expect(chart.map((c) => c.codigo)).toEqual(["4.2", "4.2.09", "4.2.10"]);
-    expect(chart[2]).toEqual({ codigo: "4.2.10", nome: "Conta 4.2.10", grupoDre: "DESPESA_OCUPACAO", aceitaLancamento: true, tipoFluxo: "FIXO", palavrasChave: [] });
+    expect(chart[2]).toEqual({ codigo: "4.2.10", nome: "Conta 4.2.10", grupoDre: "DESPESA_OCUPACAO", aceitaLancamento: true, tipoFluxo: "FIXO", palavrasChave: [], ativo: false });
   });
 
   it("sem nada no banco (plano padrão não gravado), usa o plano do código", async () => {

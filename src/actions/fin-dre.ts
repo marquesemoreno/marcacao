@@ -157,7 +157,7 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
     dre,
     metas,
     parecer,
-    contas: accountsToClassify(linhas, salvos),
+    contas: accountsToClassify(linhas, salvos, chart),
     plano: chart,
     conecta: { lancadoCentavos: conecta.lancadoCentavos, previstoCentavos: conecta.previstoCentavos },
   };

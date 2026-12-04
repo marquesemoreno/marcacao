@@ -1,6 +1,7 @@
-/** Sugestão de classificação: conta do sistema de origem (ERP/Nibo) → conta do plano padrão,
- * pelo nome. É só sugestão — a gestão confirma na tela antes de valer. Na dúvida, não sugere. */
-import { normalizarTexto } from "./chart-of-accounts";
+/** Sugestão de conta do plano pelo nome (conta do ERP, descrição ou fornecedor). É só sugestão:
+ * quem lança confirma. Na dúvida, não sugere. Ordem: palavras que a empresa acrescentou no plano,
+ * as regras fixas abaixo, as palavras que vieram do modelo. */
+import { DEFAULT_CHART, normalizarTexto, type ChartAccount } from "./chart-of-accounts";
 
 type Rule = { tipo: "R" | "P" | "*"; re: RegExp; codigo: string };
 
@@ -61,7 +62,33 @@ const RULES: Rule[] = [
 /** Para o teste garantir que toda sugestão aponta para uma folha do plano. */
 export const CODIGOS_SUGERIDOS = [...new Set(RULES.map((r) => r.codigo))];
 
-export function suggestChartCode(nome: string, tipo: "R" | "P"): string | null {
+export type ContaSugerivel = Pick<ChartAccount, "codigo" | "grupoDre" | "aceitaLancamento" | "palavrasChave" | "ativo">;
+
+const SO_SAIDA = new Set(["DEDUCAO", "CUSTO_DIRETO", "DESPESA_PESSOAL", "DESPESA_OCUPACAO", "DESPESA_ADMIN", "DESPESA_MARKETING", "IMPOSTO_LUCRO"]);
+const palavrasDoModelo = new Map<string, Set<string>>(DEFAULT_CHART.map((c) => [c.codigo, new Set(c.palavrasChave)]));
+
+/** Conta com a palavra-chave mais longa que aparece inteira no nome (aceita plural); empate entre contas = nenhuma. */
+function porPalavra(n: string, contas: ContaSugerivel[], daEmpresa: boolean): string | null {
+  const texto = ` ${n} `;
+  let tam = 0;
+  let achadas = new Set<string>();
+  for (const c of contas)
+    for (const p of c.palavrasChave) {
+      if ((palavrasDoModelo.get(c.codigo)?.has(p) ?? false) === daEmpresa) continue;
+      if (!p || p.length < tam || ![" ", "s ", "es "].some((fim) => texto.includes(` ${p}${fim}`))) continue;
+      if (p.length > tam) {
+        tam = p.length;
+        achadas = new Set<string>();
+      }
+      achadas.add(c.codigo);
+    }
+  return achadas.size === 1 ? [...achadas][0] : null;
+}
+
+export function suggestChartCode(nome: string, tipo: "R" | "P", plano: ContaSugerivel[] = DEFAULT_CHART): string | null {
   const n = normalizarTexto(nome);
-  return RULES.find((r) => (r.tipo === "*" || r.tipo === tipo) && r.re.test(n))?.codigo ?? null;
+  const contas = plano.filter((c) => c.aceitaLancamento && c.ativo !== false && (tipo === "R" ? !SO_SAIDA.has(c.grupoDre) : c.grupoDre !== "RECEITA_BRUTA"));
+  const existe = new Set(contas.map((c) => c.codigo));
+  const regra = RULES.find((r) => (r.tipo === "*" || r.tipo === tipo) && r.re.test(n))?.codigo;
+  return porPalavra(n, contas, true) ?? (regra && existe.has(regra) ? regra : null) ?? porPalavra(n, contas, false);
 }

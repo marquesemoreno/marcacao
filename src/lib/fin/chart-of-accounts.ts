@@ -36,6 +36,8 @@ export type ChartAccount = {
   tipoFluxo: TipoFluxo | null;
   /** Minúsculas e sem acento (normalizarTexto). Acham a conta e sugerem a classificação. */
   palavrasChave: string[];
+  /** Só no plano da empresa (banco): desativada continua na DRE, mas não é sugerida. */
+  ativo?: boolean;
   /** Sugestão para a lista de contas obrigatórias (quem marca de fato é FinContaObrigatoria). */
   obrigatoria?: boolean;
 };
