@@ -17,6 +17,7 @@ import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-s
 import type { FinRole } from "@/lib/fin/fin-permissions";
 import { chaveRecorrencia, datasRecorrencia, lerChaveRecorrencia, ORIGEM_RECORRENCIA, podeParar, resumirSeries, type DataRecorrencia } from "@/lib/fin/recorrencia";
 import { planoDe } from "@/lib/fin/plano-entidade";
+import type { DreGroup } from "@/lib/fin/chart-of-accounts";
 
 /** Contas a pagar (B2): título com rateio por % ou valor e competência dividida em meses,
  * etapas pela regra pura de workflow.ts, alçada por entidade e o histórico em fin_eventos. */
@@ -69,7 +70,7 @@ export async function getContasPagar(entidadeId?: string) {
     const [plano, centros, contrapartes, modelos, alcada, titulos] = await Promise.all([
       prisma.finPlanoConta.findMany({
         where: { aceitaLancamento: true, ativo: true, entidadeId: await planoDe(ctx.entidadeId) },
-        select: { id: true, entidadeId: true, codigo: true, nome: true },
+        select: { id: true, codigo: true, nome: true, grupoDre: true, palavrasChave: true },
         orderBy: { codigo: "asc" },
       }),
       prisma.finCentroCusto.findMany({ where: { entidadeId: ctx.entidadeId }, select: { id: true, entidadeId: true, paiId: true, nome: true, tipo: true, ativo: true } }),
@@ -89,9 +90,9 @@ export async function getContasPagar(entidadeId?: string) {
     ]);
     // Pagamentos (B4) em consulta à parte: sem a migration da B4, a tela segue sem o botão Pagar.
     const pagamentos = await pagamentosDe(ctx.entidadeId, titulos.flatMap((t) => t.parcelas.map((p) => p.id)));
-    // Plano próprio da empresa, se houver; senão o modelo.
-    const temProprio = plano.some((p) => p.entidadeId === ctx.entidadeId);
-    const contas = plano.filter((p) => (temProprio ? p.entidadeId === ctx.entidadeId : p.entidadeId === null)).map(({ id, codigo, nome }) => ({ id, codigo, nome }));
+    // O plano que vale (o da empresa, o da matriz ou o modelo) já veio pelo planoDe.
+    // grupoDre/palavrasChave: a tela sugere a conta pela descrição e pelo fornecedor (1c-2).
+    const contas = plano.map(({ id, codigo, nome, grupoDre, palavrasChave }) => ({ id, codigo, nome, grupoDre: grupoDre as DreGroup, palavrasChave, aceitaLancamento: true }));
     const arvore = arvoreCentros(centros.map((c) => ({ ...c, tipo: c.tipo as TipoCentro })));
     const semEscritorio = !ctx.escritorioId;
     return {

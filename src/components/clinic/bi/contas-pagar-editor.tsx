@@ -15,6 +15,7 @@ import { ComprovanteBaixa } from "./comprovante-baixa";
 import { estornarBaixa } from "@/actions/fin-conciliacao";
 import { Recorrentes } from "./recorrentes";
 import { datasRecorrencia, type Serie } from "@/lib/fin/recorrencia";
+import { suggestChartCode } from "@/lib/fin/account-suggest";
 
 type Dados = Extract<ContasPagarData, { ok: true }>;
 type Titulo = Dados["titulos"][number];
@@ -401,6 +402,10 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
   const porMes = previa?.ok && total ? dividir(total, Array(meses).fill(1)) : null;
 
   const muda = (i: number, p: Partial<Linha>) => setLinhas((ls) => ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
+  // Conta nova com uma linha ainda sem conta: sugere pela descrição e pelo fornecedor; só aplica no clique.
+  const fornecedorNome = dados.contrapartes.find((c) => c.id === contraparteId)?.nome ?? "";
+  const codigoSugerido = !inicial && linhas.length === 1 && !linhas[0].contaId ? suggestChartCode(`${descricao} ${fornecedorNome}`, "P", dados.contas) : null;
+  const sugerida = codigoSugerido ? dados.contas.find((c) => c.codigo === codigoSugerido) : undefined;
   /** Ao escolher a conta da 1ª linha, o rateio padrão dela vem pronto (energia 70/30). */
   const escolherConta = (i: number, contaId: string) => {
     const modelo = dados.modelos[contaId];
@@ -585,6 +590,11 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold">Rateio</legend>
         <p className="text-xs text-slate-500">Digite % ou R$ em cada linha. Linhas em R$ ficam fixas; as em % dividem o resto.</p>
+        {sugerida && (
+          <button type="button" className={`${link} block`} onClick={() => escolherConta(0, sugerida.id)}>
+            Sugestão pelas palavras-chave: {sugerida.codigo} · {sugerida.nome} (usar)
+          </button>
+        )}
         {linhas.map((l, i) => {
           const r = previa?.ok ? previa.linhas[i] : null;
           return (
