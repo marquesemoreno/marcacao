@@ -5,6 +5,14 @@ import { formatBRL } from "./money";
 
 export const BP = 10_000;
 
+/** "70" | "33,33" → pontos-base; null se inválido. */
+export function lerPct(s: string): number | null {
+  const n = Number(s.replace(/\s|%/g, "").replace(",", "."));
+  if (!Number.isFinite(n) || n <= 0 || n > 100) return null;
+  return Math.round(n * 100);
+}
+export const pctTxt = (bp: number) => (bp / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+
 /** Divide `total` centavos conforme `pesos`, pelo maior resto: a soma bate sempre. */
 export function dividir(total: number, pesos: number[]): number[] {
   const somaPesos = pesos.reduce((s, p) => s + p, 0);
@@ -86,4 +94,31 @@ export function grade<L extends LinhaRateio>(total: number, linhas: L[], meses: 
   return ratear(total, linhas).flatMap((l, indice) =>
     apropriar(l.valorFinal, meses, inicio, primeiroMesAberto).map((a) => ({ indice, conta: l.conta, centro: l.centro, ...a })),
   );
+}
+
+// ───────────── Rateio padrão por conta (Cadastros, 1d) ─────────────
+
+export const MAX_LINHAS_PADRAO = 10;
+
+/** Rateio padrão montado em Cadastros: centros da empresa em %, fechando 100,00%. Devolve o erro ou null. */
+export function validarRateioPadrao(linhas: { centroCustoId: string; bp: number }[], centros: { id: string; ativo: boolean }[]): string | null {
+  if (!linhas.length) return "Inclua ao menos uma linha.";
+  if (linhas.length > MAX_LINHAS_PADRAO) return `No máximo ${MAX_LINHAS_PADRAO} linhas.`;
+  const vistos = new Set<string>();
+  for (const l of linhas) {
+    if (!Number.isInteger(l.bp) || l.bp <= 0 || l.bp > BP) return "Percentual inválido.";
+    if (!l.centroCustoId) return "Escolha o centro de custo de cada linha.";
+    const c = centros.find((x) => x.id === l.centroCustoId);
+    if (!c) return "Centro de custo não encontrado.";
+    if (!c.ativo) return "Centro de custo desativado: escolha outro.";
+    if (vistos.has(c.id)) return "Centro de custo repetido: junte as linhas.";
+    vistos.add(c.id);
+  }
+  const soma = linhas.reduce((s, l) => s + l.bp, 0);
+  return soma === BP ? null : `Percentuais somam ${(soma / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}%, precisam somar 100%.`;
+}
+
+/** Rateio padrão gravado que não dá mais para aplicar: conta desativada, centro desativado ou apagado. */
+export function rateioPadraoQuebrado(linhas: { contaId: string; centroCustoId: string | null }[], contasAtivas: Set<string>, centrosAtivos: Set<string>): boolean {
+  return !linhas.length || linhas.some((l) => !contasAtivas.has(l.contaId) || (l.centroCustoId !== null && !centrosAtivos.has(l.centroCustoId)));
 }

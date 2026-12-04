@@ -1,15 +1,17 @@
 import { getCadastros } from "@/actions/fin-cadastros";
 import { getObrigatorias } from "@/actions/fin-obrigatorias";
 import { getPlanoContas } from "@/actions/fin-plano-contas";
+import { getRateiosPadrao } from "@/actions/fin-rateio-padrao";
 import { CadastrosEditor } from "./cadastros-editor";
 import { ContasObrigatorias } from "./contas-obrigatorias";
 import { PlanoContasEditor } from "./plano-contas-editor";
+import { RateioPadraoEditor } from "./rateio-padrao-editor";
 import { RegimeTributario } from "./regime-tributario";
 import { biCard as card } from "./shared";
 
 /** Financeiro › Cadastros (B1): centros de custo, contas, contrapartes, filiais, papéis e o plano de contas. */
 export async function CadastrosTab({ entidadeId }: { entidadeId?: string }) {
-  const [dados, obrigatorias, plano] = await Promise.all([getCadastros(entidadeId), getObrigatorias(entidadeId), getPlanoContas(entidadeId)]);
+  const [dados, obrigatorias, plano, rateios] = await Promise.all([getCadastros(entidadeId), getObrigatorias(entidadeId), getPlanoContas(entidadeId), getRateiosPadrao(entidadeId)]);
   if (!dados.ok)
     return (
       <section className={card}>
@@ -21,6 +23,7 @@ export async function CadastrosTab({ entidadeId }: { entidadeId?: string }) {
       <RegimeTributario regime={dados.entidade.regimeTributario} podeEditar={dados.podeEditarRegime} entidadeId={entidadeId} />
       <CadastrosEditor dados={dados} entidadeId={entidadeId} />
       <PlanoContasEditor dados={plano} entidadeId={entidadeId} />
+      <RateioPadraoEditor dados={rateios} entidadeId={entidadeId} />
       {obrigatorias.ok ? (
         <ContasObrigatorias dados={obrigatorias} entidadeId={entidadeId} />
       ) : (

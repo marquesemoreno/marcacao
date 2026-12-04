@@ -25,6 +25,7 @@ import { removerBem, removerItemBalanco, salvarBem, salvarItemBalanco } from "@/
 import { removerProcedimento, salvarProcedimento } from "@/actions/fin-precificacao";
 import { saveRegimeTributario } from "@/actions/fin-cadastros";
 import { criarConta, editarConta } from "@/actions/fin-plano-contas";
+import { removerRateioPadrao, salvarRateioPadrao } from "@/actions/fin-rateio-padrao";
 
 const GESTAO_COM_BPO = { entidadeId: "ent-1", userId: "u1", clinicId: "clinic-1", escritorioId: "esc-1", viaBpo: false, papel: "GESTOR" as const };
 const semTabela = () => new Prisma.PrismaClientKnownRequestError("tabela não existe", { code: "P2021", clientVersion: "5" });
@@ -86,6 +87,8 @@ describe("ações que gravam: gestão travada é recusada no servidor e nada toc
     ["saveRegimeTributario", () => saveRegimeTributario("PRESUMIDO")],
     ["criarConta", () => criarConta({ paiCodigo: "4.2", nome: "X" })],
     ["editarConta", () => editarConta("conta-1", { nome: "X" })],
+    ["salvarRateioPadrao", () => salvarRateioPadrao({ contaId: "conta-1", linhas: [{ centroCustoId: "c1", bp: 10000 }] })],
+    ["removerRateioPadrao", () => removerRateioPadrao("conta-1")],
   ];
 
   it.each(acoes)("%s", async (_nome, chamar) => {

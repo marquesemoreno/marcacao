@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dividir, ratear, apropriar, grade, previaRateio, mesMais } from "./rateio";
+import { dividir, ratear, apropriar, grade, previaRateio, mesMais, validarRateioPadrao, rateioPadraoQuebrado } from "./rateio";
 
 describe("dividir pelo maior resto", () => {
   it("a soma bate sempre", () => {
@@ -99,5 +99,51 @@ describe("competência dividida em meses", () => {
     expect(g.every((l) => l.valor === 5000)).toBe(true);
     expect(g.filter((l) => l.centro === "f1")).toHaveLength(12);
     expect(g.reduce((s, l) => s + l.valor, 0)).toBe(120000);
+  });
+});
+
+describe("validarRateioPadrao (Cadastros › rateio padrão por conta)", () => {
+  const centros = [
+    { id: "c1", ativo: true },
+    { id: "c2", ativo: true },
+    { id: "c3", ativo: true },
+    { id: "off", ativo: false },
+  ];
+  const l = (centroCustoId: string, bp: number) => ({ centroCustoId, bp });
+
+  it("fecha em exatamente 100,00%: 33,34 + 33,33 + 33,33 passa; 33,33 × 3 não", () => {
+    expect(validarRateioPadrao([l("c1", 3334), l("c2", 3333), l("c3", 3333)], centros)).toBeNull();
+    expect(validarRateioPadrao([l("c1", 3333), l("c2", 3333), l("c3", 3333)], centros)).toMatch(/99,99%.*100%/);
+  });
+
+  it("de 1 a 10 linhas, cada uma com percentual inteiro acima de zero", () => {
+    expect(validarRateioPadrao([], centros)).toMatch(/linha/);
+    expect(validarRateioPadrao([l("c1", 10000)], centros)).toBeNull();
+    expect(validarRateioPadrao(Array.from({ length: 11 }, () => l("c1", 1)), centros)).toMatch(/10 linhas/);
+    expect(validarRateioPadrao([l("c1", 0), l("c2", 10000)], centros)).toMatch(/inválido/);
+    expect(validarRateioPadrao([l("c1", 50.5), l("c2", 9949.5)], centros)).toMatch(/inválido/);
+  });
+
+  it("centro obrigatório, da empresa, ativo e sem repetir", () => {
+    expect(validarRateioPadrao([l("", 10000)], centros)).toMatch(/centro de custo/);
+    expect(validarRateioPadrao([l("de-outra", 10000)], centros)).toMatch(/não encontrado/);
+    expect(validarRateioPadrao([l("off", 10000)], centros)).toMatch(/desativado/);
+    expect(validarRateioPadrao([l("c1", 5000), l("c1", 5000)], centros)).toMatch(/repetido/);
+  });
+});
+
+describe("rateioPadraoQuebrado", () => {
+  const contas = new Set(["energia", "agua"]);
+  const centros = new Set(["c1", "c2"]);
+  const linha = (contaId: string, centroCustoId: string | null) => ({ contaId, centroCustoId, bp: 5000, valor: null });
+
+  it("bom: contas e centros ativos (linha sem centro também vale, como na conta a pagar)", () => {
+    expect(rateioPadraoQuebrado([linha("energia", "c1"), linha("agua", null)], contas, centros)).toBe(false);
+  });
+
+  it("quebrado: centro desativado ou apagado, conta desativada, ou nenhuma linha", () => {
+    expect(rateioPadraoQuebrado([linha("energia", "c1"), linha("energia", "sumiu")], contas, centros)).toBe(true);
+    expect(rateioPadraoQuebrado([linha("desativada", "c1")], contas, centros)).toBe(true);
+    expect(rateioPadraoQuebrado([], contas, centros)).toBe(true);
   });
 });

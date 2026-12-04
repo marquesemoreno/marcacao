@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { acaoTitulo, lancarJaPago, salvarAlcada, salvarTitulo, type ContasPagarData, type TituloInput } from "@/actions/fin-titulos";
-import { previaRateio, mesMais, dividir } from "@/lib/fin/rateio";
+import { previaRateio, mesMais, dividir, lerPct, pctTxt, rateioPadraoQuebrado } from "@/lib/fin/rateio";
 import { ROTULO_ETAPA, ROTULO_EVENTO, type EtapaPagar, type EventoPagar } from "@/lib/fin/workflow";
 import { formatBRL, toCentavos } from "@/lib/fin/money";
 import { biCard as card, brDate, monthLabel } from "./shared";
@@ -46,12 +46,6 @@ const FORMAS: [string, string][] = [
   ["DINHEIRO", "Dinheiro"],
 ];
 
-/** "70" | "33,33" → pontos-base; null se inválido. */
-function lerPct(s: string): number | null {
-  const n = Number(s.replace(/\s|%/g, "").replace(",", "."));
-  if (!Number.isFinite(n) || n <= 0 || n > 100) return null;
-  return Math.round(n * 100);
-}
 function lerReais(s: string): number | null {
   try {
     const c = toCentavos(s || "");
@@ -60,7 +54,6 @@ function lerReais(s: string): number | null {
     return null;
   }
 }
-const pctTxt = (bp: number) => (bp / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 const reaisTxt = (c: number) => formatBRL(c).replace(/^R\$\s?/, "");
 
 /** `modo`: "caixa" mostra só a caixa de entrada (e o formulário ao lançar), "pagar" só as contas; "tudo" junta (carteira do BPO). */
@@ -409,7 +402,9 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
   /** Ao escolher a conta da 1ª linha, o rateio padrão dela vem pronto (energia 70/30). */
   const escolherConta = (i: number, contaId: string) => {
     const modelo = dados.modelos[contaId];
-    if (i === 0 && linhas.length === 1 && modelo?.length) {
+    if (i === 0 && linhas.length === 1 && modelo?.length && rateioPadraoQuebrado(modelo, new Set(dados.contas.map((c) => c.id)), new Set(dados.centros.map((c) => c.id)))) {
+      toast.warning("O rateio padrão desta conta usa centro ou conta desativada: ajuste em Cadastros › Rateio padrão.");
+    } else if (i === 0 && linhas.length === 1 && modelo?.length) {
       setLinhas(
         modelo.map((m) => ({
           contaId: m.contaId,
