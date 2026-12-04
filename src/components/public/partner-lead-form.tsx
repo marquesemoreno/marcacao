@@ -8,8 +8,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { submitPartnerLead } from "@/actions/partner-leads";
 import { useActionFeedback } from "@/hooks/use-action-feedback";
 
-const neighborhoods = ["Centro", "Recreio", "Candeias", "Patagônia", "Outro"];
-
 export function PartnerLeadForm() {
   const { isPending, run } = useActionFeedback();
   const formRef = useRef<HTMLFormElement>(null);
@@ -30,7 +28,7 @@ export function PartnerLeadForm() {
         });
       },
       {
-        successMessage: "Recebemos seu contato! Nossa equipe vai falar com você em breve.",
+        successMessage: "Recebemos seu pedido! Um especialista vai falar com você em breve.",
         errorMessage: "Não foi possível enviar. Confira os campos e tente novamente.",
         onSuccess: () => formRef.current?.reset(),
       }
@@ -41,7 +39,7 @@ export function PartnerLeadForm() {
     <form
       ref={formRef}
       onSubmit={handleSubmit}
-      className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+      className="flex flex-col gap-4 rounded-3xl bg-white p-6 sm:p-8 dark:bg-slate-900"
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
@@ -61,27 +59,21 @@ export function PartnerLeadForm() {
           <Input id="email" name="email" type="email" className="h-11" required />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="neighborhood">Bairro</Label>
+          <Label htmlFor="neighborhood">Cidade</Label>
           <Input
             id="neighborhood"
             name="neighborhood"
-            list="partner-neighborhoods"
-            placeholder="Centro, Recreio, Candeias..."
+            placeholder="Ex: Vitória da Conquista - BA"
             className="h-11"
             required
           />
-          <datalist id="partner-neighborhoods">
-            {neighborhoods.map((neighborhood) => (
-              <option key={neighborhood} value={neighborhood} />
-            ))}
-          </datalist>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="specialties">Especialidades/exames que realiza</Label>
+          <Label htmlFor="specialties">Especialidades da clínica</Label>
           <Input
             id="specialties"
             name="specialties"
-            placeholder="Ex: Cardiologia, Ultrassonografia..."
+            placeholder="Ex: Urologia, Ginecologia, Odontologia..."
             className="h-11"
             required
           />
@@ -90,16 +82,16 @@ export function PartnerLeadForm() {
 
       <div className="space-y-1.5">
         <Label htmlFor="notes">Observações (opcional)</Label>
-        <Textarea id="notes" name="notes" placeholder="Conte um pouco mais sobre sua clínica" rows={3} />
+        <Textarea id="notes" name="notes" placeholder="Quantos atendentes, qual sistema de agenda usa, o que quer resolver..." rows={3} />
       </div>
 
       <Button
         type="submit"
         size="lg"
-        className="h-12 bg-sky-600 text-base text-white hover:bg-sky-700"
+        className="h-12 bg-emerald-600 text-base text-white hover:bg-emerald-700"
         disabled={isPending}
       >
-        {isPending ? "Enviando..." : "Quero ser parceiro"}
+        {isPending ? "Enviando..." : "Solicitar demonstração"}
       </Button>
     </form>
   );

@@ -11,3 +11,11 @@ export function isAffiliatePanelEnabled(): boolean {
 export function isPublicChatEnabled(): boolean {
   return process.env.PUBLIC_CHAT_ENABLED === "1";
 }
+
+/** Marketplace de pacientes (busca, catálogo, clínicas credenciadas, Indique e Ganhe e a
+ * marcação pública pelo site). Desligado desde dez/2026: o site virou vitrine SaaS para
+ * clínicas e o marketplace vai para outro domínio. Com a variável ≠ "1", next.config.mjs
+ * redireciona as rotas para "/" e `createAppointment` recusa. Nada foi apagado do banco. */
+export function isMarketplaceEnabled(): boolean {
+  return process.env.MARKETPLACE_ENABLED === "1";
+}

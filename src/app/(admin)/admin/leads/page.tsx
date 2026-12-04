@@ -23,7 +23,7 @@ export const revalidate = 0;
 
 export default async function AdminLeadsPage() {
   const leads = await listPartnerLeads();
-  const partnerUrl = `${getBaseUrl()}/seja-parceiro`;
+  const partnerUrl = `${getBaseUrl()}/demonstracao`;
 
   return (
     <div className="space-y-6 p-4 sm:p-6 flex-1 overflow-y-auto font-sans text-slate-900 dark:text-slate-100">
@@ -31,14 +31,14 @@ export default async function AdminLeadsPage() {
         <div>
           <h1 className="text-2xl font-bold">Leads de Clínicas Parceiras</h1>
           <p className="text-sm text-muted-foreground">
-            Contatos recebidos pelo formulário público em <code>/seja-parceiro</code>.
+            Contatos recebidos pelo formulário público em <code>/demonstracao</code>.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <AddLeadDialog />
           <ImportLeadsCsvDialog />
           <Button
-            render={<a href="/seja-parceiro" target="_blank" rel="noopener noreferrer" />}
+            render={<a href="/demonstracao" target="_blank" rel="noopener noreferrer" />}
             nativeButton={false}
             variant="outline"
             size="sm"

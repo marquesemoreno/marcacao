@@ -21,6 +21,7 @@ export const ROTULO_FUNCAO: Record<string, string> = {
   intencao: "Intenção da mensagem",
   escriba: "Escriba",
   "financeiro-documento": "Documento do financeiro",
+  marketing: "Assistente de Marketing",
 };
 
 /** A partir de quando dá para projetar o mês pelo ritmo (antes disso, inventaria número). */

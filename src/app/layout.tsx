@@ -21,13 +21,13 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://conectasaudevc.com.br"),
-  title: "Conecta Saúde | Consultas e Exames Perto de Você",
+  title: "Conecta Saúde | CRM de atendimento, IA e gestão para clínicas",
   description:
-    "A forma mais rápida e acessível de agendar consultas médicas e exames em clínicas parceiras.",
+    "WhatsApp, Instagram, IA, recepção com senhas e TV, disparos e financeiro/BPO em uma só plataforma para clínicas e consultórios.",
   openGraph: {
-    title: "Conecta Saúde | Consultas e Exames Perto de Você",
+    title: "Conecta Saúde | CRM de atendimento, IA e gestão para clínicas",
     description:
-      "A forma mais rápida e acessível de agendar consultas médicas e exames em clínicas parceiras.",
+      "WhatsApp, Instagram, IA, recepção com senhas e TV, disparos e financeiro/BPO em uma só plataforma para clínicas e consultórios.",
     url: "https://conectasaudevc.com.br",
     siteName: "Conecta Saúde",
     locale: "pt_BR",
@@ -35,9 +35,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Conecta Saúde | Consultas e Exames Perto de Você",
+    title: "Conecta Saúde | CRM de atendimento, IA e gestão para clínicas",
     description:
-      "A forma mais rápida e acessível de agendar consultas médicas e exames em clínicas parceiras.",
+      "WhatsApp, Instagram, IA, recepção com senhas e TV, disparos e financeiro/BPO em uma só plataforma para clínicas e consultórios.",
   },
 };
 

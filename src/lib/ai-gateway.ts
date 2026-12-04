@@ -39,7 +39,8 @@ export type AiFeature =
   | "prospeccao"
   | "intencao"
   | "escriba"
-  | "financeiro-documento";
+  | "financeiro-documento"
+  | "marketing";
 
 export interface AiCallContext {
   feature: AiFeature;

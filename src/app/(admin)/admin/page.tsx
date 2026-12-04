@@ -186,21 +186,12 @@ export default async function AdminDashboardPage() {
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <TrendingUp className="size-5 text-teal-600 dark:text-teal-400" />
-              <span>Procedimentos e Exames Mais Buscados</span>
+              <span>Procedimentos mais agendados</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
-              Ranking de procedimentos por volume de solicitações dos pacientes.
+              Ranking de procedimentos por volume de agendamentos nas clínicas.
             </p>
           </div>
-
-          <Button
-            render={<Link href="/procedimentos" />}
-            nativeButton={false}
-            variant="ghost"
-            className="text-xs font-bold text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300"
-          >
-            Ver Catálogo Geral
-          </Button>
         </div>
 
         {kpis.topProcedures.length === 0 ? (

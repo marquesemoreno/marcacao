@@ -8,6 +8,8 @@ import { createAppointment } from "./appointments";
  * banco de testes isolado). Cria e sempre limpa os próprios registros depois.
  * Exige que `npx prisma db seed` já tenha rodado (usa um ClinicProcedure real).
  */
+process.env.MARKETPLACE_ENABLED = "1"; // marketplace fica desligado em produção desde dez/2026
+
 describe("createAppointment (integração)", () => {
   let clinicProcedureId: string;
   const createdAppointmentIds: string[] = [];

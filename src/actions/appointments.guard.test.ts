@@ -44,9 +44,17 @@ beforeEach(() => {
   session.getClinicSessionOrNull.mockResolvedValue({ clinicId: "clinic-a", userId: "u1" });
   bridge.createBridgeAppointment.mockResolvedValue({ id: "bridge-appt" });
   ip.value = `203.0.113.${++ipSeq}`; // cada teste é um visitante novo
+  process.env.MARKETPLACE_ENABLED = "1"; // os testes abaixo cobrem o marketplace ligado
 });
 
 describe("createAppointment (público, sem login)", () => {
+  it("com o marketplace desligado (padrão desde dez/2026), recusa sem tocar no banco", async () => {
+    delete process.env.MARKETPLACE_ENABLED;
+    await expect(createAppointment({ ...base, clinicProcedureId: "cp1" })).rejects.toThrow();
+    expect(db.clinicProcedure.findUnique).not.toHaveBeenCalled();
+    expect(db.appointment.create).not.toHaveBeenCalled();
+  });
+
   it("recusa id da ponte: nunca grava no sistema da clínica", async () => {
     await expect(createAppointment({ ...base, clinicProcedureId: "bridge:clinic-a:12" })).rejects.toThrow();
     expect(bridge.createBridgeAppointment).not.toHaveBeenCalled();

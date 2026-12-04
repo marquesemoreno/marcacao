@@ -63,7 +63,9 @@ function getAvatarColor(id: string): string {
   return colors[charCodeSum % colors.length];
 }
 
-export function ClinicsManagement({ clinics: initialClinics }: { clinics: ClinicItem[] }) {
+/** `marketplace`: mostra "No site / Só CRM" e a taxa de comissão do marketplace — escondidos
+ * desde dez/2026, quando o site virou vitrine SaaS (ver isMarketplaceEnabled). */
+export function ClinicsManagement({ clinics: initialClinics, marketplace = false }: { clinics: ClinicItem[]; marketplace?: boolean }) {
   const [clinics, setClinics] = useState<ClinicItem[]>(initialClinics);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "paused">("all");
@@ -280,6 +282,7 @@ export function ClinicsManagement({ clinics: initialClinics }: { clinics: Clinic
                       )}
                     </button>
 
+                    {marketplace && (
                     <button
                       type="button"
                       role="switch"
@@ -304,6 +307,7 @@ export function ClinicsManagement({ clinics: initialClinics }: { clinics: Clinic
                         </>
                       )}
                     </button>
+                    )}
                   </div>
                 </div>
 
@@ -335,7 +339,8 @@ export function ClinicsManagement({ clinics: initialClinics }: { clinics: Clinic
 
                 {clinic.setup && <ClinicSetupChecklist setup={clinic.setup} />}
 
-                {/* CONTROLE DE COMISSÃO DA CONECTA SAÚDE */}
+                {/* CONTROLE DE COMISSÃO DA CONECTA SAÚDE (marketplace) */}
+                {marketplace && (
                 <div className="bg-slate-50 dark:bg-slate-950 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
                   <div>
                     <label
@@ -371,6 +376,7 @@ export function ClinicsManagement({ clinics: initialClinics }: { clinics: Clinic
                     <span>{savingId === clinic.id ? "Salvando..." : "Salvar Taxa"}</span>
                   </button>
                 </div>
+                )}
 
                 {/* BOTÕES DE AÇÃO RÁPIDA — ícones compactos (não pill com texto): 5 ações +
                     WhatsApp com rótulo completo não cabiam numa linha só na largura do card

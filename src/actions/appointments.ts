@@ -1,5 +1,6 @@
 "use server";
 
+import { isMarketplaceEnabled } from "@/lib/public-features";
 import { cookies, headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { type CreateAppointmentInput } from "@/lib/schemas/appointment";
@@ -70,8 +71,9 @@ function visitorLimited(ip: string | null, now = Date.now()): boolean {
 
 const UNAVAILABLE = "Este agendamento não está disponível por aqui. Fale com a clínica pelo WhatsApp.";
 
-/** Agendamento público do site. Só catálogo de clínica ativa e listada no marketplace. */
+/** Agendamento público do site. Só com o marketplace ligado e catálogo de clínica ativa e listada. */
 export async function createAppointment(input: CreateAppointmentInput) {
+  if (!isMarketplaceEnabled()) throw new Error(UNAVAILABLE);
   const data = parseAppointmentInput(input);
 
   // Procedimento do sistema hospitalar (ponte) só pelo painel, com login: daqui qualquer

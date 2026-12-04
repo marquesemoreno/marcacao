@@ -6,7 +6,6 @@ import {
   MessageCircle,
   KanbanSquare,
   Users,
-  CalendarCheck,
   CalendarDays,
   Handshake,
   Settings,
@@ -14,7 +13,7 @@ import {
   Megaphone,
   Sparkles,
   Wallet,
-  type LucideIcon, ListTodo, Ticket, Hourglass } from "lucide-react";
+  type LucideIcon, ListTodo, Ticket, Hourglass, Target } from "lucide-react";
 import { isSettingsRoute } from "@/components/clinic/settings-sections";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useTaskCount, useUnreadCount } from "@/lib/use-unread-count";
@@ -36,7 +35,8 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/clinic/agenda", label: "Agenda", icon: CalendarDays },
       { href: "/clinic/tarefas", label: "Tarefas", icon: ListTodo, badge: "tasks" },
       { href: "/clinic/senhas", label: "Senhas", icon: Ticket, perm: "chamar" },
-      { href: "/clinic/agendamentos", label: "Agendamentos", icon: CalendarCheck, onlyFull: true },
+      // "Agendamentos" (lista do marketplace) saiu do menu em dez/2026: a Agenda mostra os
+      // mesmos agendamentos; /clinic/agendamentos continua no ar.
     ],
   },
   {
@@ -51,6 +51,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/clinic/disparos", label: "Disparos", icon: Megaphone, perm: "disparos" },
       { href: "/clinic/relatorio", label: "Relatórios", icon: BarChart3, perm: "relatorios" },
+      { href: "/clinic/marketing", label: "Marketing", icon: Target, perm: "relatorios" },
       { href: "/clinic/financeiro", label: "Financeiro", icon: Wallet, perm: "financeiro" },
       { href: "/clinic/ia", label: "Ações da IA", icon: Sparkles },
       // Hub (16/11/2026): WhatsApp, Preços e horários, Retorno, Ficha prévia, TV, Acessos e

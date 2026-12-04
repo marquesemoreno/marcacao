@@ -49,6 +49,17 @@ const nextConfig = {
     return [
       { source: "/admin/dashboard", destination: "/admin", permanent: true },
       { source: "/clinic/dashboard", destination: "/clinic", permanent: true },
+      { source: "/seja-parceiro", destination: "/demonstracao", permanent: true },
+      // Marketplace de pacientes fora do ar desde dez/2026 (ver isMarketplaceEnabled em
+      // src/lib/public-features.ts). Temporário (307): as páginas continuam no código para a
+      // mudança de domínio. /acompanhar e /comprovante seguem no ar (links já enviados).
+      ...(process.env.MARKETPLACE_ENABLED === "1"
+        ? []
+        : ["/buscar", "/procedimentos", "/procedimentos/:path*", "/clinicas", "/afiliados", "/afiliados/:path*"].map((source) => ({
+            source,
+            destination: "/",
+            permanent: false,
+          }))),
     ];
   },
 };
