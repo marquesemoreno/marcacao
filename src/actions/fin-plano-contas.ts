@@ -43,16 +43,16 @@ export async function getPlanoContas(entidadeId?: string) {
 }
 
 /** Confere permissão e filial; copia o plano na 1ª edição. Devolve o dono do plano ou o erro. */
-async function paraEditar(entidadeId: string | undefined) {
+async function paraEditar(entidadeId: string | undefined): Promise<{ ok: false; erro: string } | { ok: true; ctx: Awaited<ReturnType<typeof resolveFinEntidade>>; dono: string }> {
   const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
-  if (!(await podeCadastrar(ctx))) return { erro: SEM_PERMISSAO } as const;
-  if ((await donoDoPlano(ctx.entidadeId)) !== ctx.entidadeId) return { erro: "Filial usa o plano da matriz: edite pela matriz." } as const;
-  return { ctx, dono: await garantirPlanoProprio(ctx.entidadeId) } as const;
+  if (!(await podeCadastrar(ctx))) return { ok: false, erro: SEM_PERMISSAO };
+  if ((await donoDoPlano(ctx.entidadeId)) !== ctx.entidadeId) return { ok: false, erro: "Filial usa o plano da matriz: edite pela matriz." };
+  return { ok: true, ctx, dono: await garantirPlanoProprio(ctx.entidadeId) };
 }
 
 export async function criarConta(input: { paiCodigo: string; nome: string; palavras?: string; tipoFluxo?: string }, entidadeId?: string): Promise<Res> {
   const p = await paraEditar(entidadeId);
-  if ("erro" in p) return { ok: false, error: p.erro };
+  if (!p.ok) return { ok: false, error: p.erro };
   const nome = limpar(input.nome, 120);
   if (!nome) return { ok: false, error: "Dê um nome à conta." };
   const contas = await prisma.finPlanoConta.findMany({ where: { entidadeId: p.dono }, select: { id: true, codigo: true, grupoDre: true, aceitaLancamento: true } });
@@ -80,7 +80,7 @@ export async function criarConta(input: { paiCodigo: string; nome: string; palav
 
 export async function editarConta(id: string, m: { nome?: string; palavras?: string; tipoFluxo?: string; ativo?: boolean }, entidadeId?: string): Promise<Res> {
   const p = await paraEditar(entidadeId);
-  if ("erro" in p) return { ok: false, error: p.erro };
+  if (!p.ok) return { ok: false, error: p.erro };
   // A tela pode ter o id do modelo (aberta antes da cópia): vale a cópia da empresa de mesmo código.
   const alvo = await prisma.finPlanoConta.findUnique({ where: { id: String(id) }, select: { codigo: true, entidadeId: true } });
   if (!alvo || (alvo.entidadeId !== null && alvo.entidadeId !== p.dono)) return { ok: false, error: "Conta não encontrada." };
