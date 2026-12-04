@@ -19,6 +19,8 @@ import {
   PlugZap,
   Landmark,
   Cpu,
+  MapPinned,
+  Globe,
   type LucideIcon,
 } from "lucide-react";
 
@@ -33,6 +35,8 @@ const navItems: { href: string; label: string; icon: LucideIcon; exact?: boolean
   { href: "/admin/whatsapp", label: "WhatsApp oficial", icon: PlugZap },
   { href: "/admin/leads", label: "Leads B2B", icon: TrendingUp },
   { href: "/admin/leads-msp", label: "Leads MSP", icon: Wrench },
+  { href: "/admin/prospeccao", label: "Prospecção", icon: MapPinned },
+  { href: "/admin/sites", label: "Sites", icon: Globe },
   // "Marcadores" (/admin/afiliados, Indique e Ganhe do marketplace) saiu do menu em dez/2026;
   // a página continua no ar para consultar repasses antigos.
   { href: "/admin/relatorio", label: "Relatórios", icon: BarChart3 },

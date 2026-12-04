@@ -3050,3 +3050,16 @@ model FinTravaGestao {
 
   @@map("fin_travas_gestao")
 }
+
+/// Site de prévia da prospecção (Admin › Sites, dez/2026). Abre em /previa/<slug>, noindex,
+/// com selo de prévia; `dados` segue previewSiteSchema (src/lib/preview-site.ts).
+model PreviewSite {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  nome      String
+  dados     Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("preview_sites")
+}
