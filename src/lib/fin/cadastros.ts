@@ -154,6 +154,39 @@ export function erroContaBancaria(c: ContaInput): string | null {
   return null;
 }
 
+export const TAXA_MAX_CHEQUE_ESPECIAL_BP = 800; // 8% ao mês: teto do Banco Central (Res. CMN 4.765/2019)
+
+export type ExtrasContaInput = { limiteCentavos: number | null; taxaBp: number | null; fechamentoDia: number | null; vencimentoDia: number | null; contaPagamentoId: string | null };
+export type ExtrasConta = {
+  chequeEspecialLimiteCentavos: number | null;
+  chequeEspecialTaxaBp: number | null;
+  cartaoFechamentoDia: number | null;
+  cartaoVencimentoDia: number | null;
+  cartaoContaPagamentoId: string | null;
+};
+
+/** Cheque especial (só conta corrente) e dados do cartão (só cartão de crédito). Campos do outro
+ * tipo voltam vazios. A conta que paga o cartão é conferida no servidor (mesma empresa, corrente ativa). */
+export function extrasDaConta(tipo: string, e: ExtrasContaInput): { ok: true; dados: ExtrasConta } | { ok: false; erro: string } {
+  const dados: ExtrasConta = { chequeEspecialLimiteCentavos: null, chequeEspecialTaxaBp: null, cartaoFechamentoDia: null, cartaoVencimentoDia: null, cartaoContaPagamentoId: null };
+  if (tipo === "CORRENTE") {
+    if (e.limiteCentavos != null && (!Number.isSafeInteger(e.limiteCentavos) || e.limiteCentavos < 0)) return { ok: false, erro: "Limite do cheque especial inválido." };
+    if (e.taxaBp != null) {
+      if (e.limiteCentavos == null) return { ok: false, erro: "Informe o limite do cheque especial antes da taxa." };
+      if (!Number.isInteger(e.taxaBp) || e.taxaBp < 0 || e.taxaBp > TAXA_MAX_CHEQUE_ESPECIAL_BP) return { ok: false, erro: "Taxa do cheque especial entre 0% e 8% ao mês (teto do Banco Central)." };
+    }
+    return { ok: true, dados: { ...dados, chequeEspecialLimiteCentavos: e.limiteCentavos, chequeEspecialTaxaBp: e.taxaBp } };
+  }
+  if (tipo === "CARTAO_CREDITO") {
+    const dia = (d: number | null) => d != null && Number.isInteger(d) && d >= 1 && d <= 28;
+    if (!dia(e.fechamentoDia) || !dia(e.vencimentoDia)) return { ok: false, erro: "Dia de fechamento e de vencimento do cartão de 1 a 28." };
+    if (e.fechamentoDia === e.vencimentoDia) return { ok: false, erro: "Fechamento e vencimento do cartão em dias diferentes." };
+    if (!e.contaPagamentoId) return { ok: false, erro: "Escolha a conta que paga a fatura do cartão." };
+    return { ok: true, dados: { ...dados, cartaoFechamentoDia: e.fechamentoDia, cartaoVencimentoDia: e.vencimentoDia, cartaoContaPagamentoId: e.contaPagamentoId } };
+  }
+  return { ok: true, dados };
+}
+
 // ───────────── Contrapartes ─────────────
 
 export const TIPOS_CONTRAPARTE = ["CLIENTE", "CONVENIO", "ADQUIRENTE", "FORNECEDOR", "PROFISSIONAL", "ORGAO_PUBLICO", "PACIENTE", "OUTRO"] as const;

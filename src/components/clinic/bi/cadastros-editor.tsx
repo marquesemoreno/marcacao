@@ -27,6 +27,7 @@ import {
   type TipoContraparte,
 } from "@/lib/fin/cadastros";
 import { formatBRL, toCentavos } from "@/lib/fin/money";
+import { pctTxt } from "@/lib/fin/rateio";
 import { biCard as card, brDate } from "./shared";
 
 type Dados = Extract<CadastrosData, { ok: true }>;
@@ -176,8 +177,24 @@ function CentrosCusto({ dados, entidadeId }: { dados: Dados; entidadeId?: string
 
 // ───────────── Contas bancárias ─────────────
 
-type ContaForm = { id?: string; tipo: TipoConta; apelido: string; bancoCodigo: string; agencia: string; conta: string; saldo: string; data: string };
-const contaVazia = (): ContaForm => ({ tipo: "CORRENTE", apelido: "", bancoCodigo: "", agencia: "", conta: "", saldo: "0,00", data: hoje() });
+type ContaForm = {
+  id?: string;
+  tipo: TipoConta;
+  apelido: string;
+  bancoCodigo: string;
+  agencia: string;
+  conta: string;
+  saldo: string;
+  data: string;
+  // 1e: cheque especial (corrente) e cartão de crédito
+  limite: string;
+  taxa: string;
+  fechamento: string;
+  vencimento: string;
+  pagadora: string;
+};
+const contaVazia = (): ContaForm => ({ tipo: "CORRENTE", apelido: "", bancoCodigo: "", agencia: "", conta: "", saldo: "0,00", data: hoje(), limite: "", taxa: "", fechamento: "", vencimento: "", pagadora: "" });
+const diaOuNulo = (s: string) => (s.trim() ? Number(s) : null);
 
 function ContasBancarias({ dados, entidadeId }: { dados: Dados; entidadeId?: string }) {
   const { pending, rodar } = useAcao();
@@ -191,10 +208,33 @@ function ContasBancarias({ dados, entidadeId }: { dados: Dados; entidadeId?: str
       toast.error("Saldo inicial no formato 1.234,56.");
       return;
     }
+    let limiteCentavos: number | null = null;
+    try {
+      limiteCentavos = f.tipo === "CORRENTE" && f.limite.trim() ? toCentavos(f.limite) : null;
+    } catch {
+      toast.error("Limite do cheque especial no formato 1.234,56.");
+      return;
+    }
+    const taxa = f.tipo === "CORRENTE" && f.taxa.trim() ? Number(f.taxa.replace(/\s|%/g, "").replace(",", ".")) : null;
+    if (taxa !== null && !Number.isFinite(taxa)) return void toast.error("Taxa do cheque especial no formato 7,9.");
     rodar(
       () =>
         saveContaBancaria(
-          { id: f.id, tipo: f.tipo, apelido: f.apelido, bancoCodigo: f.bancoCodigo || null, agencia: f.agencia || null, conta: f.conta || null, saldoInicialCentavos: centavos, saldoInicialData: f.data },
+          {
+            id: f.id,
+            tipo: f.tipo,
+            apelido: f.apelido,
+            bancoCodigo: f.bancoCodigo || null,
+            agencia: f.agencia || null,
+            conta: f.conta || null,
+            saldoInicialCentavos: centavos,
+            saldoInicialData: f.data,
+            limiteCentavos,
+            taxaBp: taxa === null ? null : Math.round(taxa * 100),
+            fechamentoDia: f.tipo === "CARTAO_CREDITO" ? diaOuNulo(f.fechamento) : null,
+            vencimentoDia: f.tipo === "CARTAO_CREDITO" ? diaOuNulo(f.vencimento) : null,
+            contaPagamentoId: f.tipo === "CARTAO_CREDITO" ? f.pagadora || null : null,
+          },
           entidadeId,
         ),
       f.id ? "Conta atualizada." : "Conta criada.",
@@ -243,6 +283,38 @@ function ContasBancarias({ dados, entidadeId }: { dados: Dados; entidadeId?: str
           <Rotulo texto="Data do saldo">
             <input type="date" value={f.data} onChange={(e) => setF({ ...f, data: e.target.value })} className={campo} />
           </Rotulo>
+          {f.tipo === "CORRENTE" && (
+            <>
+              <Rotulo texto="Limite do cheque especial (R$)">
+                <input value={f.limite} onChange={(e) => setF({ ...f, limite: e.target.value })} placeholder="opcional" inputMode="decimal" className={campo} />
+              </Rotulo>
+              <Rotulo texto="Taxa do cheque especial (% ao mês)">
+                <input value={f.taxa} onChange={(e) => setF({ ...f, taxa: e.target.value })} placeholder="até 8" inputMode="decimal" className={campo} />
+              </Rotulo>
+            </>
+          )}
+          {f.tipo === "CARTAO_CREDITO" && (
+            <>
+              <Rotulo texto="Dia de fechamento">
+                <input value={f.fechamento} onChange={(e) => setF({ ...f, fechamento: e.target.value.replace(/\D/g, "").slice(0, 2) })} placeholder="1 a 28" inputMode="numeric" className={campo} />
+              </Rotulo>
+              <Rotulo texto="Dia de vencimento">
+                <input value={f.vencimento} onChange={(e) => setF({ ...f, vencimento: e.target.value.replace(/\D/g, "").slice(0, 2) })} placeholder="1 a 28" inputMode="numeric" className={campo} />
+              </Rotulo>
+              <Rotulo texto="Conta que paga a fatura">
+                <select value={f.pagadora} onChange={(e) => setF({ ...f, pagadora: e.target.value })} className={campo}>
+                  <option value="">Escolha…</option>
+                  {dados.contas
+                    .filter((c) => c.tipo === "CORRENTE" && c.ativo && c.id !== f.id)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.apelido}
+                      </option>
+                    ))}
+                </select>
+              </Rotulo>
+            </>
+          )}
           <div className="flex items-end gap-3">
             <button type="submit" disabled={pending} className={botao}>
               {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
@@ -261,7 +333,20 @@ function ContasBancarias({ dados, entidadeId }: { dados: Dados; entidadeId?: str
           {dados.contas.map((c) => (
             <tr key={c.id} className={`border-b border-slate-100 dark:border-slate-800 ${c.ativo ? "" : "text-slate-400"}`}>
               <td className="py-2 pr-3 font-medium">{c.apelido}</td>
-              <td className="py-2 pr-3">{ROTULO_TIPO_CONTA[c.tipo as TipoConta] ?? c.tipo}</td>
+              <td className="py-2 pr-3">
+                {ROTULO_TIPO_CONTA[c.tipo as TipoConta] ?? c.tipo}
+                {c.chequeEspecialLimiteCentavos != null && (
+                  <span className="block text-xs text-slate-500">
+                    Limite {formatBRL(c.chequeEspecialLimiteCentavos)}
+                    {c.chequeEspecialTaxaBp != null && ` · ${pctTxt(c.chequeEspecialTaxaBp)}% a.m.`}
+                  </span>
+                )}
+                {c.cartaoFechamentoDia != null && (
+                  <span className="block text-xs text-slate-500">
+                    Fecha dia {c.cartaoFechamentoDia} · vence dia {c.cartaoVencimentoDia} · pago pela {dados.contas.find((x) => x.id === c.cartaoContaPagamentoId)?.apelido ?? "—"}
+                  </span>
+                )}
+              </td>
               <td className="py-2 pr-3 tabular-nums">{[c.bancoCodigo, c.agencia, c.conta].filter(Boolean).join(" / ") || "—"}</td>
               <td className="py-2 pr-3 tabular-nums">
                 {formatBRL(c.saldoInicialCentavos)} <span className="text-xs text-slate-500">em {brDate(c.saldoInicialData)}</span>
@@ -280,6 +365,11 @@ function ContasBancarias({ dados, entidadeId }: { dados: Dados; entidadeId?: str
                       conta: c.conta ?? "",
                       saldo: formatBRL(c.saldoInicialCentavos).replace("R$ ", ""),
                       data: c.saldoInicialData,
+                      limite: c.chequeEspecialLimiteCentavos == null ? "" : formatBRL(c.chequeEspecialLimiteCentavos).replace("R$ ", ""),
+                      taxa: c.chequeEspecialTaxaBp == null ? "" : pctTxt(c.chequeEspecialTaxaBp),
+                      fechamento: c.cartaoFechamentoDia == null ? "" : String(c.cartaoFechamentoDia),
+                      vencimento: c.cartaoVencimentoDia == null ? "" : String(c.cartaoVencimentoDia),
+                      pagadora: c.cartaoContaPagamentoId ?? "",
                     })
                   }
                 >

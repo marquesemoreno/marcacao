@@ -11,6 +11,8 @@ import {
   arvoreCentros,
   erroCentro,
   erroContaBancaria,
+  extrasDaConta,
+  type ExtrasContaInput,
   lerDocumento,
   lerRegime,
   papeisDoPlano,
@@ -65,7 +67,22 @@ export async function getCadastros(entidadeId?: string) {
         // A conta de espera ("Banco a identificar") é do sistema: aparece só na Conciliação.
         where: { entidadeId: ctx.entidadeId, tipo: { not: "ESPERA" } },
         orderBy: [{ ativo: "desc" }, { apelido: "asc" }],
-        select: { id: true, tipo: true, apelido: true, bancoCodigo: true, agencia: true, conta: true, saldoInicialCentavos: true, saldoInicialData: true, ativo: true },
+        select: {
+          id: true,
+          tipo: true,
+          apelido: true,
+          bancoCodigo: true,
+          agencia: true,
+          conta: true,
+          saldoInicialCentavos: true,
+          saldoInicialData: true,
+          ativo: true,
+          chequeEspecialLimiteCentavos: true,
+          chequeEspecialTaxaBp: true,
+          cartaoFechamentoDia: true,
+          cartaoVencimentoDia: true,
+          cartaoContaPagamentoId: true,
+        },
       }),
       prisma.finContraparte.findMany({
         where: { entidadeId: ctx.entidadeId },
@@ -91,6 +108,11 @@ export async function getCadastros(entidadeId?: string) {
         saldoInicialCentavos: Number(c.saldoInicialCentavos),
         saldoInicialData: ymd(c.saldoInicialData),
         ativo: c.ativo,
+        chequeEspecialLimiteCentavos: c.chequeEspecialLimiteCentavos == null ? null : Number(c.chequeEspecialLimiteCentavos),
+        chequeEspecialTaxaBp: c.chequeEspecialTaxaBp,
+        cartaoFechamentoDia: c.cartaoFechamentoDia,
+        cartaoVencimentoDia: c.cartaoVencimentoDia,
+        cartaoContaPagamentoId: c.cartaoContaPagamentoId,
       })),
       contrapartes,
       papeis: papeisDoPlano(plano),
@@ -162,7 +184,7 @@ export async function setCentroAtivo(id: string, ativo: boolean, entidadeId?: st
 // ───────────── Contas bancárias ─────────────
 
 export async function saveContaBancaria(
-  input: { id?: string; tipo: string; apelido: string; bancoCodigo: string | null; agencia: string | null; conta: string | null; saldoInicialCentavos: number; saldoInicialData: string },
+  input: { id?: string; tipo: string; apelido: string; bancoCodigo: string | null; agencia: string | null; conta: string | null; saldoInicialCentavos: number; saldoInicialData: string } & ExtrasContaInput,
   entidadeId?: string,
 ): Promise<Res> {
   const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
@@ -177,14 +199,36 @@ export async function saveContaBancaria(
   };
   const erro = erroContaBancaria(c);
   if (erro) return { ok: false, error: erro };
+  const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
+  const extras = extrasDaConta(c.tipo, {
+    limiteCentavos: num(input.limiteCentavos),
+    taxaBp: num(input.taxaBp),
+    fechamentoDia: num(input.fechamentoDia),
+    vencimentoDia: num(input.vencimentoDia),
+    contaPagamentoId: input.contaPagamentoId ? String(input.contaPagamentoId) : null,
+  });
+  if (!extras.ok) return { ok: false, error: extras.erro };
   if (input.id && !(await prisma.finContaBancaria.findFirst({ where: { id: input.id, entidadeId: ctx.entidadeId, tipo: { not: "ESPERA" } }, select: { id: true } })))
     return { ok: false, error: "Conta não encontrada." };
-  const dados = { ...c, saldoInicialCentavos: BigInt(c.saldoInicialCentavos), saldoInicialData: new Date(`${c.saldoInicialData}T00:00:00Z`) };
+  const pagadora = extras.dados.cartaoContaPagamentoId;
+  if (pagadora && (pagadora === input.id || !(await prisma.finContaBancaria.findFirst({ where: { id: pagadora, entidadeId: ctx.entidadeId, tipo: "CORRENTE", ativo: true }, select: { id: true } }))))
+    return { ok: false, error: "A fatura do cartão é paga por uma conta corrente ativa desta empresa." };
+  if (input.id && c.tipo !== "CORRENTE") {
+    const cartao = await cartaoPagoPor(ctx.entidadeId, input.id);
+    if (cartao) return { ok: false, error: cartao };
+  }
+  const dados = {
+    ...c,
+    ...extras.dados,
+    chequeEspecialLimiteCentavos: extras.dados.chequeEspecialLimiteCentavos == null ? null : BigInt(extras.dados.chequeEspecialLimiteCentavos),
+    saldoInicialCentavos: BigInt(c.saldoInicialCentavos),
+    saldoInicialData: new Date(`${c.saldoInicialData}T00:00:00Z`),
+  };
   try {
     const r = input.id
       ? await prisma.finContaBancaria.update({ where: { id: input.id }, data: dados, select: { id: true } })
       : await prisma.finContaBancaria.create({ data: { entidadeId: ctx.entidadeId, ...dados }, select: { id: true } });
-    await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: input.id ? "fin.conta.update" : "fin.conta.create", entity: "FinContaBancaria", entityId: r.id, before: null, after: c }).catch(() => {});
+    await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: input.id ? "fin.conta.update" : "fin.conta.create", entity: "FinContaBancaria", entityId: r.id, before: null, after: { ...c, ...extras.dados } }).catch(() => {});
     revalidar();
     return { ok: true, id: r.id };
   } catch (e) {
@@ -196,8 +240,18 @@ export async function saveContaBancaria(
   }
 }
 
+/** Erro se a conta paga a fatura de um cartão ativo (não pode sair de cena antes de trocar). */
+async function cartaoPagoPor(entidadeId: string, contaId: string): Promise<string | null> {
+  const cartao = await prisma.finContaBancaria.findFirst({ where: { entidadeId, tipo: "CARTAO_CREDITO", ativo: true, cartaoContaPagamentoId: contaId }, select: { apelido: true } });
+  return cartao ? `Esta conta paga o cartão ${cartao.apelido}: troque a conta que paga o cartão antes.` : null;
+}
+
 export async function setContaAtiva(id: string, ativo: boolean, entidadeId?: string): Promise<Res> {
   const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
+  if (!ativo) {
+    const cartao = await cartaoPagoPor(ctx.entidadeId, id);
+    if (cartao) return { ok: false, error: cartao };
+  }
   const r = await prisma.finContaBancaria.updateMany({ where: { id, entidadeId: ctx.entidadeId }, data: { ativo } });
   if (!r.count) return { ok: false, error: "Conta não encontrada." };
   await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.conta.ativo", entity: "FinContaBancaria", entityId: id, before: { ativo: !ativo }, after: { ativo } }).catch(() => {});

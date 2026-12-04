@@ -2478,10 +2478,19 @@ model FinContaBancaria {
   liberadoAte          DateTime? @map("liberado_ate")
   liberadoMotivo       String?   @map("liberado_motivo")
   liberadoPor          String?   @map("liberado_por")
+  /// Cheque especial (só CORRENTE, 1e): limite e taxa mensal em pontos-base (teto 800 = 8% a.m.).
+  chequeEspecialLimiteCentavos BigInt? @map("cheque_especial_limite_centavos")
+  chequeEspecialTaxaBp         Int?    @map("cheque_especial_taxa_bp")
+  /// Cartão de crédito (só CARTAO_CREDITO, 1e): dias 1–28 e a conta corrente que paga a fatura.
+  cartaoFechamentoDia    Int?    @map("cartao_fechamento_dia")
+  cartaoVencimentoDia    Int?    @map("cartao_vencimento_dia")
+  cartaoContaPagamentoId String? @map("cartao_conta_pagamento_id")
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
 
   entidade      FinEntidade            @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  cartaoContaPagamento FinContaBancaria?  @relation("CartaoPagoPor", fields: [cartaoContaPagamentoId], references: [id], onDelete: SetNull)
+  cartoesPagos         FinContaBancaria[] @relation("CartaoPagoPor")
   movimentos    FinMovimento[]
   extratos      FinExtratoImportacao[]
   extratoLinhas FinExtratoLinha[]

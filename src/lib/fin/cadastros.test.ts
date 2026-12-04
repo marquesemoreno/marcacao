@@ -7,6 +7,7 @@ import {
   erroCentro,
   somarArvore,
   erroContaBancaria,
+  extrasDaConta,
   papeisDoPlano,
   type Centro,
 } from "./cadastros";
@@ -112,5 +113,44 @@ describe("lerRegime", () => {
     expect(lerRegime("presumido").ok).toBe(false);
     expect(lerRegime("LUCRO_REAL").ok).toBe(false);
     expect(lerRegime(42).ok).toBe(false);
+  });
+});
+
+describe("extrasDaConta: cheque especial e cartão (1e)", () => {
+  const vazio = { limiteCentavos: null, taxaBp: null, fechamentoDia: null, vencimentoDia: null, contaPagamentoId: null };
+  const cartao = { ...vazio, fechamentoDia: 5, vencimentoDia: 15, contaPagamentoId: "itau" };
+
+  it("conta corrente: limite e taxa opcionais; os campos de cartão são apagados", () => {
+    expect(extrasDaConta("CORRENTE", { ...cartao, limiteCentavos: 500_000, taxaBp: 790 })).toEqual({
+      ok: true,
+      dados: { chequeEspecialLimiteCentavos: 500_000, chequeEspecialTaxaBp: 790, cartaoFechamentoDia: null, cartaoVencimentoDia: null, cartaoContaPagamentoId: null },
+    });
+    expect(extrasDaConta("CORRENTE", vazio)).toMatchObject({ ok: true, dados: { chequeEspecialLimiteCentavos: null, chequeEspecialTaxaBp: null } });
+  });
+
+  it("cheque especial: taxa até 8% ao mês, só com limite; limite inteiro e não negativo", () => {
+    expect(extrasDaConta("CORRENTE", { ...vazio, limiteCentavos: 100_000, taxaBp: 800 })).toMatchObject({ ok: true });
+    expect(extrasDaConta("CORRENTE", { ...vazio, limiteCentavos: 100_000, taxaBp: 801 })).toEqual({ ok: false, erro: "Taxa do cheque especial entre 0% e 8% ao mês (teto do Banco Central)." });
+    expect(extrasDaConta("CORRENTE", { ...vazio, taxaBp: 500 })).toEqual({ ok: false, erro: "Informe o limite do cheque especial antes da taxa." });
+    expect(extrasDaConta("CORRENTE", { ...vazio, limiteCentavos: -1 })).toMatchObject({ ok: false, erro: expect.stringMatching(/limite/i) });
+    expect(extrasDaConta("CORRENTE", { ...vazio, limiteCentavos: 10.5 })).toMatchObject({ ok: false });
+  });
+
+  it("outro tipo perde o cheque especial (poupança nunca fica com limite)", () => {
+    expect(extrasDaConta("POUPANCA", { ...vazio, limiteCentavos: 500_000, taxaBp: 790 })).toEqual({
+      ok: true,
+      dados: { chequeEspecialLimiteCentavos: null, chequeEspecialTaxaBp: null, cartaoFechamentoDia: null, cartaoVencimentoDia: null, cartaoContaPagamentoId: null },
+    });
+  });
+
+  it("cartão: fechamento e vencimento de 1 a 28, diferentes, e a conta que paga; cheque especial apagado", () => {
+    expect(extrasDaConta("CARTAO_CREDITO", { ...cartao, limiteCentavos: 1 })).toEqual({
+      ok: true,
+      dados: { chequeEspecialLimiteCentavos: null, chequeEspecialTaxaBp: null, cartaoFechamentoDia: 5, cartaoVencimentoDia: 15, cartaoContaPagamentoId: "itau" },
+    });
+    expect(extrasDaConta("CARTAO_CREDITO", { ...cartao, fechamentoDia: 29 })).toEqual({ ok: false, erro: "Dia de fechamento e de vencimento do cartão de 1 a 28." });
+    expect(extrasDaConta("CARTAO_CREDITO", { ...cartao, vencimentoDia: null })).toMatchObject({ ok: false, erro: expect.stringMatching(/1 a 28/) });
+    expect(extrasDaConta("CARTAO_CREDITO", { ...cartao, vencimentoDia: 5 })).toEqual({ ok: false, erro: "Fechamento e vencimento do cartão em dias diferentes." });
+    expect(extrasDaConta("CARTAO_CREDITO", { ...cartao, contaPagamentoId: null })).toEqual({ ok: false, erro: "Escolha a conta que paga a fatura do cartão." });
   });
 });
