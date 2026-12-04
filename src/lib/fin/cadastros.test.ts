@@ -9,6 +9,9 @@ import {
   erroContaBancaria,
   extrasDaConta,
   papeisDoPlano,
+  padraoDoContato,
+  ROTULO_TIPO_CONTRAPARTE,
+  TIPOS_CONTRAPARTE,
   type Centro,
 } from "./cadastros";
 
@@ -152,5 +155,25 @@ describe("extrasDaConta: cheque especial e cartão (1e)", () => {
     expect(extrasDaConta("CARTAO_CREDITO", { ...cartao, vencimentoDia: null })).toMatchObject({ ok: false, erro: expect.stringMatching(/1 a 28/) });
     expect(extrasDaConta("CARTAO_CREDITO", { ...cartao, vencimentoDia: 5 })).toEqual({ ok: false, erro: "Fechamento e vencimento do cartão em dias diferentes." });
     expect(extrasDaConta("CARTAO_CREDITO", { ...cartao, contaPagamentoId: null })).toEqual({ ok: false, erro: "Escolha a conta que paga a fatura do cartão." });
+  });
+});
+
+describe("contatos: sócio, funcionário e padrões (1f)", () => {
+  it("sócio e funcionário são tipos com rótulo", () => {
+    expect(TIPOS_CONTRAPARTE).toEqual(expect.arrayContaining(["SOCIO", "FUNCIONARIO"]));
+    expect([ROTULO_TIPO_CONTRAPARTE.SOCIO, ROTULO_TIPO_CONTRAPARTE.FUNCIONARIO]).toEqual(["Sócio", "Funcionário"]);
+  });
+
+  const contas = new Set(["c1"]);
+  const centros = new Set(["k1"]);
+  it("padrão com conta e centro ativos vale inteiro; sem padrão, nada", () => {
+    expect(padraoDoContato({ contaPadraoId: "c1", centroPadraoId: "k1" }, contas, centros)).toEqual({ contaId: "c1", centroId: "k1", quebrado: false });
+    expect(padraoDoContato({ contaPadraoId: "c1", centroPadraoId: null }, contas, centros)).toEqual({ contaId: "c1", centroId: null, quebrado: false });
+    expect(padraoDoContato({ contaPadraoId: null, centroPadraoId: null }, contas, centros)).toEqual({ contaId: null, centroId: null, quebrado: false });
+  });
+
+  it("conta ou centro desativado: quebrado e nada é aplicado (nem a parte que ainda vale)", () => {
+    expect(padraoDoContato({ contaPadraoId: "c9", centroPadraoId: "k1" }, contas, centros)).toEqual({ contaId: null, centroId: null, quebrado: true });
+    expect(padraoDoContato({ contaPadraoId: "c1", centroPadraoId: "k9" }, contas, centros)).toEqual({ contaId: null, centroId: null, quebrado: true });
   });
 });

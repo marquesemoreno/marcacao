@@ -15,12 +15,14 @@ import {
   type ExtrasContaInput,
   lerDocumento,
   lerRegime,
+  padraoDoContato,
   papeisDoPlano,
   TIPOS_CONTRAPARTE,
   type Centro,
   type TipoCentro,
 } from "@/lib/fin/cadastros";
 import { planoDe } from "@/lib/fin/plano-entidade";
+import { compararCodigo } from "@/lib/fin/plano-contas";
 
 /** Cadastros do financeiro (B1): centros de custo, contas bancárias, contrapartes, filiais e os
  * papéis do plano. Gravam por entidade: a da clínica do login, ou o cliente/filial do BPO. */
@@ -88,16 +90,21 @@ export async function getCadastros(entidadeId?: string) {
         where: { entidadeId: ctx.entidadeId },
         orderBy: [{ ativo: "desc" }, { nome: "asc" }],
         take: 1000,
-        select: { id: true, tipo: true, nome: true, documento: true, cpfFinal: true, registroAns: true, prazoRecebimentoDias: true, email: true, telefone: true, ativo: true },
+        select: { id: true, tipo: true, nome: true, documento: true, cpfFinal: true, registroAns: true, prazoRecebimentoDias: true, email: true, telefone: true, ativo: true, contaPadraoId: true, centroPadraoId: true },
       }),
-      prisma.finPlanoConta.findMany({ where: { entidadeId: await planoDe(ctx.entidadeId) }, select: { entidadeId: true, codigo: true, nome: true, papelSistema: true } }),
+      prisma.finPlanoConta.findMany({ where: { entidadeId: await planoDe(ctx.entidadeId) }, select: { id: true, entidadeId: true, codigo: true, nome: true, papelSistema: true, aceitaLancamento: true, ativo: true } }),
     ]);
+    // Padrões do contato (1f): contas que aceitam lançamento e centros ativos; fora disso, "precisa ajuste".
+    const contasLancamento = plano.filter((c) => c.aceitaLancamento && c.ativo).sort((a, b) => compararCodigo(a.codigo, b.codigo));
+    const arvore = arvoreCentros(centros.map((c) => ({ ...c, tipo: c.tipo as TipoCentro })));
+    const contasAtivas = new Set(contasLancamento.map((c) => c.id));
+    const centrosAtivos = new Set(arvore.filter((c) => c.ativo).map((c) => c.id));
     return {
       ok: true as const,
       viaBpo: ctx.viaBpo,
       podeEditarRegime: await podeCadastrar(ctx),
       entidade,
-      centros: arvoreCentros(centros.map((c) => ({ ...c, tipo: c.tipo as TipoCentro }))).map((n) => ({ ...n, documento: centros.find((c) => c.id === n.id)?.documento ?? null })),
+      centros: arvore.map((n) => ({ ...n, documento: centros.find((c) => c.id === n.id)?.documento ?? null })),
       contas: contas.map((c) => ({
         id: c.id,
         tipo: c.tipo,
@@ -114,7 +121,8 @@ export async function getCadastros(entidadeId?: string) {
         cartaoVencimentoDia: c.cartaoVencimentoDia,
         cartaoContaPagamentoId: c.cartaoContaPagamentoId,
       })),
-      contrapartes,
+      contrapartes: contrapartes.map((c) => ({ ...c, padraoQuebrado: padraoDoContato(c, contasAtivas, centrosAtivos).quebrado })),
+      contasLancamento: contasLancamento.map((c) => ({ id: c.id, rotulo: `${c.codigo} · ${c.nome}` })),
       papeis: papeisDoPlano(plano),
       planoProprio: plano.some((p) => p.entidadeId !== null),
     };
@@ -262,7 +270,18 @@ export async function setContaAtiva(id: string, ativo: boolean, entidadeId?: str
 // ───────────── Contrapartes ─────────────
 
 export async function saveContraparte(
-  input: { id?: string; tipo: string; nome: string; documento: string | null; registroAns: string | null; prazoRecebimentoDias: number | null; email: string | null; telefone: string | null },
+  input: {
+    id?: string;
+    tipo: string;
+    nome: string;
+    documento: string | null;
+    registroAns: string | null;
+    prazoRecebimentoDias: number | null;
+    email: string | null;
+    telefone: string | null;
+    contaPadraoId?: string | null;
+    centroPadraoId?: string | null;
+  },
   entidadeId?: string,
 ): Promise<Res> {
   const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
@@ -277,6 +296,14 @@ export async function saveContraparte(
   const atual = input.id ? await prisma.finContraparte.findFirst({ where: { id: input.id, entidadeId: ctx.entidadeId }, select: { id: true } }) : null;
   if (input.id && !atual) return { ok: false, error: "Contraparte não encontrada." };
 
+  // Padrões (1f): conta do plano que vale (matriz, na filial) e centro desta empresa, ambos ativos.
+  const contaPadraoId = input.contaPadraoId ? String(input.contaPadraoId) : null;
+  const centroPadraoId = input.centroPadraoId ? String(input.centroPadraoId) : null;
+  if (contaPadraoId && !(await prisma.finPlanoConta.findFirst({ where: { id: contaPadraoId, entidadeId: await planoDe(ctx.entidadeId), aceitaLancamento: true, ativo: true }, select: { id: true } })))
+    return { ok: false, error: "Conta padrão: escolha uma conta ativa do plano." };
+  if (centroPadraoId && !(await prisma.finCentroCusto.findFirst({ where: { id: centroPadraoId, entidadeId: ctx.entidadeId, ativo: true }, select: { id: true } })))
+    return { ok: false, error: "Centro padrão: escolha um centro de custo ativo desta empresa." };
+
   // CNPJ fica em claro; CPF só cifrado (com os 2 últimos dígitos para a tela). Em branco na
   // edição de quem já tem CPF: mantém o que está gravado.
   let doc: { documento?: string | null; cpfCifrado?: string | null; cpfFinal?: string | null } = {};
@@ -287,7 +314,7 @@ export async function saveContraparte(
     doc = d.tipo === "CNPJ" ? { documento: d.valor, cpfCifrado: null, cpfFinal: null } : { documento: null, cpfCifrado: encryptToken(d.valor), cpfFinal: d.valor.slice(-2) };
   } else if (!input.id) doc = { documento: null, cpfCifrado: null, cpfFinal: null };
 
-  const dados = { tipo: input.tipo, nome, registroAns: opcional(input.registroAns, 20), prazoRecebimentoDias: prazo, email, telefone: opcional(input.telefone, 30), ...doc };
+  const dados = { tipo: input.tipo, nome, registroAns: opcional(input.registroAns, 20), prazoRecebimentoDias: prazo, email, telefone: opcional(input.telefone, 30), contaPadraoId, centroPadraoId, ...doc };
   try {
     const r = input.id
       ? await prisma.finContraparte.update({ where: { id: input.id }, data: dados, select: { id: true } })

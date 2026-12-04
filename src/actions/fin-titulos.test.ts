@@ -45,3 +45,24 @@ describe("getContasPagar · contas do plano", () => {
     expect(r).toMatchObject({ ok: true, contas: [{ id: "a", codigo: "4.2.05", nome: "Água e esgoto", grupoDre: "DESPESA_OCUPACAO", palavrasChave: ["agua", "embasa"], aceitaLancamento: true }] });
   });
 });
+
+describe("getContasPagar · padrões do contato (1f)", () => {
+  it("leva conta e centro padrão do contato; padrão com centro desativado vai quebrado e vazio", async () => {
+    m.prisma.finPlanoConta.findMany.mockResolvedValue([{ id: "a", codigo: "6.1", nome: "Pró-labore", grupoDre: "DESPESA_PESSOAL", palavrasChave: [] }]);
+    m.prisma.finCentroCusto.findMany.mockResolvedValue([
+      { id: "k1", entidadeId: "filial", paiId: null, nome: "Adm", tipo: "ADMINISTRATIVO", ativo: true },
+      { id: "k2", entidadeId: "filial", paiId: null, nome: "Velho", tipo: "ADMINISTRATIVO", ativo: false },
+    ]);
+    m.prisma.finContraparte.findMany.mockResolvedValue([
+      { id: "ana", nome: "Dra. Ana", tipo: "SOCIO", contaPadraoId: "a", centroPadraoId: "k1" },
+      { id: "joao", nome: "João", tipo: "FUNCIONARIO", contaPadraoId: "a", centroPadraoId: "k2" },
+    ]);
+    const r = await getContasPagar();
+    expect(r).toMatchObject({
+      contrapartes: [
+        { id: "ana", nome: "Dra. Ana", tipo: "Sócio", padrao: { contaId: "a", centroId: "k1", quebrado: false } },
+        { id: "joao", nome: "João", tipo: "Funcionário", padrao: { contaId: null, centroId: null, quebrado: true } },
+      ],
+    });
+  });
+});

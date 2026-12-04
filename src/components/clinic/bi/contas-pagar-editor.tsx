@@ -418,6 +418,15 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
     }
     muda(i, { contaId });
   };
+  /** Contato com padrão (1f): só na conta nova com a 1ª linha ainda sem conta; nada que você escolheu é trocado. */
+  const escolherContato = (id: string) => {
+    setContraparteId(id);
+    const p = dados.contrapartes.find((c) => c.id === id)?.padrao;
+    if (inicial || !p || linhas.length !== 1 || linhas[0].contaId) return;
+    if (p.quebrado) return void toast.warning("A conta ou o centro padrão deste contato foi desativado: ajuste em Cadastros › Contrapartes.");
+    if (p.contaId && dados.modelos[p.contaId]?.length) return escolherConta(0, p.contaId);
+    if (p.contaId || p.centroId) muda(0, { contaId: p.contaId ?? "", centroCustoId: linhas[0].centroCustoId || (p.centroId ?? "") });
+  };
 
   const salvar = (e: React.FormEvent) => {
     e.preventDefault();
@@ -493,7 +502,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
           <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Energia — dezembro" className={campo} required />
         </Rotulo>
         <Rotulo texto="Fornecedor">
-          <select value={contraparteId} onChange={(e) => setContraparteId(e.target.value)} className={campo}>
+          <select value={contraparteId} onChange={(e) => escolherContato(e.target.value)} className={campo}>
             <option value="">—</option>
             {dados.contrapartes.map((c) => (
               <option key={c.id} value={c.id}>

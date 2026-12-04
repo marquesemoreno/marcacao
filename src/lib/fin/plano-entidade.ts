@@ -84,11 +84,12 @@ export async function garantirPlanoProprio(entidadeId: string): Promise<string> 
 
         const ents = { in: [dono, ...(await tx.finEntidade.findMany({ where: { grupoId: dono }, select: { id: true } })).map((f) => f.id)] };
         // Só as contas que a empresa usa (poucas), não as 77 vezes 4 tabelas.
-        const [rateios, obrigatorias, regras, modelos] = await Promise.all([
+        const [rateios, obrigatorias, regras, modelos, contatos] = await Promise.all([
           tx.finTituloRateio.findMany({ where: { titulo: { entidadeId: ents } }, distinct: ["contaId"], select: { contaId: true } }),
           tx.finContaObrigatoria.findMany({ where: { entidadeId: ents }, distinct: ["contaId"], select: { contaId: true } }),
           tx.finRegraConciliacao.findMany({ where: { entidadeId: ents, despesaContaId: { not: null } }, distinct: ["despesaContaId"], select: { despesaContaId: true } }),
           tx.finRateioModelo.findMany({ where: { entidadeId: ents }, select: { id: true, nome: true, contaId: true, linhas: true } }),
+          tx.finContraparte.findMany({ where: { entidadeId: ents, contaPadraoId: { not: null } }, distinct: ["contaPadraoId"], select: { contaPadraoId: true } }),
         ]);
         for (const { contaId } of rateios) {
           const para = novoId.get(contaId);
@@ -101,6 +102,10 @@ export async function garantirPlanoProprio(entidadeId: string): Promise<string> 
         for (const { despesaContaId } of regras) {
           const para = despesaContaId && novoId.get(despesaContaId);
           if (para) await tx.finRegraConciliacao.updateMany({ where: { despesaContaId, entidadeId: ents }, data: { despesaContaId: para } });
+        }
+        for (const { contaPadraoId } of contatos) {
+          const para = contaPadraoId && novoId.get(contaPadraoId);
+          if (para) await tx.finContraparte.updateMany({ where: { contaPadraoId, entidadeId: ents }, data: { contaPadraoId: para } });
         }
         for (const m of modelos) {
           const r = trocarContasRateioPadrao(m, novoId);

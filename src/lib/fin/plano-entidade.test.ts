@@ -11,6 +11,7 @@ const db = vi.hoisted(() => {
     finTituloRateio: { findMany: vi.fn(), updateMany: vi.fn() },
     finContaObrigatoria: { findMany: vi.fn(), updateMany: vi.fn() },
     finRegraConciliacao: { findMany: vi.fn(), updateMany: vi.fn() },
+    finContraparte: { findMany: vi.fn(), updateMany: vi.fn() },
     finRateioModelo: { findMany: vi.fn(), update: vi.fn() },
     $transaction: vi.fn(),
   };
@@ -52,7 +53,7 @@ beforeEach(() => {
   db.finPlanoConta.findFirst.mockResolvedValue(null);
   db.finPlanoConta.findMany.mockResolvedValue(MODELO);
   db.finPlanoConta.createManyAndReturn.mockImplementation(({ data }: { data: { codigo: string }[] }) => Promise.resolve(data.map((d) => ({ id: `own-${d.codigo}`, codigo: d.codigo }))));
-  for (const t of [db.finTituloRateio, db.finContaObrigatoria, db.finRegraConciliacao]) t.findMany.mockResolvedValue([]);
+  for (const t of [db.finTituloRateio, db.finContaObrigatoria, db.finRegraConciliacao, db.finContraparte]) t.findMany.mockResolvedValue([]);
   db.finRateioModelo.findMany.mockResolvedValue([]);
 });
 
@@ -114,6 +115,7 @@ describe("garantirPlanoProprio", () => {
     db.finTituloRateio.findMany.mockResolvedValue([{ contaId: "m-4.2.09" }]);
     db.finContaObrigatoria.findMany.mockResolvedValue([{ contaId: "m-4.2.01" }]);
     db.finRegraConciliacao.findMany.mockResolvedValue([{ despesaContaId: "m-4.2.09" }]);
+    db.finContraparte.findMany.mockResolvedValue([{ contaPadraoId: "m-4.2.01" }]);
     db.finRateioModelo.findMany.mockResolvedValue([{ id: "rm1", nome: "padrao:m-4.2.09", contaId: "m-4.2.09", linhas: [{ contaId: "m-4.2.09", centroCustoId: "c1", bp: 10000 }] }]);
     await garantirPlanoProprio("ent-1");
 
@@ -124,6 +126,9 @@ describe("garantirPlanoProprio", () => {
     expect(db.finTituloRateio.updateMany.mock.calls).toEqual([[{ where: { contaId: "m-4.2.09", titulo: { entidadeId: ents } }, data: { contaId: "own-4.2.09" } }]]);
     expect(db.finContaObrigatoria.updateMany.mock.calls).toEqual([[{ where: { contaId: "m-4.2.01", entidadeId: ents }, data: { contaId: "own-4.2.01" } }]]);
     expect(db.finRegraConciliacao.updateMany.mock.calls).toEqual([[{ where: { despesaContaId: "m-4.2.09", entidadeId: ents }, data: { despesaContaId: "own-4.2.09" } }]]);
+    // Conta padrão do contato (1f) também troca para a cópia.
+    expect(db.finContraparte.findMany.mock.calls[0][0].where).toEqual({ entidadeId: ents, contaPadraoId: { not: null } });
+    expect(db.finContraparte.updateMany.mock.calls).toEqual([[{ where: { contaPadraoId: "m-4.2.01", entidadeId: ents }, data: { contaPadraoId: "own-4.2.01" } }]]);
     expect(db.finRateioModelo.findMany.mock.calls[0][0].where).toEqual({ entidadeId: ents });
     expect(db.finRateioModelo.update.mock.calls[0][0]).toEqual({
       where: { id: "rm1" },

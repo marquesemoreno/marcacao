@@ -2135,6 +2135,7 @@ model FinPlanoConta {
   filhas        FinPlanoConta[]   @relation("FinPlanoContaArvore")
   rateios       FinTituloRateio[]
   rateioModelos FinRateioModelo[]
+  contrapartesPadrao FinContraparte[]
 
   @@unique([entidadeId, codigo])
   @@index([paiId])
@@ -2420,6 +2421,7 @@ model FinCentroCusto {
   pai      FinCentroCusto?   @relation("FinCentroCustoArvore", fields: [paiId], references: [id], onDelete: NoAction)
   filhos   FinCentroCusto[]  @relation("FinCentroCustoArvore")
   rateios  FinTituloRateio[]
+  contrapartesPadrao FinContraparte[]
 
   @@index([entidadeId])
   @@index([paiId])
@@ -2440,6 +2442,9 @@ model FinContraparte {
   cpfFinal             String?  @map("cpf_final") @db.Char(2)
   registroAns          String?  @map("registro_ans")
   prazoRecebimentoDias Int?     @map("prazo_recebimento_dias")
+  /// Padrões ao escolher o contato numa conta a pagar (1f): conta do plano que vale e centro da empresa.
+  contaPadraoId        String?  @map("conta_padrao_id")
+  centroPadraoId       String?  @map("centro_padrao_id")
   email                String?
   telefone             String?
   origem               String   @default("CONECTA")
@@ -2448,8 +2453,10 @@ model FinContraparte {
   createdAt            DateTime @default(now()) @map("created_at")
   updatedAt            DateTime @updatedAt @map("updated_at")
 
-  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
-  titulos  FinTitulo[]
+  entidade     FinEntidade     @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  contaPadrao  FinPlanoConta?  @relation(fields: [contaPadraoId], references: [id], onDelete: SetNull)
+  centroPadrao FinCentroCusto? @relation(fields: [centroPadraoId], references: [id], onDelete: SetNull)
+  titulos      FinTitulo[]
 
   @@unique([entidadeId, origem, origemId])
   @@index([entidadeId, documento])

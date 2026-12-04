@@ -5,7 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 type Conta = { id: string; entidadeId: string; tipo: string; ativo: boolean; apelido: string; cartaoContaPagamentoId?: string | null };
 const m = vi.hoisted(() => ({
   contas: [] as Conta[],
-  prisma: { finContaBancaria: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() } },
+  prisma: {
+    finContaBancaria: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    finContraparte: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    finPlanoConta: { findFirst: vi.fn() },
+    finCentroCusto: { findFirst: vi.fn() },
+  },
+  planoDe: vi.fn(),
   resolveFinEntidade: vi.fn(),
   recordAudit: vi.fn(),
 }));
@@ -17,9 +23,9 @@ vi.mock("@/lib/audit-server", () => ({ recordAudit: m.recordAudit }));
 vi.mock("@/lib/token-crypto", () => ({ encryptToken: vi.fn() }));
 vi.mock("@/lib/fin/fin-access", () => ({ resolveFinEntidade: m.resolveFinEntidade }));
 vi.mock("@/lib/fin/trava-gestao", () => ({ podeCadastrar: vi.fn() }));
-vi.mock("@/lib/fin/plano-entidade", () => ({ planoDe: vi.fn() }));
+vi.mock("@/lib/fin/plano-entidade", () => ({ planoDe: m.planoDe }));
 
-import { saveContaBancaria, setContaAtiva } from "./fin-cadastros";
+import { saveContaBancaria, saveContraparte, setContaAtiva } from "./fin-cadastros";
 
 const CTX = { entidadeId: "ent-1", userId: "u1", clinicId: "clinic-1", escritorioId: null, viaBpo: false, papel: "GESTOR" as const };
 /** findFirst de verdade sobre a lista: cada chave do where tem de bater (tipo aceita { not }). */
@@ -37,7 +43,7 @@ beforeEach(() => {
     { id: "dela", entidadeId: "ent-2", tipo: "CORRENTE", ativo: true, apelido: "De outra" },
     { id: "visa", entidadeId: "ent-1", tipo: "CARTAO_CREDITO", ativo: true, apelido: "Visa", cartaoContaPagamentoId: "itau" },
   ];
-  for (const f of Object.values(m.prisma.finContaBancaria)) f.mockReset();
+  for (const t of Object.values(m.prisma)) for (const f of Object.values(t)) f.mockReset();
   m.prisma.finContaBancaria.findFirst.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => m.contas.find((c) => bate(c, where)) ?? null);
   m.prisma.finContaBancaria.create.mockResolvedValue({ id: "nova" });
   m.prisma.finContaBancaria.update.mockResolvedValue({ id: "itau" });
@@ -99,5 +105,39 @@ describe("setContaAtiva", () => {
     expect(await setContaAtiva("itau", false)).toEqual({ ok: true });
     m.contas.find((c) => c.id === "visa")!.ativo = true;
     expect(await setContaAtiva("itau", true)).toEqual({ ok: true });
+  });
+});
+
+describe("saveContraparte · sócio, funcionário e padrões (1f)", () => {
+  const CP = { tipo: "SOCIO", nome: "Dra. Ana", documento: null, registroAns: null, prazoRecebimentoDias: null, email: null, telefone: null };
+  beforeEach(() => {
+    m.planoDe.mockResolvedValue("matriz");
+    m.prisma.finContraparte.create.mockResolvedValue({ id: "cp-novo" });
+    m.prisma.finContraparte.update.mockResolvedValue({ id: "cp-1" });
+    m.prisma.finContraparte.findFirst.mockResolvedValue({ id: "cp-1" });
+    m.prisma.finPlanoConta.findFirst.mockResolvedValue({ id: "conta-1" });
+    m.prisma.finCentroCusto.findFirst.mockResolvedValue({ id: "centro-1" });
+  });
+
+  it("sócio com conta e centro padrão: confere a conta no plano que vale e o centro da empresa, e grava", async () => {
+    expect(await saveContraparte({ ...CP, contaPadraoId: "conta-1", centroPadraoId: "centro-1" })).toEqual({ ok: true, id: "cp-novo" });
+    expect(m.prisma.finPlanoConta.findFirst.mock.calls[0][0].where).toEqual({ id: "conta-1", entidadeId: "matriz", aceitaLancamento: true, ativo: true });
+    expect(m.prisma.finCentroCusto.findFirst.mock.calls[0][0].where).toEqual({ id: "centro-1", entidadeId: "ent-1", ativo: true });
+    expect(m.prisma.finContraparte.create.mock.calls[0][0].data).toMatchObject({ tipo: "SOCIO", contaPadraoId: "conta-1", centroPadraoId: "centro-1" });
+  });
+
+  it("funcionário sem padrões: não consulta plano nem centro e grava os padrões vazios", async () => {
+    expect(await saveContraparte({ ...CP, tipo: "FUNCIONARIO", id: "cp-1", contaPadraoId: null, centroPadraoId: null })).toEqual({ ok: true, id: "cp-1" });
+    expect(m.prisma.finPlanoConta.findFirst).not.toHaveBeenCalled();
+    expect(m.prisma.finCentroCusto.findFirst).not.toHaveBeenCalled();
+    expect(m.prisma.finContraparte.update.mock.calls[0][0].data).toMatchObject({ tipo: "FUNCIONARIO", contaPadraoId: null, centroPadraoId: null });
+  });
+
+  it("conta fora do plano que vale (outra empresa, desativada, grupo) ou centro de outra empresa: recusa sem gravar", async () => {
+    m.prisma.finPlanoConta.findFirst.mockResolvedValueOnce(null);
+    expect(await saveContraparte({ ...CP, contaPadraoId: "dela", centroPadraoId: null })).toEqual({ ok: false, error: "Conta padrão: escolha uma conta ativa do plano." });
+    m.prisma.finCentroCusto.findFirst.mockResolvedValueOnce(null);
+    expect(await saveContraparte({ ...CP, contaPadraoId: null, centroPadraoId: "dele" })).toEqual({ ok: false, error: "Centro padrão: escolha um centro de custo ativo desta empresa." });
+    expect(m.prisma.finContraparte.create).not.toHaveBeenCalled();
   });
 });

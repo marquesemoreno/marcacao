@@ -189,7 +189,7 @@ export function extrasDaConta(tipo: string, e: ExtrasContaInput): { ok: true; da
 
 // ───────────── Contrapartes ─────────────
 
-export const TIPOS_CONTRAPARTE = ["CLIENTE", "CONVENIO", "ADQUIRENTE", "FORNECEDOR", "PROFISSIONAL", "ORGAO_PUBLICO", "PACIENTE", "OUTRO"] as const;
+export const TIPOS_CONTRAPARTE = ["CLIENTE", "CONVENIO", "ADQUIRENTE", "FORNECEDOR", "PROFISSIONAL", "ORGAO_PUBLICO", "PACIENTE", "SOCIO", "FUNCIONARIO", "OUTRO"] as const;
 export type TipoContraparte = (typeof TIPOS_CONTRAPARTE)[number];
 export const ROTULO_TIPO_CONTRAPARTE: Record<TipoContraparte, string> = {
   CLIENTE: "Cliente",
@@ -199,8 +199,17 @@ export const ROTULO_TIPO_CONTRAPARTE: Record<TipoContraparte, string> = {
   PROFISSIONAL: "Profissional",
   ORGAO_PUBLICO: "Órgão público",
   PACIENTE: "Paciente",
+  SOCIO: "Sócio",
+  FUNCIONARIO: "Funcionário",
   OUTRO: "Outro",
 };
+
+/** Padrões do contato para a conta a pagar (1f). Conta ou centro fora dos ativos: quebrado, e nada
+ * é aplicado (meio padrão confundiria mais que nenhum). */
+export function padraoDoContato(c: { contaPadraoId: string | null; centroPadraoId: string | null }, contasAtivas: Set<string>, centrosAtivos: Set<string>) {
+  const quebrado = (!!c.contaPadraoId && !contasAtivas.has(c.contaPadraoId)) || (!!c.centroPadraoId && !centrosAtivos.has(c.centroPadraoId));
+  return { contaId: quebrado ? null : c.contaPadraoId, centroId: quebrado ? null : c.centroPadraoId, quebrado };
+}
 
 // ───────────── Papéis do sistema ─────────────
 

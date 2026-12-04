@@ -389,14 +389,27 @@ function ContasBancarias({ dados, entidadeId }: { dados: Dados; entidadeId?: str
 
 // ───────────── Contrapartes ─────────────
 
-type CpForm = { id?: string; tipo: TipoContraparte; nome: string; documento: string; registroAns: string; prazo: string; email: string; telefone: string; temCpf?: boolean };
-const cpVazia = (): CpForm => ({ tipo: "FORNECEDOR", nome: "", documento: "", registroAns: "", prazo: "", email: "", telefone: "" });
+type CpForm = {
+  id?: string;
+  tipo: TipoContraparte;
+  nome: string;
+  documento: string;
+  registroAns: string;
+  prazo: string;
+  email: string;
+  telefone: string;
+  contaPadraoId: string;
+  centroPadraoId: string;
+  temCpf?: boolean;
+};
+const cpVazia = (): CpForm => ({ tipo: "FORNECEDOR", nome: "", documento: "", registroAns: "", prazo: "", email: "", telefone: "", contaPadraoId: "", centroPadraoId: "" });
 
 function Contrapartes({ dados, entidadeId }: { dados: Dados; entidadeId?: string }) {
   const { pending, rodar } = useAcao();
   const [f, setF] = useState<CpForm | null>(null);
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState<string>("");
+  const centrosAtivos = dados.centros.filter((c) => c.ativo);
   const lista = useMemo(() => {
     const q = busca.trim().toLowerCase();
     return dados.contrapartes.filter((c) => (!tipo || c.tipo === tipo) && (!q || c.nome.toLowerCase().includes(q) || (c.documento ?? "").includes(q.replace(/\D/g, "") || "§")));
@@ -404,7 +417,7 @@ function Contrapartes({ dados, entidadeId }: { dados: Dados; entidadeId?: string
 
   return (
     <section className={card}>
-      <Cabecalho titulo="Contrapartes" texto="Quem paga ou recebe: fornecedores, convênios, clientes, órgãos públicos. CPF fica cifrado; na tela aparecem só os 2 últimos dígitos.">
+      <Cabecalho titulo="Contrapartes" texto="Quem paga ou recebe: fornecedores, convênios, clientes, órgãos públicos, sócios e funcionários. CPF fica cifrado; na tela aparecem só os 2 últimos dígitos. Conta e centro padrão já vêm preenchidos na conta a pagar.">
         <button type="button" onClick={() => setF(cpVazia())} className={botao}>
           Nova contraparte
         </button>
@@ -426,6 +439,8 @@ function Contrapartes({ dados, entidadeId }: { dados: Dados; entidadeId?: string
                     prazoRecebimentoDias: f.prazo ? Number(f.prazo) : null,
                     email: f.email || null,
                     telefone: f.telefone || null,
+                    contaPadraoId: f.contaPadraoId || null,
+                    centroPadraoId: f.centroPadraoId || null,
                   },
                   entidadeId,
                 ),
@@ -467,6 +482,26 @@ function Contrapartes({ dados, entidadeId }: { dados: Dados; entidadeId?: string
           <Rotulo texto="Telefone">
             <input value={f.telefone} onChange={(e) => setF({ ...f, telefone: e.target.value })} className={campo} />
           </Rotulo>
+          <Rotulo texto="Conta padrão (opcional)">
+            <select value={f.contaPadraoId} onChange={(e) => setF({ ...f, contaPadraoId: e.target.value })} className={campo}>
+              <option value="">Nenhuma</option>
+              {dados.contasLancamento.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.rotulo}
+                </option>
+              ))}
+            </select>
+          </Rotulo>
+          <Rotulo texto="Centro padrão (opcional)">
+            <select value={f.centroPadraoId} onChange={(e) => setF({ ...f, centroPadraoId: e.target.value })} className={campo}>
+              <option value="">Nenhum</option>
+              {centrosAtivos.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.caminho}
+                </option>
+              ))}
+            </select>
+          </Rotulo>
           <div className="flex items-end gap-3">
             <button type="submit" disabled={pending || !f.nome.trim()} className={botao}>
               {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
@@ -497,7 +532,14 @@ function Contrapartes({ dados, entidadeId }: { dados: Dados; entidadeId?: string
         <Tabela cabecalho={["Nome", "Tipo", "Documento", "Prazo", ""]}>
           {lista.slice(0, 300).map((c) => (
             <tr key={c.id} className={`border-b border-slate-100 dark:border-slate-800 ${c.ativo ? "" : "text-slate-400"}`}>
-              <td className="py-2 pr-3 font-medium">{c.nome}</td>
+              <td className="py-2 pr-3 font-medium">
+                {c.nome}
+                {c.padraoQuebrado && (
+                  <span title="A conta ou o centro padrão foi desativado: edite o contato." className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                    precisa ajuste
+                  </span>
+                )}
+              </td>
               <td className="py-2 pr-3">{ROTULO_TIPO_CONTRAPARTE[c.tipo as TipoContraparte] ?? c.tipo}</td>
               <td className="py-2 pr-3 font-mono text-xs">{c.documento ?? (c.cpfFinal ? `CPF ***.***.***-${c.cpfFinal}` : "—")}</td>
               <td className="py-2 pr-3">{c.prazoRecebimentoDias != null ? `${c.prazoRecebimentoDias} dias` : "—"}</td>
@@ -515,6 +557,9 @@ function Contrapartes({ dados, entidadeId }: { dados: Dados; entidadeId?: string
                       prazo: c.prazoRecebimentoDias?.toString() ?? "",
                       email: c.email ?? "",
                       telefone: c.telefone ?? "",
+                      // Padrão desativado não volta para o formulário: salvar limpa.
+                      contaPadraoId: dados.contasLancamento.some((x) => x.id === c.contaPadraoId) ? c.contaPadraoId! : "",
+                      centroPadraoId: centrosAtivos.some((x) => x.id === c.centroPadraoId) ? c.centroPadraoId! : "",
                       temCpf: !!c.cpfFinal,
                     })
                   }
