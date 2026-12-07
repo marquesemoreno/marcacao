@@ -106,6 +106,25 @@ export function Depth({
   );
 }
 
+/* Uma checagem só, no scroll, para todos os blocos pendentes. Revela o que entrou na tela ou já
+ * ficou para cima — o IntersectionObserver perde blocos pulados (tecla End, link #planos). */
+let checking = 0;
+function revealPassed() {
+  checking = 0;
+  const limit = window.innerHeight * 0.92;
+  const left = document.querySelectorAll<HTMLElement>('[data-reveal="pending"]');
+  left.forEach((el) => {
+    if (el.getBoundingClientRect().top < limit) el.dataset.reveal = "shown";
+  });
+  if (!document.querySelector('[data-reveal="pending"]')) {
+    window.removeEventListener("scroll", scheduleReveal);
+    window.removeEventListener("resize", scheduleReveal);
+  }
+}
+function scheduleReveal() {
+  if (!checking) checking = requestAnimationFrame(revealPassed);
+}
+
 /** Revela o bloco ao entrar na tela (uma vez). Quem já está visível no carregamento não some. */
 export function Reveal({ children, className }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -115,16 +134,11 @@ export function Reveal({ children, className }: { children: ReactNode; className
     if (!el || reduced()) return;
     if (el.getBoundingClientRect().top < window.innerHeight * 0.9) return;
     el.dataset.reveal = "pending";
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (!e.isIntersecting) return;
-        el.dataset.reveal = "shown";
-        io.disconnect();
-      },
-      { rootMargin: "0px 0px -8% 0px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
+    window.addEventListener("scroll", scheduleReveal, { passive: true });
+    window.addEventListener("resize", scheduleReveal, { passive: true });
+    return () => {
+      el.dataset.reveal = "shown";
+    };
   }, []);
 
   return (
