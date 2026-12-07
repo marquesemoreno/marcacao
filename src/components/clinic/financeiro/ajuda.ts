@@ -276,6 +276,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       { nome: "Filiais com CNPJ próprio › Nova filial", texto: "Aparece com escritório de BPO ou quando já há filial: cada filial com CNPJ tem banco e fechamento próprios e usa o plano de contas da matriz." },
       { nome: "Contas bancárias e caixas › Nova conta", texto: "Conta corrente, poupança, caixa físico, maquininha, aplicação ou cartão de crédito. Cada uma vira um extrato a conciliar; o saldo inicial é o da data em que o controle começa. Conta corrente pode ter limite e taxa do cheque especial; cartão tem dia de fechamento, de vencimento e a conta que paga." },
       { nome: "Contrapartes › Nova contraparte", texto: "Fornecedores, convênios, clientes, órgãos públicos, sócios e funcionários. Conta e centro padrão já vêm preenchidos na conta a pagar." },
+      { nome: "Contrapartes › Importar planilha", texto: "Traz vários contatos de uma vez de uma planilha CSV (Baixar modelo mostra as colunas: nome, tipo, CNPJ/CPF, e-mail, telefone). A tela mostra o que entra, o que já está cadastrado e o que tem erro, linha por linha; só grava ao clicar em Importar." },
       { nome: "Papéis das contas do plano", texto: "Dizem às automações (imposto do mês, retenções, tarifas) qual conta usar. Papel sem conta deixa a automação daquele item parada." },
       { nome: "Plano de contas › Nova conta e Editar", texto: "Contas em grupos que montam a DRE: crie contas dentro dos grupos, ajuste nomes e palavras-chave, desative a que não usa." },
       { nome: "Rateio padrão por conta", texto: "Ex.: energia 70% Filial Centro e 30% Filial Sul. Ao escolher a conta numa conta a pagar, as linhas vêm prontas. + Rateio padrão cria; Remover tira." },
@@ -284,6 +285,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
     ],
     regras: [
       "CPF de contraparte fica cifrado: na tela aparecem só os 2 últimos dígitos.",
+      "Na importação, quem já está cadastrado (mesmo CNPJ/CPF, ou mesmo nome quando não há documento) fica de fora, e tipo vazio vira Fornecedor. Até 2.000 linhas por planilha.",
       "Os códigos do plano não mudam; conta desativada continua nos relatórios. Conta com lançamento não muda de grupo nem de tipo de fluxo.",
       "Com escritório de BPO, o escritório pode travar os cadastros para a gestão.",
     ],

@@ -30,6 +30,7 @@ import {
 import { formatBRL, toCentavos } from "@/lib/fin/money";
 import { pctTxt } from "@/lib/fin/rateio";
 import { biCard as card, brDate } from "./shared";
+import { ImportarContatos } from "./importar-contatos";
 
 type Dados = Extract<CadastrosData, { ok: true }>;
 type Res = { ok: true; id?: string } | { ok: false; error: string };
@@ -409,6 +410,7 @@ const cpVazia = (): CpForm => ({ tipo: "FORNECEDOR", nome: "", documento: "", re
 function Contrapartes({ dados, entidadeId }: { dados: Dados; entidadeId?: string }) {
   const { pending, rodar } = useAcao();
   const [f, setF] = useState<CpForm | null>(null);
+  const [importando, setImportando] = useState(false);
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState<string>("");
   const centrosAtivos = dados.centros.filter((c) => c.ativo);
@@ -420,10 +422,16 @@ function Contrapartes({ dados, entidadeId }: { dados: Dados; entidadeId?: string
   return (
     <section className={card}>
       <Cabecalho titulo="Contrapartes" texto="Quem paga ou recebe: fornecedores, convênios, clientes, órgãos públicos, sócios e funcionários. CPF fica cifrado; na tela aparecem só os 2 últimos dígitos. Conta e centro padrão já vêm preenchidos na conta a pagar.">
-        <button type="button" onClick={() => setF(cpVazia())} className={botao}>
-          Nova contraparte
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setImportando(true)} className="inline-flex h-9 items-center rounded-lg border border-slate-300 px-3 text-sm font-semibold dark:border-slate-700">
+            Importar planilha
+          </button>
+          <button type="button" onClick={() => setF(cpVazia())} className={botao}>
+            Nova contraparte
+          </button>
+        </div>
       </Cabecalho>
+      {importando && <ImportarContatos entidadeId={entidadeId} fechar={() => setImportando(false)} />}
       {f && (
         <form
           className="mt-3 grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-4 dark:bg-white/5"
