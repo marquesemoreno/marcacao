@@ -8,7 +8,7 @@ const m = vi.hoisted(() => {
     prisma: {
       finPlanoConta: vazio(),
       finCentroCusto: vazio(),
-      finContraparte: vazio(),
+      finContraparte: { ...vazio(), findFirst: vi.fn() },
       finRateioModelo: vazio(),
       finAlcada: vazio(),
       finTitulo: vazio(),
@@ -94,7 +94,7 @@ describe("reembolsável (2c)", () => {
     tx.finTituloRateio.create.mockResolvedValue({ id: "r1" });
     Object.assign(m.prisma, { $transaction: vi.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)) });
     m.prisma.finPlanoConta.findMany.mockResolvedValue([{ id: "a" }]);
-    m.prisma.finContraparte.findFirst = vi.fn();
+    m.prisma.finContraparte.findFirst.mockReset();
   });
 
   it("paga por sócio ou funcionário ativo desta empresa: confere e grava no título", async () => {
