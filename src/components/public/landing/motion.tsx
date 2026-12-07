@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 /** Movimento do site (dez/2026), sem biblioteca: tudo em transform/opacity, num rAF que só roda
  * enquanto há o que interpolar. Com prefers-reduced-motion nada se mexe; sem JS tudo aparece. */
@@ -104,14 +104,6 @@ export function Depth({
       {children}
     </div>
   );
-}
-
-/** Deslocamento de uma camada dentro de um `Depth`: `mouse` px por unidade de --dx/--dy e `scroll`
- * px por unidade de --sp. Números negativos movem para o lado oposto (fundo). */
-export function layer(mouse: number, scroll = 0): CSSProperties {
-  return {
-    transform: `translate3d(calc(var(--dx, 0) * ${mouse}px), calc(var(--dy, 0) * ${mouse}px + var(--sp, 0) * ${scroll}px), 0)`,
-  };
 }
 
 /** Revela o bloco ao entrar na tela (uma vez). Quem já está visível no carregamento não some. */

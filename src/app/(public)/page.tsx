@@ -1,7 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { CalendarCheck, Check, ClipboardList, FileLock2, MessageCircle, ShieldCheck, type LucideIcon } from "lucide-react";
-import { Depth, Reveal, layer } from "@/components/public/landing/motion";
+import { Depth, Reveal } from "@/components/public/landing/motion";
+import { layer } from "@/components/public/landing/motion-layer";
 import { PreviewVideo } from "@/components/public/landing/preview-video";
 import { ProductTour } from "@/components/public/landing/product-tour";
 import { VideoFacade } from "@/components/public/landing/video-facade";
