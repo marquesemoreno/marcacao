@@ -7,7 +7,7 @@ import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import { recordAudit } from "@/lib/audit-server";
 import { saldoParcela, statusTitulo } from "@/lib/fin/baixa";
 import { decodificarOfx, lerOfx } from "@/lib/fin/ofx";
-import { provaDiferenca, sugerirCasamentos } from "@/lib/fin/conciliacao";
+import { conferenciaDiaria, provaDiferenca, sugerirCasamentos } from "@/lib/fin/conciliacao";
 import type { EtapaPagar } from "@/lib/fin/workflow";
 import { baixarNaTx, conciliarNaTx, erroDe, isMissingTable, isUnique, pode, Recusa, regrasDaEntidade, semColuna, ymd } from "@/lib/fin/conciliacao-nucleo";
 import { aplicarRegras, resumoCondicoes, ROTULO_ACAO } from "@/lib/fin/regras-conciliacao";
@@ -267,7 +267,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
       prisma.finExtratoImportacao.findFirst({
         where: { contaBancariaId: conta.id, saldoFinalBancoCentavos: { not: null } },
         orderBy: [{ saldoData: "desc" }, { createdAt: "desc" }],
-        select: { arquivoNome: true, saldoData: true, saldoFinalBancoCentavos: true, createdAt: true },
+        select: { arquivoNome: true, periodoInicio: true, saldoData: true, saldoFinalBancoCentavos: true, createdAt: true },
       }),
       prisma.finParcela.findMany({
         where: { status: { in: ["ABERTA", "PARCIAL"] }, titulo: { entidadeId: ctx.entidadeId, natureza: { in: ["PAGAR", "RECEBER"] }, etapa: { in: ["APROVADO", "AGENDADO"] } } },
@@ -340,14 +340,18 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
 
     const espera = await esperaDe(ctx.entidadeId);
 
-    const prova = ultima?.saldoData
-      ? provaDiferenca({
+    const baseProva = ultima?.saldoData
+      ? {
           saldoInicialCentavos: Number(conta.saldoInicialCentavos),
           ate: ymd(ultima.saldoData),
           saldoBancoCentavos: ultima.saldoFinalBancoCentavos === null ? null : Number(ultima.saldoFinalBancoCentavos),
           movimentos: movs.map((m) => ({ valorCentavos: Number(m.valorCentavos), data: ymd(m.dataCaixa), conciliado: neutro(m) || m.conciliacoes.length > 0 })),
           linhas: linhas.map((l) => ({ valorCentavos: Number(l.valorCentavos), data: ymd(l.data), status: l.status })),
-        })
+        }
+      : null;
+    const prova = baseProva ? provaDiferenca(baseProva) : null;
+    const diaria = baseProva
+      ? conferenciaDiaria({ ...baseProva, saldoInicialData: ymd(conta.saldoInicialData), inicio: ultima?.periodoInicio ? ymd(ultima.periodoInicio) : null })
       : null;
 
     return {
@@ -357,6 +361,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
       saldoInicial: { centavos: Number(conta.saldoInicialCentavos), data: ymd(conta.saldoInicialData) },
       ultimaImportacao: ultima ? { arquivo: ultima.arquivoNome, saldoData: ultima.saldoData ? ymd(ultima.saldoData) : null, em: ultima.createdAt.toISOString() } : null,
       prova,
+      diaria,
       pendentes: pendentes.slice(0, 1000).map((l) => {
         const s = sugPorLinha.get(l.id);
         const alvo = s ? (s.tipo === "MOVIMENTO" ? movPorId.get(s.alvoId) : parPorId.get(s.alvoId)) : undefined;

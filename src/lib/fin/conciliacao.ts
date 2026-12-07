@@ -100,3 +100,40 @@ export function provaDiferenca(e: {
     movimentosSemExtrato: somar(movs.filter((m) => !m.conciliado)),
   };
 }
+
+/** Conferência dia a dia (3b): saldo de fim de dia do banco (saldo do extrato menos as linhas
+ * depois do dia) × do Conecta (inicial + movimentos até o dia), no período do último extrato.
+ * Só dias com movimento, mais o último (que bate com a prova). `comecouEm` = primeiro dia de uma
+ * diferença que não volta a zero até o fim do período. */
+export function conferenciaDiaria(e: {
+  saldoInicialCentavos: number;
+  saldoInicialData: string;
+  inicio: string | null;
+  ate: string;
+  saldoBancoCentavos: number | null;
+  movimentos: { valorCentavos: number; data: string; conciliado: boolean }[];
+  linhas: { valorCentavos: number; data: string; status: string }[];
+}) {
+  if (e.saldoBancoCentavos === null) return null;
+  const saldoBanco = e.saldoBancoCentavos;
+  const lins = e.linhas.filter((l) => l.data <= e.ate);
+  const movs = e.movimentos.filter((m) => m.data <= e.ate);
+  const primeira = lins.reduce<string | null>((min, l) => (min === null || l.data < min ? l.data : min), null);
+  const comeco = [e.inicio ?? primeira ?? e.ate, e.saldoInicialData].sort().at(-1)!;
+  const datas = [...new Set([...lins.map((l) => l.data), ...movs.map((m) => m.data), e.ate])].filter((d) => d >= comeco).sort();
+  const dias = datas.map((data) => {
+    const bancoCentavos = saldoBanco - lins.filter((l) => l.data > data).reduce((s, l) => s + l.valorCentavos, 0);
+    const conectaCentavos = e.saldoInicialCentavos + movs.filter((m) => m.data <= data).reduce((s, m) => s + m.valorCentavos, 0);
+    return {
+      data,
+      bancoCentavos,
+      conectaCentavos,
+      diferencaCentavos: bancoCentavos - conectaCentavos,
+      linhasSemLancamento: somar(lins.filter((l) => l.data === data && (l.status === "PENDENTE" || l.status === "SUGERIDA"))),
+      movimentosSemExtrato: somar(movs.filter((m) => m.data === data && !m.conciliado)),
+    };
+  });
+  const ultimoZero = dias.findLastIndex((d) => d.diferencaCentavos === 0);
+  return { dias, comecouEm: ultimoZero === dias.length - 1 ? null : dias[ultimoZero + 1].data };
+}
+

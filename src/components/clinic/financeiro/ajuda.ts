@@ -123,6 +123,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       { nome: "Conta bancária", texto: "Escolhe de qual conta é o extrato." },
       { nome: "Importar extrato (OFX)", texto: "Envia o arquivo OFX baixado do internet banking (até 3 MB). Reimportar um período que já entrou só traz as linhas novas." },
       { nome: "Saldo no banco, Saldo no Conecta e Diferença", texto: "A prova da conciliação: com diferença zero, o Conecta bate com o banco." },
+      { nome: "Dia a dia", texto: "O saldo no fim de cada dia com movimento, banco × Conecta, no período do último extrato. Marca o dia em que a diferença começou e mostra o que entrou nele sem par: linha do extrato sem lançamento ou lançamento sem extrato." },
       { nome: "Confirmar (sugestão)", texto: "Cada linha pode vir com uma sugestão: pagamento ou recebimento já lançado, conta a pagar ou a receber em aberto, ou uma regra. “forte” é quase certo; “confira” pede um olhar. Confirmar liga a linha e já registra o pagamento ou recebimento se faltava." },
       { nome: "Confirmar sugestões fortes", texto: "Confirma de uma vez todas as sugestões fortes da lista." },
       { nome: "Casar com… e Casar", texto: "Liga a linha à mão a um lançamento de mesmo valor ou a uma conta em aberto: saída só com conta a pagar, entrada só com conta a receber." },

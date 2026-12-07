@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { provaDiferenca, sugerirCasamentos } from "./conciliacao";
+import { conferenciaDiaria, provaDiferenca, sugerirCasamentos } from "./conciliacao";
 
 const linha = (id: string, data: string, valorCentavos: number, descricao: string | null = null) => ({ id, data, valorCentavos, descricao });
 const mov = (id: string, dataCaixa: string, valorCentavos: number) => ({ id, dataCaixa, valorCentavos });
@@ -89,3 +89,56 @@ describe("provaDiferenca", () => {
     expect(provaDiferenca({ saldoInicialCentavos: 0, ate: "2026-12-10", saldoBancoCentavos: null, movimentos: [], linhas: [] }).diferencaCentavos).toBeNull();
   });
 });
+
+describe("conferenciaDiaria", () => {
+  const base = {
+    saldoInicialCentavos: 600_000,
+    saldoInicialData: "2026-12-01",
+    inicio: "2026-12-01",
+    ate: "2026-12-10",
+    movimentos: [
+      { valorCentavos: -100_000, data: "2026-12-03", conciliado: true },
+      { valorCentavos: -20_000, data: "2026-12-08", conciliado: false }, // lançado 3 dias depois de sair do banco
+      { valorCentavos: -9_000, data: "2026-12-12", conciliado: false }, // depois do período
+    ],
+    linhas: [
+      { valorCentavos: -100_000, data: "2026-12-03", status: "CONCILIADA" },
+      { valorCentavos: -20_000, data: "2026-12-05", status: "PENDENTE" },
+      { valorCentavos: -7_000, data: "2026-12-11", status: "PENDENTE" }, // depois da data do saldo: fora
+    ],
+  };
+  const dif = (r: ReturnType<typeof conferenciaDiaria>) => r!.dias.map((d) => [d.data, d.bancoCentavos, d.conectaCentavos, d.diferencaCentavos]);
+
+  it("saldo de fim de dia do banco (de trás para frente) e do Conecta, só nos dias com movimento e no último", () => {
+    const r = conferenciaDiaria({ ...base, saldoBancoCentavos: 480_000 });
+    expect(dif(r)).toEqual([
+      ["2026-12-03", 500_000, 500_000, 0],
+      ["2026-12-05", 480_000, 500_000, -20_000],
+      ["2026-12-08", 480_000, 480_000, 0],
+      ["2026-12-10", 480_000, 480_000, 0],
+    ]);
+    expect(r!.comecouEm).toBeNull();
+  });
+
+  it("diferença que não volta a zero: marca o dia em que começou e o que mudou nele; o último dia bate com a prova", () => {
+    const e = { ...base, saldoBancoCentavos: 478_710, linhas: [...base.linhas, { valorCentavos: -1_290, data: "2026-12-09", status: "PENDENTE" }, { valorCentavos: -500, data: "2026-12-09", status: "IGNORADA" }] };
+    const r = conferenciaDiaria({ ...e, saldoBancoCentavos: 478_210 });
+    expect(dif(r).map((d) => d[3])).toEqual([0, -20_000, 0, -1_790, -1_790]);
+    expect(r!.comecouEm).toBe("2026-12-09");
+    expect(r!.dias.find((d) => d.data === "2026-12-09")).toMatchObject({ linhasSemLancamento: { quantidade: 1, somaCentavos: -1_290 }, movimentosSemExtrato: { quantidade: 0, somaCentavos: 0 } });
+    expect(r!.dias.find((d) => d.data === "2026-12-08")!.movimentosSemExtrato).toEqual({ quantidade: 1, somaCentavos: -20_000 });
+    expect(r!.dias[0]).toMatchObject({ data: "2026-12-03", linhasSemLancamento: { quantidade: 0 }, movimentosSemExtrato: { quantidade: 0 } }); // conciliados não contam
+    const p = provaDiferenca({ saldoInicialCentavos: e.saldoInicialCentavos, ate: e.ate, saldoBancoCentavos: 478_210, movimentos: e.movimentos, linhas: e.linhas });
+    expect(r!.dias.at(-1)!.diferencaCentavos).toBe(p.diferencaCentavos);
+  });
+
+  it("sem início no arquivo começa na primeira linha; saldo inicial no meio do período começa nele", () => {
+    expect(conferenciaDiaria({ ...base, inicio: null, saldoBancoCentavos: 480_000 })!.dias[0].data).toBe("2026-12-03");
+    expect(conferenciaDiaria({ ...base, saldoInicialData: "2026-12-04", saldoBancoCentavos: 480_000 })!.dias.map((d) => d.data)).toEqual(["2026-12-05", "2026-12-08", "2026-12-10"]);
+  });
+
+  it("sem saldo do banco não há conferência", () => {
+    expect(conferenciaDiaria({ ...base, saldoBancoCentavos: null })).toBeNull();
+  });
+});
+

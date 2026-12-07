@@ -120,7 +120,7 @@ export function ConciliacaoEditor({ dados, entidadeId, basePath }: { dados: Dado
         </p>
       </section>
 
-      <Prova prova={prova} saldoInicial={dados.saldoInicial} />
+      <Prova prova={prova} diaria={dados.diaria} saldoInicial={dados.saldoInicial} />
       <BloqueioSaldo key={dados.contaId} dados={dados} entidadeId={entidadeId} />
       <ContaEspera espera={dados.espera} parcelas={dados.candidatos.parcelas} podeConciliar={dados.podeConciliar} entidadeId={entidadeId} />
 
@@ -167,7 +167,7 @@ export function ConciliacaoEditor({ dados, entidadeId, basePath }: { dados: Dado
   );
 }
 
-function Prova({ prova, saldoInicial }: { prova: Dados["prova"]; saldoInicial: Dados["saldoInicial"] }) {
+function Prova({ prova, diaria, saldoInicial }: { prova: Dados["prova"]; diaria: Dados["diaria"]; saldoInicial: Dados["saldoInicial"] }) {
   if (!prova || prova.diferencaCentavos === null)
     return (
       <section className={card}>
@@ -217,7 +217,59 @@ function Prova({ prova, saldoInicial }: { prova: Dados["prova"]; saldoInicial: D
           </li>
         </ul>
       )}
+      {diaria && diaria.dias.length > 0 && <DiaADia diaria={diaria} aberto={!zero} />}
     </section>
+  );
+}
+
+const contagem = (n: number, um: string, varios: string, centavos: number) => `${n} ${n === 1 ? um : varios} (${formatBRL(centavos)})`;
+
+/** Dia a dia (3b): saldo de fim de dia do banco × do Conecta, no período do último extrato. */
+function DiaADia({ diaria, aberto }: { diaria: NonNullable<Dados["diaria"]>; aberto: boolean }) {
+  return (
+    <details className="mt-4" open={aberto}>
+      <summary className="cursor-pointer text-sm font-semibold">Dia a dia</summary>
+      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        Saldo no fim de cada dia com movimento, no período do último extrato.
+        {diaria.comecouEm ? ` A diferença começou em ${brDate(diaria.comecouEm)} e não voltou a zero.` : " A diferença termina o período em zero."}
+      </p>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full min-w-[36rem] text-sm">
+          <thead>
+            <tr className="text-left text-xs text-slate-500">
+              <th scope="col" className="py-1.5 pr-3 font-medium">Dia</th>
+              <th scope="col" className="py-1.5 pr-3 text-right font-medium">Banco</th>
+              <th scope="col" className="py-1.5 pr-3 text-right font-medium">Conecta</th>
+              <th scope="col" className="py-1.5 pr-3 text-right font-medium">Diferença</th>
+              <th scope="col" className="py-1.5 font-medium">O que entrou no dia sem par</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {diaria.dias.map((d) => {
+              const comecou = d.data === diaria.comecouEm;
+              const sem = [
+                d.linhasSemLancamento.quantidade > 0 && contagem(d.linhasSemLancamento.quantidade, "linha do extrato sem lançamento", "linhas do extrato sem lançamento", d.linhasSemLancamento.somaCentavos),
+                d.movimentosSemExtrato.quantidade > 0 && contagem(d.movimentosSemExtrato.quantidade, "lançamento sem extrato", "lançamentos sem extrato", d.movimentosSemExtrato.somaCentavos),
+              ].filter(Boolean);
+              return (
+                <tr key={d.data} className={comecou ? "bg-amber-50 dark:bg-amber-900/20" : undefined}>
+                  <td className="py-1.5 pr-3 tabular-nums">
+                    {brDate(d.data)}
+                    {comecou && <span className="block text-xs font-medium text-amber-800 dark:text-amber-300">a diferença começou aqui</span>}
+                  </td>
+                  <td className="py-1.5 pr-3 text-right tabular-nums">{formatBRL(d.bancoCentavos)}</td>
+                  <td className="py-1.5 pr-3 text-right tabular-nums">{formatBRL(d.conectaCentavos)}</td>
+                  <td className={`py-1.5 pr-3 text-right font-semibold tabular-nums ${d.diferencaCentavos === 0 ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>
+                    {formatBRL(d.diferencaCentavos)}
+                  </td>
+                  <td className="py-1.5 text-xs text-slate-600 dark:text-slate-400">{sem.join(" · ") || "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </details>
   );
 }
 
