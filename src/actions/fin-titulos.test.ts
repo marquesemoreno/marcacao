@@ -73,7 +73,7 @@ const tx = {
   finEvento: { create: vi.fn() },
   finTituloRateio: { create: vi.fn(), deleteMany: vi.fn() },
   finTituloApropriacao: { createMany: vi.fn() },
-  finParcela: { create: vi.fn(), deleteMany: vi.fn() },
+  finParcela: { create: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
 };
 const INPUT = {
   descricao: "Material da farmácia",
@@ -296,5 +296,40 @@ describe("recebimento (2e-2)", () => {
     m.prisma.finTitulo.findFirst.mockResolvedValue({ id: "t9", natureza: "RECEBER", etapa: "APROVADO", versao: 1, valorCentavos: BigInt(100), contraparteId: null, descricao: "x" });
     m.prisma.finMovimento.count.mockResolvedValue(1);
     expect(await acaoTitulo("t9", "cancelar", { motivo: "errado" })).toEqual({ ok: false, error: "Título com pagamento: estorne o pagamento antes." });
+  });
+});
+
+describe("cancelar conta a pagar já paga em parte", () => {
+  const PAGAR = { id: "t9", natureza: "PAGAR", etapa: "AGENDADO", versao: 1, valorCentavos: BigInt(5000), contraparteId: null, descricao: "Luz" };
+  const LINHA = { id: "t1", descricao: "Luz", contraparteId: null, contraparte: null, reembolsoContraparteId: null, reembolso: null, documentoNumero: null, dataEmissao: new Date("2026-12-07T00:00:00Z"), dataCompetencia: new Date("2026-12-01T00:00:00Z"), apropriacaoMeses: 1, valorCentavos: BigInt(5000), etapa: "AGENDADO", origem: "CONECTA", origemId: null, parcelas: [{ id: "p1", vencimento: new Date("2026-12-20T00:00:00Z"), forma: "PIX", linhaDigitavel: null, valorCentavos: BigInt(5000), cartaoId: null }], rateios: [] };
+  beforeEach(() => {
+    prepararSalvar();
+    m.prisma.finTitulo.findFirst.mockReset().mockResolvedValue(PAGAR);
+    m.prisma.finMovimento.count.mockReset().mockResolvedValue(0);
+    tx.finTitulo.updateMany.mockResolvedValue({ count: 1 });
+  });
+  afterEach(() => m.prisma.finMovimento.findMany.mockReset().mockResolvedValue([]));
+
+  it("com pagamento não estornado: recusa e não mexe na conta", async () => {
+    m.prisma.finMovimento.count.mockResolvedValue(1);
+    expect(await acaoTitulo("t9", "cancelar", { motivo: "errado" })).toEqual({ ok: false, error: "Título com pagamento: estorne o pagamento antes." });
+    expect(m.prisma.finMovimento.count.mock.calls[0][0].where).toEqual({ tipo: "BAIXA", estorno: { is: null }, parcela: { tituloId: "t9" } });
+    expect(tx.finTitulo.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("sem pagamento (ou estornado): cancela", async () => {
+    expect(await acaoTitulo("t9", "cancelar", { motivo: "errado" })).toMatchObject({ ok: true });
+    expect(tx.finTitulo.updateMany.mock.calls[0][0].data).toMatchObject({ etapa: "CANCELADO", status: "CANCELADO" });
+  });
+
+  it("a linha paga em parte não oferece Cancelar; a sem pagamento oferece", async () => {
+    m.prisma.finTitulo.findMany.mockResolvedValue([LINHA, { ...LINHA, id: "t2", parcelas: [{ ...LINHA.parcelas[0], id: "p2" }] }]);
+    m.prisma.finMovimento.findMany.mockResolvedValue([
+      { id: "m1", parcelaId: "p1", dataCaixa: new Date("2026-12-07T00:00:00Z"), valorCentavos: BigInt(-2000), principalCentavos: BigInt(2000), conta: { apelido: "Itaú" }, conciliacoes: [], comprovante: null },
+    ]);
+    const r = await getContasPagar();
+    if (!r.ok) throw new Error("falhou");
+    expect(r.titulos.find((t) => t.id === "t1")?.acoes).not.toContain("cancelar");
+    expect(r.titulos.find((t) => t.id === "t2")?.acoes).toContain("cancelar");
   });
 });

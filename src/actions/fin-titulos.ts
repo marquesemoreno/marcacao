@@ -166,8 +166,8 @@ export async function getContasPagar(entidadeId?: string, natureza: "PAGAR" | "R
             valorCentavos: Number(r.valorCentavos),
             conta: `${r.conta.codigo} · ${r.conta.nome}`,
           })),
-          // A receber: nasce aprovada; por aqui só se corrige em aberto e se cancela.
-          acoes: acoesPossiveis(etapa, ctx.papel, { semEscritorio, socioAprova: alcada.socioAprova }).filter((a) => !receber || (a === "cancelar" && !recebeu)),
+          // A receber: nasce aprovada; por aqui só se corrige em aberto e se cancela. Com pagamento/recebimento, não cancela.
+          acoes: acoesPossiveis(etapa, ctx.papel, { semEscritorio, socioAprova: alcada.socioAprova }).filter((a) => (receber ? a === "cancelar" && !recebeu : !(a === "cancelar" && recebeu))),
           editavel: (receber ? etapa === "APROVADO" && !recebeu : etapa === "RASCUNHO" || etapa === "REJEITADO") && (ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio)),
           precisa2fa: precisa2fa(valor, alcada),
           ...pagamentoDoTitulo(t.parcelas[0], pagamentos, etapa, ctx.papel, semEscritorio),
@@ -567,7 +567,7 @@ async function executar(id: string, evento: EventoPagar, extra: { motivo?: strin
   }
   if ((evento === "rejeitar" || evento === "cancelar") && !motivo) return { ok: false, error: "Diga o motivo." };
 
-  const temBaixa = ev === "cancelar" && titulo.natureza === "RECEBER" && (await temBaixaViva(id));
+  const temBaixa = ev === "cancelar" && (await temBaixaViva(id));
   const r = transicao({ etapa, evento: ev, papel, ctx: { semEscritorio, socioAprova: alcada.socioAprova, temBaixa, userId: ctx.userId } });
   if (!r.ok) return { ok: false, error: r.erro };
 
