@@ -24,8 +24,16 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       { nome: "Vencem hoje, Em até 3 dias, Em até 7 dias", texto: "Quanto vence em cada prazo, contando hoje. Abrem Contas a pagar." },
       { nome: "Vencimento neste mês e Total em aberto", texto: "O que vence no mês e tudo o que ainda não foi pago, de rascunho a agendada." },
       { nome: "Fluxo de caixa do mês e DRE do mês", texto: "Atalhos para os resultados do mês." },
+      { nome: "Pasta do mês", texto: "Guarda as provas do fechamento do mês: extratos, guias, folha, relatórios do convênio. Escolha o mês no campo ao lado; a pasta abre no mês anterior, que é o que se fecha." },
+      { nome: "Enviar arquivo", texto: "Guarda PDF, imagem, OFX, XML, CSV ou planilha, até 15 MB cada, na pasta do mês escolhido." },
+      { nome: "Baixar e Apagar", texto: "Baixar abre o arquivo por um link que vale 5 minutos. Apagar pede confirmação, tira o arquivo do armazenamento de vez e fica no histórico." },
     ],
-    regras: ["Os números desta página são de contas a pagar. Contas a receber ficam na página Contas a receber."],
+    regras: [
+      "Os números desta página são de contas a pagar. Contas a receber ficam na página Contas a receber.",
+      "O mesmo arquivo não entra duas vezes na pasta do mesmo mês, mesmo com outro nome.",
+      "Quem lança envia e apaga arquivos da pasta (o escritório, ou a gestão quando não há escritório). Todos que veem o financeiro baixam.",
+      "A pasta só guarda: ela não fecha o mês nem trava lançamento.",
+    ],
   },
 
   caixa: {
@@ -76,7 +84,6 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       "Conta com pagamento não se cancela: estorne o pagamento antes.",
       "Sem escritório de BPO, a gestão lança e já aprova.",
       "Conciliado quer dizer que o pagamento bateu com o extrato do banco.",
-      "Mês fechado não aceita mudança.",
     ],
   },
 

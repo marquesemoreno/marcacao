@@ -4,6 +4,7 @@ import { ManagerOnly, currentUserCan } from "@/components/clinic/manager-only";
 import { FinanceiroShell } from "@/components/clinic/financeiro/financeiro-shell";
 import { FIN_BASE, SECOES_FIN, type SecaoFin } from "@/components/clinic/financeiro/secoes";
 import { FinanceiroInicio } from "@/components/clinic/financeiro/inicio";
+import { PastaMes } from "@/components/clinic/financeiro/pasta-mes";
 import { getResumoFinanceiro } from "@/actions/fin-resumo";
 import { ContasPagarTab } from "@/components/clinic/bi/contas-pagar-tab";
 import { FinanceTab } from "@/components/clinic/bi/finance-tab";
@@ -57,7 +58,10 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
   return (
     <FinanceiroShell ativa={secao} titulo={t.titulo} subtitulo={t.subtitulo}>
       {secao === "inicio" ? (
-        <FinanceiroInicio resumo={resumo?.ok ? resumo : null} />
+        <div className="space-y-6">
+          <FinanceiroInicio resumo={resumo?.ok ? resumo : null} />
+          <PastaMes />
+        </div>
       ) : (
         <Suspense key={`${secao}-${sp.mes ?? ""}-${sp.meses ?? ""}-${sp.conta ?? ""}-${sp.arbitrado ?? ""}`} fallback={<p className="text-sm text-slate-500">{t.carregando}</p>}>
           {secao === "caixa" ? (

@@ -1,5 +1,6 @@
 import { getTarefas } from "@/actions/fin-tarefas";
 import { TarefasLista } from "./tarefas-lista";
+import { PastaMes } from "@/components/clinic/financeiro/pasta-mes";
 import { biCard as card } from "./shared";
 
 /** BPO › cliente › Tarefas (Prioridade 3, item 13). */
@@ -11,5 +12,10 @@ export async function TarefasTab({ entidadeId, basePath }: { entidadeId: string;
         <p className="text-sm text-slate-600 dark:text-slate-400">{d.error}</p>
       </section>
     );
-  return <TarefasLista dados={d} entidadeId={entidadeId} basePath={basePath} />;
+  return (
+    <div className="space-y-6">
+      <TarefasLista dados={d} entidadeId={entidadeId} basePath={basePath} />
+      <PastaMes entidadeId={entidadeId} />
+    </div>
+  );
 }

@@ -1,0 +1,143 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Download, FolderOpen, Loader2, Trash2, Upload } from "lucide-react";
+import { apagarArquivoPasta, concluirEnvioPasta, getPastaMes, iniciarEnvioPasta, linkArquivoPasta, type PastaMesData } from "@/actions/fin-pasta-mes";
+import { arquivoPasta } from "@/lib/fin/pasta-mes";
+import { getSupabaseClient } from "@/lib/supabase-client";
+
+const BUCKET = "whatsapp-media";
+const btn = "inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:underline disabled:opacity-40 dark:text-slate-300";
+
+async function sha256(file: File): Promise<string> {
+  const h = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const tamanho = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace(".", ",")} MB`);
+const quando = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Bahia", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** Pasta do mês (3c): provas do fechamento por competência. Só guarda; não trava lançamento. */
+export function PastaMes({ entidadeId }: { entidadeId?: string }) {
+  const [mes, setMes] = useState<string | undefined>(undefined);
+  const [dados, setDados] = useState<PastaMesData | null>(null);
+  const [enviando, setEnviando] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  const carregar = useCallback(() => getPastaMes(mes, entidadeId).then(setDados).catch(() => setDados({ ok: false, error: "Não deu para abrir a pasta." })), [mes, entidadeId]);
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+
+  const competencia = dados?.ok ? dados.competencia : mes;
+
+  async function enviar(files: FileList | null) {
+    if (!files?.length || !competencia) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return void toast.error("Armazenamento indisponível.");
+    let ok = 0;
+    for (const file of Array.from(files).slice(0, 10)) {
+      const t = arquivoPasta(file);
+      if (!t.ok) {
+        toast.error(`${file.name}: ${t.erro}`);
+        continue;
+      }
+      setEnviando(file.name);
+      try {
+        const meta = { nome: file.name, tipo: file.type, tamanho: file.size, sha256: await sha256(file), mes: competencia };
+        const ini = await iniciarEnvioPasta(meta, entidadeId);
+        if (!ini.ok) {
+          toast.error(`${file.name}: ${ini.error}`);
+          continue;
+        }
+        const { error } = await supabase.storage.from(BUCKET).uploadToSignedUrl(ini.path, ini.token, file, { contentType: file.type || "application/octet-stream" });
+        if (error) throw new Error("Falha no envio do arquivo.");
+        const fim = await concluirEnvioPasta({ ...meta, path: ini.path }, entidadeId);
+        if (!fim.ok) toast.error(`${file.name}: ${fim.error}`);
+        else ok++;
+      } catch (e) {
+        toast.error(`${file.name}: ${e instanceof Error ? e.message : "falha no envio."}`);
+      }
+    }
+    setEnviando(null);
+    if (input.current) input.current.value = "";
+    if (ok) toast.success(ok === 1 ? "Arquivo guardado na pasta." : `${ok} arquivos guardados na pasta.`);
+    void carregar();
+  }
+
+  async function baixar(id: string) {
+    const r = await linkArquivoPasta(id, entidadeId);
+    if (!r.ok) return void toast.error(r.error);
+    window.location.href = r.url;
+  }
+
+  async function apagar(id: string, nome: string) {
+    if (!window.confirm(`Apagar "${nome}" da pasta? O arquivo sai do armazenamento e não volta.`)) return;
+    const r = await apagarArquivoPasta(id, entidadeId);
+    if (!r.ok) return void toast.error(r.error);
+    toast.success("Arquivo apagado.");
+    void carregar();
+  }
+
+  return (
+    <section className="glass-surface space-y-3 p-5" aria-labelledby="pasta-mes-titulo">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-1">
+          <h2 id="pasta-mes-titulo" className="flex items-center gap-2 text-base font-semibold">
+            <FolderOpen className="h-4 w-4 text-emerald-700 dark:text-emerald-400" aria-hidden /> Pasta do mês
+          </h2>
+          <p className="max-w-2xl text-xs text-slate-500 dark:text-slate-400">Guarde aqui as provas do fechamento: extratos, guias, folha, relatórios do convênio. PDF, imagem, OFX, XML, CSV ou planilha, até 15 MB.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-sm">
+            <span className="sr-only">Mês</span>
+            <input type="month" value={competencia ?? ""} onChange={(e) => e.target.value && setMes(e.target.value)} className="h-9 rounded-lg border border-slate-300 bg-transparent px-2 text-sm dark:border-slate-700" />
+          </label>
+          {dados?.ok && dados.podeMexer && (
+            <>
+              <input ref={input} id="pasta-mes-arquivo" type="file" multiple accept="image/*,application/pdf,.pdf,.ofx,.xml,.csv,.xls,.xlsx,.ods" className="sr-only" onChange={(e) => enviar(e.target.files)} />
+              <label
+                htmlFor="pasta-mes-arquivo"
+                className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white dark:bg-slate-100 dark:text-slate-900 ${enviando ? "pointer-events-none opacity-60" : ""}`}
+              >
+                {enviando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Upload className="h-4 w-4" aria-hidden />}
+                {enviando ? `Enviando ${enviando.slice(0, 24)}…` : "Enviar arquivo"}
+              </label>
+            </>
+          )}
+        </div>
+      </div>
+      {!dados ? (
+        <p className="text-sm text-slate-500">Abrindo a pasta…</p>
+      ) : !dados.ok ? (
+        <p className="text-sm text-slate-600 dark:text-slate-400">{dados.error}</p>
+      ) : dados.arquivos.length === 0 ? (
+        <p className="text-sm text-slate-500 dark:text-slate-400">Nenhum arquivo neste mês.</p>
+      ) : (
+        <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+          {dados.arquivos.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{a.nome}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {tamanho(a.tamanho)} · {a.por ? `${a.por}, ` : ""}
+                  {quando(a.criadoEm)}
+                </p>
+              </div>
+              <div className="flex gap-3">
+                <button type="button" className={btn} onClick={() => baixar(a.id)} aria-label={`Baixar ${a.nome}`}>
+                  <Download className="h-3.5 w-3.5" aria-hidden /> Baixar
+                </button>
+                {dados.podeMexer && (
+                  <button type="button" className={`${btn} text-rose-700 dark:text-rose-400`} onClick={() => apagar(a.id, a.nome)} aria-label={`Apagar ${a.nome}`}>
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden /> Apagar
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

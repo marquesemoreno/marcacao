@@ -2072,6 +2072,7 @@ model FinEntidade {
   eventos           FinEvento[]
   alcada            FinAlcada?
   documentos        FinDocumento[]
+  fechamentoArquivos FinFechamentoArquivo[]
   movimentos        FinMovimento[]
   extratos          FinExtratoImportacao[]
   extratoLinhas     FinExtratoLinha[]
@@ -2717,6 +2718,26 @@ model FinDocumento {
   @@index([entidadeId, status, createdAt])
   @@index([tituloId])
   @@map("fin_documentos")
+}
+
+/// Pasta do mês (3c): provas do fechamento guardadas por competência. Só guarda; não trava nada.
+model FinFechamentoArquivo {
+  id               String   @id @default(cuid())
+  entidadeId       String   @map("entidade_id")
+  /// AAAA-MM
+  competencia      String
+  nomeArquivo      String   @map("nome_arquivo")
+  mime             String
+  tamanhoBytes     Int      @map("tamanho_bytes")
+  storagePath      String   @map("storage_path")
+  sha256           String
+  enviadoPorUserId String?  @map("enviado_por_user_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@unique([entidadeId, competencia, sha256])
+  @@map("fin_fechamento_arquivos")
 }
 
 /// Movimento de caixa (B4, §6): o que de fato entrou ou saiu da conta bancária. Só acrescenta:
