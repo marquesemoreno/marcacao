@@ -148,6 +148,7 @@ export function ContasPagarEditor({
         )}
         {selecionados.length > 0 && (
           <PagarLote
+            receber={receber}
             key={contaLote ?? ""}
             contaInicial={contaLote}
             itens={selecionados.map((t) => ({ id: t.id, parcelaId: t.parcelaId!, descricao: t.descricao, contraparte: t.contraparte, faltaCentavos: t.faltaCentavos }))}
@@ -218,7 +219,7 @@ export function ContasPagarEditor({
                     <th className="w-8 py-2 pr-2 font-medium">
                       <input
                         type="checkbox"
-                        aria-label="Marcar todas as contas que podem ser pagas"
+                        aria-label={receber ? "Marcar todas as contas que podem ser recebidas" : "Marcar todas as contas que podem ser pagas"}
                         className="h-4 w-4 accent-emerald-700"
                         checked={pagaveis.length > 0 && pagaveis.every((t) => sel.has(t.id))}
                         onChange={(e) => setSel(e.target.checked ? new Set(pagaveis.map((t) => t.id)) : new Set())}
@@ -260,7 +261,7 @@ export function ContasPagarEditor({
 }
 
 /** Na conta a receber, "aprovada" quer dizer "a receber". */
-const rotuloEtapa = (e: EtapaPagar, receber?: boolean) => (receber && e === "APROVADO" ? "A receber" : ROTULO_ETAPA[e]);
+const rotuloEtapa = (e: EtapaPagar, receber?: boolean) => (receber && e === "APROVADO" ? "A receber" : receber && e === "PAGO" ? "Recebida" : ROTULO_ETAPA[e]);
 
 function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -320,14 +321,14 @@ function LinhaTitulo({
   const diasAtraso = vencido ? Math.round((Date.parse(hoje()) - Date.parse(t.vencimento!)) / 86_400_000) : 0;
   const estornar = (movimentoId: string) =>
     start(async () => {
-      const motivo = window.prompt("Motivo do estorno (o pagamento foi lançado errado?):")?.trim();
+      const motivo = window.prompt(`Motivo do estorno (o ${receber ? "recebimento" : "pagamento"} foi lançado errado?):`)?.trim();
       if (!motivo) return;
       const r = await estornarBaixa(movimentoId, motivo, entidadeId);
       if (!r.ok) {
         toast.error(r.error);
         return;
       }
-      toast.success("Pagamento estornado.");
+      toast.success(receber ? "Recebimento estornado." : "Pagamento estornado.");
       router.refresh();
     });
   const ultimaEstornavel = [...t.baixas].reverse().find((b) => !b.conciliado);
@@ -335,7 +336,7 @@ function LinhaTitulo({
     <tr className={`border-b border-slate-100 align-top dark:border-slate-800 ${marcado ? "bg-emerald-50/60 dark:bg-emerald-950/20" : ""}`}>
       {colunaPagar && (
         <td className="py-2 pr-2">
-          {t.podePagar && <input type="checkbox" aria-label={`Pagar ${t.descricao}`} className="h-4 w-4 accent-emerald-700" checked={marcado} onChange={alternar} />}
+          {t.podePagar && <input type="checkbox" aria-label={`${receber ? "Receber" : "Pagar"} ${t.descricao}`} className="h-4 w-4 accent-emerald-700" checked={marcado} onChange={alternar} />}
         </td>
       )}
       <td className={`py-2 pr-3 tabular-nums ${vencido ? "font-semibold text-rose-700 dark:text-rose-400" : ""}`}>
@@ -364,7 +365,7 @@ function LinhaTitulo({
         {t.baixas.length > 0 && t.faltaCentavos > 0 && <div className="text-xs text-amber-700 dark:text-amber-400">falta {formatBRL(t.faltaCentavos)}</div>}
         {t.baixas.map((b) => (
           <div key={b.id} className="text-[11px] text-slate-500">
-            pago {formatBRL(b.pagoCentavos)} em {brDate(b.data)} · {b.contaBancaria}
+            {receber ? "recebido" : "pago"} {formatBRL(b.pagoCentavos)} em {brDate(b.data)} · {b.contaBancaria}
             {b.conciliado && " · conciliado"}
             <ComprovanteBaixa movimentoId={b.id} comprovante={b.comprovante} podeAnexar={["SOCIO", "ANALISTA", "GESTOR"].includes(papel)} entidadeId={entidadeId} />
           </div>
@@ -383,7 +384,7 @@ function LinhaTitulo({
         )}
         {t.podeEstornar && ultimaEstornavel && (
           <button type="button" className={`${link} ml-3 text-rose-700 dark:text-rose-400`} disabled={pending} onClick={() => estornar(ultimaEstornavel.id)}>
-            Estornar pagamento
+            {receber ? "Estornar recebimento" : "Estornar pagamento"}
           </button>
         )}
         {t.acoes

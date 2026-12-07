@@ -29,11 +29,11 @@ export async function baixarNaTx(
   b: { parcelaId: string; contaBancariaId: string; data: string; pago: number; desconto: number; juros: number; multa: number; origem: "CONECTA" | "EXTRATO"; origemId?: string; descricao?: string },
 ) {
   const parcela = await tx.finParcela.findFirst({
-    where: { id: b.parcelaId, titulo: { entidadeId: ctx.entidadeId, natureza: "PAGAR" } },
+    where: { id: b.parcelaId, titulo: { entidadeId: ctx.entidadeId, natureza: { in: ["PAGAR", "RECEBER"] } } },
     select: {
       id: true,
       valorCentavos: true,
-      titulo: { select: { id: true, etapa: true, versao: true, descricao: true, parcelas: { select: { id: true, status: true } } } },
+      titulo: { select: { id: true, natureza: true, etapa: true, versao: true, descricao: true, parcelas: { select: { id: true, status: true } } } },
       movimentos: { where: { tipo: { in: ["BAIXA", "ESTORNO"] } }, select: { principalCentavos: true } },
     },
   });
@@ -56,7 +56,8 @@ export async function baixarNaTx(
       contaBancariaId: conta.id,
       dataCaixa: new Date(`${b.data}T00:00:00Z`),
       tipo: "BAIXA",
-      valorCentavos: BigInt(-b.pago),
+      // Conta a receber (2e-2): o dinheiro entra; a pagar, sai.
+      valorCentavos: BigInt(titulo.natureza === "RECEBER" ? b.pago : -b.pago),
       parcelaId: parcela.id,
       principalCentavos: BigInt(c.principalCentavos),
       descontoCentavos: BigInt(b.desconto),
@@ -85,7 +86,7 @@ export async function baixarNaTx(
       para: destino,
       papel: ctx.papel,
       userId: ctx.userId,
-      motivo: c.quita ? null : `Pago em parte: ${formatBRL(c.principalCentavos)} (faltam ${formatBRL(c.novoSaldoCentavos)})`,
+      motivo: c.quita ? null : `${titulo.natureza === "RECEBER" ? "Recebido" : "Pago"} em parte: ${formatBRL(c.principalCentavos)} (faltam ${formatBRL(c.novoSaldoCentavos)})`,
     },
   });
   return { movimentoId: mov.id, tituloId: titulo.id };

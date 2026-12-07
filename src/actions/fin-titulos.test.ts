@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Leitura de Contas a pagar: a lista de contas do plano para o rateio. */
 
@@ -14,7 +14,7 @@ const m = vi.hoisted(() => {
       finTitulo: { ...vazio(), findFirst: vi.fn() },
       finMapeamentoConta: vazio(),
       finContaBancaria: { ...vazio(), findFirst: vi.fn() },
-      finMovimento: vazio(),
+      finMovimento: { ...vazio(), count: vi.fn().mockResolvedValue(0) },
     },
     resolveFinEntidade: vi.fn(),
     planoDe: vi.fn(),
@@ -257,7 +257,44 @@ describe("contas a receber próprias (2e-1)", () => {
     ]);
     const r = await getContasPagar(undefined, "RECEBER");
     expect(m.prisma.finTitulo.findMany.mock.calls[0][0].where).toEqual({ entidadeId: "filial", natureza: "RECEBER" });
-    expect(r).toMatchObject({ contas: [{ id: "a" }], natureza: "RECEBER", titulos: [{ id: "t1", acoes: ["cancelar"], editavel: true, podePagar: false }] });
+    expect(r).toMatchObject({ contas: [{ id: "a" }], natureza: "RECEBER", titulos: [{ id: "t1", acoes: ["cancelar"], editavel: true, podePagar: true }] });
     expect(r.ok && r.contas).toHaveLength(1);
+  });
+});
+
+describe("recebimento (2e-2)", () => {
+  const REC = { ...INPUT, natureza: "RECEBER" as const, descricao: "Aluguel de sala" };
+  beforeEach(() => {
+    prepararSalvar();
+    m.prisma.finPlanoConta.findMany.mockResolvedValue([{ id: "a", codigo: "1.7", grupoDre: "RECEITA_BRUTA" }]);
+    m.prisma.finMapeamentoConta.findMany.mockResolvedValue([]);
+    m.prisma.finTitulo.findFirst.mockReset();
+    m.prisma.finMovimento.count.mockReset().mockResolvedValue(0);
+  });
+  afterEach(() => m.prisma.finMovimento.findMany.mockReset().mockResolvedValue([]));
+
+  it("recebida em parte: mostra o recebido positivo e o que falta, segue recebível, sem corrigir nem cancelar", async () => {
+    m.prisma.finTitulo.findMany.mockResolvedValue([
+      { id: "t1", descricao: "Aluguel", contraparteId: null, contraparte: null, reembolsoContraparteId: null, reembolso: null, documentoNumero: null, dataEmissao: new Date("2026-12-07T00:00:00Z"), dataCompetencia: new Date("2026-12-01T00:00:00Z"), apropriacaoMeses: 1, valorCentavos: BigInt(5000), etapa: "APROVADO", origem: "CONECTA", origemId: null, parcelas: [{ id: "p1", vencimento: new Date("2026-12-20T00:00:00Z"), forma: "PIX", linhaDigitavel: null, valorCentavos: BigInt(5000), cartaoId: null }], rateios: [] },
+    ]);
+    m.prisma.finMovimento.findMany.mockResolvedValue([
+      { id: "m1", parcelaId: "p1", dataCaixa: new Date("2026-12-07T00:00:00Z"), valorCentavos: BigInt(4000), principalCentavos: BigInt(4000), conta: { apelido: "Itaú" }, conciliacoes: [], comprovante: null },
+    ]);
+    const r = await getContasPagar(undefined, "RECEBER");
+    expect(r).toMatchObject({ titulos: [{ podePagar: true, faltaCentavos: 1000, acoes: [], editavel: false, baixas: [{ pagoCentavos: 4000 }] }] });
+  });
+
+  it("não corrige conta a receber que já tem recebimento", async () => {
+    m.prisma.finTitulo.findFirst.mockResolvedValue({ etapa: "APROVADO", versao: 1 });
+    m.prisma.finMovimento.count.mockResolvedValue(1);
+    expect(await salvarTitulo({ ...REC, id: "t9" })).toEqual({ ok: false, error: "Conta a receber com recebimento: estorne o recebimento antes de corrigir." });
+    expect(m.prisma.finMovimento.count.mock.calls[0][0].where).toEqual({ tipo: "BAIXA", estorno: { is: null }, parcela: { tituloId: "t9" } });
+    expect(tx.finTitulo.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("não cancela conta a receber que já tem recebimento", async () => {
+    m.prisma.finTitulo.findFirst.mockResolvedValue({ id: "t9", natureza: "RECEBER", etapa: "APROVADO", versao: 1, valorCentavos: BigInt(100), contraparteId: null, descricao: "x" });
+    m.prisma.finMovimento.count.mockResolvedValue(1);
+    expect(await acaoTitulo("t9", "cancelar", { motivo: "errado" })).toEqual({ ok: false, error: "Título com pagamento: estorne o pagamento antes." });
   });
 });

@@ -33,6 +33,7 @@ export function PagarLote({
   fechar,
   tirar,
   contaInicial,
+  receber,
 }: {
   itens: Item[];
   contas: { id: string; apelido: string }[];
@@ -41,6 +42,8 @@ export function PagarLote({
   tirar: (id: string) => void;
   /** Conta já escolhida (a que paga a fatura do cartão, 2d). */
   contaInicial?: string;
+  /** Contas a receber (2e-2): o mesmo lote, o dinheiro entra. */
+  receber?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -80,7 +83,7 @@ export function PagarLote({
         toast.error(r.error);
         return;
       }
-      if (r.pagas) toast.success(r.pagas === 1 ? "Conta paga." : `${r.pagas} contas pagas.`);
+      if (r.pagas) toast.success(receber ? (r.pagas === 1 ? "Conta recebida." : `${r.pagas} contas recebidas.`) : r.pagas === 1 ? "Conta paga." : `${r.pagas} contas pagas.`);
       for (const e of r.erros) toast.error(e);
       if (!r.erros.length) fechar();
       router.refresh();
@@ -89,15 +92,15 @@ export function PagarLote({
   if (!contas.length)
     return (
       <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-        Para pagar, cadastre antes a conta bancária de onde o dinheiro sai (Financeiro › Cadastros).
+        {receber ? "Para receber, cadastre antes a conta bancária onde o dinheiro entra" : "Para pagar, cadastre antes a conta bancária de onde o dinheiro sai"} (Financeiro › Cadastros).
       </div>
     );
 
   return (
-    <div className="mt-4 space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-white/5" role="region" aria-label="Pagar contas selecionadas">
+    <div className="mt-4 space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-white/5" role="region" aria-label={receber ? "Receber contas selecionadas" : "Pagar contas selecionadas"}>
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
-          Saiu da conta
+          {receber ? "Entrou na conta" : "Saiu da conta"}
           <select className={`${campo} mt-1 block w-52`} value={contaId} onChange={(e) => setContaId(e.target.value)}>
             {contas.map((c) => (
               <option key={c.id} value={c.id}>
@@ -107,7 +110,7 @@ export function PagarLote({
           </select>
         </label>
         <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
-          Data do pagamento
+          {receber ? "Data do recebimento" : "Data do pagamento"}
           <input type="date" className={`${campo} mt-1 block`} value={data} max={hoje()} onChange={(e) => setData(e.target.value)} />
         </label>
         <button type="button" className="ml-auto text-xs font-medium text-slate-600 hover:underline dark:text-slate-300" onClick={fechar}>
@@ -120,7 +123,7 @@ export function PagarLote({
             <tr className="text-left text-xs text-slate-500">
               <th className="py-1.5 pr-3 font-medium">Conta</th>
               <th className="py-1.5 pr-3 text-right font-medium">Falta</th>
-              <th className="py-1.5 pr-3 font-medium">Valor pago</th>
+              <th className="py-1.5 pr-3 font-medium">{receber ? "Valor recebido" : "Valor pago"}</th>
               <th className="py-1.5 pr-3 font-medium">Desconto</th>
               <th className="py-1.5 pr-3 font-medium">Juros e multa</th>
               <th className="py-1.5 font-medium" />
@@ -155,11 +158,11 @@ export function PagarLote({
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3">
         <span className="text-sm text-slate-600 dark:text-slate-300">
-          Total que sai da conta: <strong className="tabular-nums">{formatBRL(total)}</strong>
+          {receber ? "Total que entra na conta" : "Total que sai da conta"}: <strong className="tabular-nums">{formatBRL(total)}</strong>
         </span>
         <button type="button" disabled={pending || temErro || !contaId} onClick={pagar} className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-40">
           {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          {itens.length === 1 ? "Pagar" : `Pagar ${itens.length} contas`}
+          {receber ? (itens.length === 1 ? "Receber" : `Receber ${itens.length} contas`) : itens.length === 1 ? "Pagar" : `Pagar ${itens.length} contas`}
         </button>
       </div>
     </div>

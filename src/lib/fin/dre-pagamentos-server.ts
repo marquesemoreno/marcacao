@@ -13,10 +13,10 @@ export async function pagamentosPorMes(entidadeId: string, meses: string[]) {
       entidadeId,
       tipo: "BAIXA",
       estorno: { is: null },
-      parcela: { titulo: { natureza: "PAGAR" } },
+      parcela: { titulo: { natureza: { in: ["PAGAR", "RECEBER"] } } },
       dataCaixa: { gte: new Date(`${ordem[0]}-01T00:00:00Z`), lte: new Date(Date.UTC(y, mm, 0)) },
     },
-    select: { dataCaixa: true, jurosCentavos: true, multaCentavos: true, descontoCentavos: true },
+    select: { dataCaixa: true, jurosCentavos: true, multaCentavos: true, descontoCentavos: true, parcela: { select: { titulo: { select: { natureza: true } } } } },
   });
   return new Map(
     meses.map((mes) => [
@@ -24,7 +24,7 @@ export async function pagamentosPorMes(entidadeId: string, meses: string[]) {
       linhasDosPagamentos(
         movs
           .filter((m) => m.dataCaixa.toISOString().slice(0, 7) === mes)
-          .map((m) => ({ jurosCentavos: Number(m.jurosCentavos), multaCentavos: Number(m.multaCentavos), descontoCentavos: Number(m.descontoCentavos) })),
+          .map((m) => ({ natureza: m.parcela?.titulo.natureza, jurosCentavos: Number(m.jurosCentavos), multaCentavos: Number(m.multaCentavos), descontoCentavos: Number(m.descontoCentavos) })),
       ),
     ]),
   );

@@ -135,6 +135,8 @@ export async function getContasPagar(entidadeId?: string, natureza: "PAGAR" | "R
       titulos: titulos.map((t) => {
         const etapa = t.etapa as EtapaPagar;
         const valor = Number(t.valorCentavos);
+        // Conta a receber com recebimento vivo (2e-2): não se corrige nem se cancela; estorna antes.
+        const recebeu = !!pagamentos.porParcela.get(t.parcelas[0]?.id ?? "")?.length;
         return {
           id: t.id,
           descricao: t.descricao,
@@ -165,12 +167,10 @@ export async function getContasPagar(entidadeId?: string, natureza: "PAGAR" | "R
             conta: `${r.conta.codigo} · ${r.conta.nome}`,
           })),
           // A receber: nasce aprovada; por aqui só se corrige em aberto e se cancela.
-          acoes: acoesPossiveis(etapa, ctx.papel, { semEscritorio, socioAprova: alcada.socioAprova }).filter((a) => !receber || a === "cancelar"),
-          editavel: (receber ? etapa === "APROVADO" : etapa === "RASCUNHO" || etapa === "REJEITADO") && (ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio)),
+          acoes: acoesPossiveis(etapa, ctx.papel, { semEscritorio, socioAprova: alcada.socioAprova }).filter((a) => !receber || (a === "cancelar" && !recebeu)),
+          editavel: (receber ? etapa === "APROVADO" && !recebeu : etapa === "RASCUNHO" || etapa === "REJEITADO") && (ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio)),
           precisa2fa: precisa2fa(valor, alcada),
           ...pagamentoDoTitulo(t.parcelas[0], pagamentos, etapa, ctx.papel, semEscritorio),
-          // Receber o dinheiro chega na 2e-2; até lá, nada de botão Pagar na conta a receber.
-          ...(receber ? { podePagar: false } : {}),
         };
       }),
     };
@@ -221,7 +221,8 @@ async function pagamentosDe(entidadeId: string, parcelaIds: string[]): Promise<P
       lista.push({
         id: m.id,
         data: ymd(m.dataCaixa),
-        pagoCentavos: -Number(m.valorCentavos),
+        // Pagamento sai (negativo); recebimento (2e-2) entra (positivo): a tela mostra o valor.
+        pagoCentavos: Math.abs(Number(m.valorCentavos)),
         principalCentavos: Number(m.principalCentavos ?? 0),
         contaBancaria: m.conta.apelido,
         conciliado: m.conciliacoes.length > 0,
@@ -249,6 +250,8 @@ function pagamentoDoTitulo(parcela: { id: string; valorCentavos: bigint } | unde
     podeEstornar: baixas.some((b) => !b.conciliado) && etapa !== "CONCILIADO" && pode("estornar_pagamento", "PAGO"),
   };
 }
+
+const temBaixaViva = async (tituloId: string) => (await prisma.finMovimento.count({ where: { tipo: "BAIXA", estorno: { is: null }, parcela: { tituloId } } })) > 0;
 
 // ───────────── Gravar ─────────────
 
@@ -364,6 +367,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
     anterior = await prisma.finTitulo.findFirst({ where: { id: input.id, entidadeId: ctx.entidadeId, natureza }, select: { etapa: true, versao: true } });
     if (!anterior) return { ok: false, error: "Conta não encontrada." };
     if (receber && anterior.etapa !== "APROVADO") return { ok: false, error: "Só dá para corrigir conta a receber em aberto." };
+    if (receber && (await temBaixaViva(input.id))) return { ok: false, error: "Conta a receber com recebimento: estorne o recebimento antes de corrigir." };
     if (!receber && anterior.etapa !== "RASCUNHO" && anterior.etapa !== "REJEITADO") return { ok: false, error: "Só dá para corrigir conta em rascunho ou rejeitada." };
   }
 
@@ -563,7 +567,8 @@ async function executar(id: string, evento: EventoPagar, extra: { motivo?: strin
   }
   if ((evento === "rejeitar" || evento === "cancelar") && !motivo) return { ok: false, error: "Diga o motivo." };
 
-  const r = transicao({ etapa, evento: ev, papel, ctx: { semEscritorio, socioAprova: alcada.socioAprova, temBaixa: false, userId: ctx.userId } });
+  const temBaixa = ev === "cancelar" && titulo.natureza === "RECEBER" && (await temBaixaViva(id));
+  const r = transicao({ etapa, evento: ev, papel, ctx: { semEscritorio, socioAprova: alcada.socioAprova, temBaixa, userId: ctx.userId } });
   if (!r.ok) return { ok: false, error: r.erro };
 
   // Aprovação por pessoa acima do limite: código do app de verificação, na hora.

@@ -55,3 +55,19 @@ describe("juros, multa e desconto dos pagamentos na DRE (2a)", () => {
     expect(linhasDosPagamentos([pg(0, 0, 700)]).linhas.map((l) => l.contaId)).toEqual(["conecta-baixa:5.6:r"]);
   });
 });
+
+describe("recebimentos de contas a receber na DRE (2e-2)", () => {
+  const rc = (juros: number, multa: number, desconto: number) => ({ natureza: "RECEBER", jurosCentavos: juros, multaCentavos: multa, descontoCentavos: desconto });
+  it("juros e multa recebidos são receita em 5.6; desconto concedido é dedução em 2.3", () => {
+    const r = linhasDosPagamentos([rc(1000, 200, 0), rc(0, 0, 500), { jurosCentavos: 300, multaCentavos: 0, descontoCentavos: 0 }]);
+    expect(r.linhas).toEqual([
+      { contaId: "conecta-baixa:5.1", contaNome: "Juros e multas pagos", tipo: "P", centavos: 300 },
+      { contaId: "conecta-receb:5.6:r", contaNome: "Juros e multas recebidos", tipo: "R", centavos: 1200 },
+      { contaId: "conecta-receb:2.3", contaNome: "Descontos concedidos", tipo: "P", centavos: 500 },
+    ]);
+    const dre = buildDre(r.linhas, r.mapa);
+    expect(dre.naoClassificado.contas).toHaveLength(0);
+    expect(dre.secoes.find((s) => s.codigo === "5")!.centavos).toBe(900);
+    expect(dre.secoes.find((s) => s.codigo === "2")!.centavos).toBe(-500);
+  });
+});
