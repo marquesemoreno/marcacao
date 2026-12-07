@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { AJUDA_FIN } from "./ajuda";
+import { SECOES_FIN } from "./secoes";
 
 /** Ajuda "Como funciona" do Financeiro: toda página escrita vem completa. */
 
-// shortcut: só as páginas já escritas; na fatia C vira SECOES_FIN + "aprovar" (toda aba nova exige ajuda).
-const ESCRITAS = ["inicio", "caixa", "pagar", "receber", "aprovar", "conciliacao", "fluxo", "dre", "cruzamento"] as const;
+// Toda página do menu (e a de aprovar) tem ajuda: aba nova sem texto quebra o CI.
+const ESCRITAS = [...SECOES_FIN, "aprovar"] as const;
 
 describe("ajuda do Financeiro", () => {
   it.each(ESCRITAS)("%s tem resumo, botões explicados e regras", (pagina) => {

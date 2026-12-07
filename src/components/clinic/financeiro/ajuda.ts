@@ -10,7 +10,8 @@ export const AJUDA_COMUM: AjudaPagina["itens"] = [
   { nome: "Buscar (atalho /)", texto: "Procura paciente, telefone ou conversa em todo o painel." },
 ];
 
-export const AJUDA_FIN: Partial<Record<SecaoFin | "aprovar", AjudaPagina>> = {
+/** Record completo: página nova no menu sem ajuda não compila. */
+export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
   inicio: {
     resumo:
       "O painel do dia: o que precisa de atenção no financeiro e quanto vence nos próximos dias. Cada cartão leva à página onde o assunto se resolve. Só a gestão vê o financeiro.",
@@ -192,6 +193,91 @@ export const AJUDA_FIN: Partial<Record<SecaoFin | "aprovar", AjudaPagina>> = {
       "Convênio costuma pagar no mês seguinte: “não entrou” ainda não é calote.",
       "A nota de convênio é ligada pelo nome do tomador; a entrada no banco, pelo nome do convênio na descrição do extrato.",
       "No particular, a nota de pessoa física não guarda o paciente: só o total fecha.",
+    ],
+  },
+
+  precificacao: {
+    resumo:
+      "Quanto sobra de cada procedimento, em cada tabela (particular ou convênio), depois de impostos, repasse, insumos e o custo do tempo de sala, e o menor preço que dá a margem-alvo.",
+    itens: [
+      { nome: "De onde vêm os custos", texto: "Impostos e deduções (% do preço, pela DRE do mês anterior), custos fixos do mês e o custo do minuto de sala (os fixos divididos pelas horas em que as salas ficam abertas)." },
+      { nome: "Novo procedimento", texto: "Cadastra o procedimento: nome, tempo de sala (min), insumos (R$), margem-alvo (%), repasse ao médico (% do preço e/ou valor fixo) e o preço em cada tabela." },
+      { nome: "+ outra tabela e Tirar", texto: "Acrescentam ou tiram um preço (Particular ou o nome do convênio)." },
+      { nome: "Editar", texto: "Muda o procedimento e os preços." },
+      { nome: "Tabela de procedimentos", texto: "Por tabela: preço, impostos, repasse, insumos, sala, o que sobra e a margem de contribuição. “abaixo do mínimo” avisa preço que não paga a margem-alvo." },
+    ],
+    regras: [
+      "Sala ociosa encarece cada procedimento: o custo da sala divide os fixos pelo tempo aberto.",
+      "Repasse e insumos vêm da ficha de cada procedimento.",
+      "Comece pelos procedimentos que mais aparecem na agenda.",
+    ],
+  },
+
+  balanco: {
+    resumo:
+      "O que a empresa tem e o que deve hoje (balanço gerencial): bancos, contas a receber e a pagar, imobilizado depreciado e as linhas que o sistema não sabe. O patrimônio líquido fecha a diferença.",
+    itens: [
+      { nome: "Ativo e Passivo + patrimônio líquido", texto: "Saldo dos bancos no Conecta, contas a receber e a pagar do sistema da clínica, contas a pagar aprovadas no Conecta, o imobilizado e as linhas informadas." },
+      { nome: "Novo bem", texto: "Cadastra um bem do imobilizado: descrição, categoria, valor, data da compra, vida útil (meses), valor residual e, se for o caso, a data em que foi vendido ou descartado." },
+      { nome: "Nova linha", texto: "Informa o que o sistema não sabe: empréstimos, financiamentos, impostos parcelados, estoque, capital social. Grupo, descrição e saldo." },
+      { nome: "Editar e Apagar", texto: "Mudam ou tiram um bem ou uma linha informada." },
+    ],
+    regras: [
+      "Depreciação linear, a partir do mês seguinte à compra, até o valor residual.",
+      "Atualize o saldo das linhas informadas no fechamento de cada mês.",
+    ],
+  },
+
+  notas: {
+    resumo:
+      "Confere as notas fiscais de serviço emitidas, nota a nota, pela tabela oficial da data de cada uma: grupo IBS/CBS, CST, classificação tributária e valores recalculados.",
+    itens: [
+      { nome: "Enviar XML das notas", texto: "Envia os XMLs das NFS-e (padrão nacional). Pode mandar vários de uma vez." },
+      { nome: "Resumo", texto: "Quantas notas foram lidas, quantas têm erro ou risco, quantas saíram sem o grupo IBS/CBS e quanto foi pago a mais pela classificação." },
+      { nome: "Tabela de notas", texto: "Nota, tomador, serviço, valor, CBS + IBS e a situação: o achado explicado em português ou “✓ Sem achado”." },
+    ],
+    regras: [
+      "CPF e nome do paciente não são guardados.",
+      "Serviço de saúde tem 60% de redução (200029); nota com outra classificação paga imposto a mais.",
+      "Fora do Simples, a nota de 2026 já deve trazer o grupo IBS/CBS.",
+    ],
+  },
+
+  fiscal: {
+    resumo:
+      "A ficha fiscal de cada serviço da clínica pela reforma tributária: código NBS, item da lista do ISS e classificação tributária (cClassTrib). Ficha errada faz a clínica pagar a mais ou correr risco de autuação.",
+    itens: [
+      { nome: "Resumo", texto: "Quantos serviços estão conferidos sem problema, pagando a mais, com risco de autuação, com outros ajustes e sem ficha." },
+      { nome: "NBS, Item do ISS e cClassTrib", texto: "Os três campos de cada serviço. A sugestão aparece embaixo, com o motivo (ex.: nome parece consulta / clínica médica)." },
+      { nome: "Usar sugestões", texto: "Preenche na tela, de uma vez, as fichas vazias com as sugestões. Ainda é preciso clicar em Salvar e marcar conferido." },
+      { nome: "Salvar e marcar conferido", texto: "Grava as fichas e marca como conferidas." },
+    ],
+    regras: [
+      "Serviço de saúde tem 60% de redução (cClassTrib 200029); cadastrado com outro código, a clínica paga a mais.",
+      "Os serviços vêm do cadastro de procedimentos da clínica.",
+      "A sugestão é um ponto de partida: confirme com o contador.",
+    ],
+  },
+
+  cadastros: {
+    resumo:
+      "A base do financeiro: regime tributário, centros de custo, contas bancárias, contrapartes, plano de contas, rateio padrão e contas obrigatórias. O que se cadastra aqui aparece pronto nas outras páginas.",
+    itens: [
+      { nome: "Regime tributário", texto: "Define o cálculo de IRPJ/CSLL na DRE e a conferência das notas fiscais. Confirme com o contador." },
+      { nome: "Centros de custo › Novo centro, + dentro, Renomear, Desativar", texto: "Árvore empresa → filial → setor; o total de uma filial soma os setores. Centro não se apaga, fica inativo." },
+      { nome: "Filiais com CNPJ próprio › Nova filial", texto: "Aparece com escritório de BPO ou quando já há filial: cada filial com CNPJ tem banco e fechamento próprios e usa o plano de contas da matriz." },
+      { nome: "Contas bancárias e caixas › Nova conta", texto: "Conta corrente, poupança, caixa físico, maquininha, aplicação ou cartão de crédito. Cada uma vira um extrato a conciliar; o saldo inicial é o da data em que o controle começa. Conta corrente pode ter limite e taxa do cheque especial; cartão tem dia de fechamento, de vencimento e a conta que paga." },
+      { nome: "Contrapartes › Nova contraparte", texto: "Fornecedores, convênios, clientes, órgãos públicos, sócios e funcionários. Conta e centro padrão já vêm preenchidos na conta a pagar." },
+      { nome: "Papéis das contas do plano", texto: "Dizem às automações (imposto do mês, retenções, tarifas) qual conta usar. Papel sem conta deixa a automação daquele item parada." },
+      { nome: "Plano de contas › Nova conta e Editar", texto: "Contas em grupos que montam a DRE: crie contas dentro dos grupos, ajuste nomes e palavras-chave, desative a que não usa." },
+      { nome: "Rateio padrão por conta", texto: "Ex.: energia 70% Filial Centro e 30% Filial Sul. Ao escolher a conta numa conta a pagar, as linhas vêm prontas. + Rateio padrão cria; Remover tira." },
+      { nome: "Contas obrigatórias › Nova conta obrigatória", texto: "O que todo mês tem de aparecer, com o valor médio. Se faltar, o Início avisa e a DRE pode ser vista arbitrada." },
+      { nome: "Editar", texto: "Muda o cadastro escolhido." },
+    ],
+    regras: [
+      "CPF de contraparte fica cifrado: na tela aparecem só os 2 últimos dígitos.",
+      "Os códigos do plano não mudam; conta desativada continua nos relatórios. Conta com lançamento não muda de grupo nem de tipo de fluxo.",
+      "Com escritório de BPO, o escritório pode travar os cadastros para a gestão.",
     ],
   },
 };
