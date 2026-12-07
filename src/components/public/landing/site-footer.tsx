@@ -3,10 +3,10 @@ import { Mail, ShieldCheck } from "lucide-react";
 import { DEMO_PATH, LOGIN_PATH, salesWhatsappUrl } from "@/lib/site-links";
 
 const productLinks = [
-  { label: "Atendimento omnichannel", href: "/#atendimento" },
+  { label: "Chat, confirmação e CRM", href: "/#produto" },
   { label: "Recepção, senhas e TV", href: "/#recepcao" },
-  { label: "IA e marketing", href: "/#ia" },
-  { label: "Financeiro e BPO", href: "/#financeiro" },
+  { label: "Implantação e jornada do paciente", href: "/#implantacao" },
+  { label: "Planos", href: "/#planos" },
 ];
 
 const legalLinks = [
@@ -25,7 +25,7 @@ export function SiteFooter() {
             Conecta <span className="text-emerald-400">Saúde</span>
           </span>
           <p className="max-w-sm text-sm leading-relaxed">
-            CRM de atendimento omnichannel, automação com IA, gestão de recepção e financeiro para clínicas e consultórios.
+            CRM de atendimento com WhatsApp e Instagram, IA e gestão de recepção para clínicas e consultórios.
           </p>
           <a href="mailto:suporte@tivdc.com.br" className="inline-flex items-center gap-2 text-sm hover:text-white">
             <Mail className="size-4 text-emerald-400" /> suporte@tivdc.com.br
@@ -62,7 +62,7 @@ export function SiteFooter() {
           ))}
         </div>
       </div>
-      <div className="border-t border-slate-800">
+      <div className="bg-slate-950/40">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs sm:flex-row sm:px-6">
           <p>© {new Date().getFullYear()} Conecta Saúde. Todos os direitos reservados.</p>
           <p>

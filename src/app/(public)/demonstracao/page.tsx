@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { BarChart3, MessageCircle, Ticket } from "lucide-react";
 import { PartnerLeadForm } from "@/components/public/partner-lead-form";
 import { salesWhatsappUrl } from "@/lib/site-links";
@@ -12,7 +13,7 @@ export const metadata = {
 const highlights = [
   { icon: MessageCircle, text: "Chat de WhatsApp e Instagram para a equipe toda" },
   { icon: Ticket, text: "Recepção com confirmações, senhas e painel na TV" },
-  { icon: BarChart3, text: "Relatórios, disparos e financeiro da clínica" },
+  { icon: BarChart3, text: "Relatórios, disparos e a origem de cada paciente" },
 ];
 
 export default function DemoRequestPage() {
@@ -20,12 +21,11 @@ export default function DemoRequestPage() {
     <main className="bg-slate-100 dark:bg-slate-950">
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-2">
         <div className="flex flex-col gap-5">
-          <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">Demonstração gratuita</p>
           <h1 className="text-4xl font-semibold tracking-tight text-slate-900 text-balance dark:text-slate-100">
             Veja o Conecta Saúde com a rotina da sua clínica.
           </h1>
           <p className="text-base leading-relaxed text-slate-600 dark:text-slate-400">
-            Conte um pouco sobre a clínica. Um especialista entra em contato pelo WhatsApp ou e-mail para marcar uma
+            A demonstração é gratuita. Conte um pouco sobre a clínica: um especialista entra em contato pelo WhatsApp ou e-mail para marcar uma
             conversa de 30 minutos.
           </p>
           <ul className="flex flex-col gap-3">
@@ -38,11 +38,19 @@ export default function DemoRequestPage() {
               </li>
             ))}
           </ul>
+          <Image
+            src="/site/img/hero-poster.webp"
+            width={1280}
+            height={720}
+            alt="Chat do Conecta Saúde com a fila de conversas e a ficha do paciente"
+            sizes="(min-width: 1024px) 560px, 100vw"
+            className="w-full rounded-[1.25rem] bg-slate-900 shadow-xl shadow-slate-900/15"
+          />
           <a
             href={salesWhatsappUrl("demonstracao")}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-sm font-semibold text-emerald-700 underline-offset-4 hover:underline dark:text-emerald-400"
+            className="w-fit rounded text-sm font-semibold text-emerald-700 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:text-emerald-400"
           >
             Prefere falar agora? Fale com um especialista no WhatsApp
           </a>

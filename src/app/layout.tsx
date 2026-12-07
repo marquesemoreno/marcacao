@@ -23,21 +23,23 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://conectasaudevc.com.br"),
   title: "Conecta Saúde | CRM de atendimento, IA e gestão para clínicas",
   description:
-    "WhatsApp, Instagram, IA, recepção com senhas e TV, disparos e financeiro/BPO em uma só plataforma para clínicas e consultórios.",
+    "WhatsApp oficial, Instagram, IA, confirmação de consultas, senhas e painel na TV em uma só plataforma para clínicas e consultórios.",
   openGraph: {
     title: "Conecta Saúde | CRM de atendimento, IA e gestão para clínicas",
     description:
-      "WhatsApp, Instagram, IA, recepção com senhas e TV, disparos e financeiro/BPO em uma só plataforma para clínicas e consultórios.",
+      "WhatsApp oficial, Instagram, IA, confirmação de consultas, senhas e painel na TV em uma só plataforma para clínicas e consultórios.",
     url: "https://conectasaudevc.com.br",
     siteName: "Conecta Saúde",
     locale: "pt_BR",
     type: "website",
+    images: [{ url: "/site/img/og.jpg", width: 1200, height: 630, alt: "Chat do Conecta Saúde com conversas de WhatsApp e Instagram" }],
   },
   twitter: {
     card: "summary_large_image",
+    images: ["/site/img/og.jpg"],
     title: "Conecta Saúde | CRM de atendimento, IA e gestão para clínicas",
     description:
-      "WhatsApp, Instagram, IA, recepção com senhas e TV, disparos e financeiro/BPO em uma só plataforma para clínicas e consultórios.",
+      "WhatsApp oficial, Instagram, IA, confirmação de consultas, senhas e painel na TV em uma só plataforma para clínicas e consultórios.",
   },
 };
 
