@@ -72,6 +72,7 @@ export function ContasPagarEditor({
     return c;
   }, [dados.titulos]);
   const reembolsos = dados.titulos.filter((t) => t.reembolsoContraparteId && t.etapa !== "CANCELADO");
+  const receber = dados.natureza === "RECEBER";
   const lista = filtro === "REEMBOLSO" ? reembolsos : dados.titulos.filter((t) => (filtro ? t.etapa === filtro : t.etapa !== "CANCELADO"));
   // Pagar em lote (B4): marca as contas aprovadas e paga de uma vez.
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -118,15 +119,20 @@ export function ContasPagarEditor({
       <section className={card}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <h3 className="text-base font-semibold">Contas a pagar</h3>
+            <h3 className="text-base font-semibold">{receber ? "Contas a receber" : "Contas a pagar"}</h3>
             <p className="max-w-2xl text-xs text-slate-500 dark:text-slate-400">
               Cada conta tem rateio por percentual ou valor (os centavos fecham sempre) e pode ter a competência dividida em meses — o IPTU anual entra 1/12
-              por mês na DRE, pago à vista ou não. {dados.semEscritorio ? "A gestão lança e já aprova." : "O escritório lança; a gestão aprova."}
+              por mês na DRE, pago à vista ou não.{" "}
+              {receber
+                ? "Aqui entra só a receita que o sistema da clínica não traz (aluguel de sala, venda, repasse): a conta nasce a receber, sem aprovação."
+                : dados.semEscritorio
+                  ? "A gestão lança e já aprova."
+                  : "O escritório lança; a gestão aprova."}
             </p>
           </div>
           {dados.podeLancar && (
             <button type="button" className={botao} onClick={() => setForm("novo")}>
-              <Plus className="h-4 w-4" aria-hidden /> Nova conta a pagar
+              <Plus className="h-4 w-4" aria-hidden /> {receber ? "Nova conta a receber" : "Nova conta a pagar"}
             </button>
           )}
         </div>
@@ -192,7 +198,7 @@ export function ContasPagarEditor({
             .filter((e) => contagem[e])
             .map((e) => (
               <Chip key={e} ativo={filtro === e} onClick={() => setFiltro(e)}>
-                {ROTULO_ETAPA[e]} ({contagem[e]})
+                {rotuloEtapa(e, receber)} ({contagem[e]})
               </Chip>
             ))}
           {reembolsos.length > 0 && (
@@ -238,6 +244,7 @@ export function ContasPagarEditor({
                     colunaPagar={colunaPagar}
                     marcado={sel.has(t.id)}
                     alternar={() => alternar(t.id)}
+                    receber={receber}
                   />
                 ))}
               </tbody>
@@ -247,10 +254,13 @@ export function ContasPagarEditor({
       </section>
       )}
       {modo !== "caixa" && recorrentes && <Recorrentes series={recorrentes.series} podeParar={recorrentes.podeParar} entidadeId={entidadeId} />}
-      {modo !== "caixa" && <AlcadaCard dados={dados} entidadeId={entidadeId} />}
+      {modo !== "caixa" && !receber && <AlcadaCard dados={dados} entidadeId={entidadeId} />}
     </div>
   );
 }
+
+/** Na conta a receber, "aprovada" quer dizer "a receber". */
+const rotuloEtapa = (e: EtapaPagar, receber?: boolean) => (receber && e === "APROVADO" ? "A receber" : ROTULO_ETAPA[e]);
 
 function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -273,6 +283,7 @@ function LinhaTitulo({
   colunaPagar,
   marcado,
   alternar,
+  receber,
 }: {
   t: Titulo;
   entidadeId?: string;
@@ -281,6 +292,7 @@ function LinhaTitulo({
   colunaPagar: boolean;
   marcado: boolean;
   alternar: () => void;
+  receber?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -337,7 +349,7 @@ function LinhaTitulo({
           {t.repeticao && <span className="ml-2 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-normal text-slate-600 dark:bg-slate-800 dark:text-slate-300">repete · {t.repeticao}º mês</span>}
         </div>
         <div className="text-xs text-slate-500">
-          {[t.contraparte, t.documentoNumero && `doc. ${t.documentoNumero}`].filter(Boolean).join(" · ") || "sem fornecedor"}
+          {[t.contraparte, t.documentoNumero && `doc. ${t.documentoNumero}`].filter(Boolean).join(" · ") || (receber ? "sem cliente" : "sem fornecedor")}
           {t.rateios.length > 1 && ` · rateio em ${t.rateios.length}`}
         </div>
         {t.etapa === "REJEITADO" && t.rejeitadoMotivo && <div className="text-xs text-rose-700 dark:text-rose-400">Rejeitada: {t.rejeitadoMotivo}</div>}
@@ -359,7 +371,7 @@ function LinhaTitulo({
         ))}
       </td>
       <td className="py-2 pr-3">
-        <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] ${TOM[t.etapa]}`}>{ROTULO_ETAPA[t.etapa]}</span>
+        <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] ${TOM[t.etapa]}`}>{rotuloEtapa(t.etapa, receber)}</span>
         {t.aprovacaoRegra === "ALCADA" && <div className="mt-0.5 text-[11px] text-slate-500">pela alçada</div>}
       </td>
       <td className="py-2 text-right whitespace-nowrap">
@@ -395,12 +407,13 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
   const [pending, start] = useTransition();
   // Conta nova a partir de documento da caixa: vem com o que foi lido (B3).
   const sug = !inicial ? (documento?.sugestao ?? null) : null;
+  const receber = dados.natureza === "RECEBER";
   const [descricao, setDescricao] = useState(inicial?.descricao ?? sug?.descricao ?? "");
   const [contraparteId, setContraparteId] = useState(inicial?.contraparteId ?? sug?.contraparteId ?? "");
   const [doc, setDoc] = useState(inicial?.documentoNumero ?? sug?.documentoNumero ?? "");
   const [emissao, setEmissao] = useState(inicial?.dataEmissao ?? sug?.emissao ?? hoje());
   const [vencimento, setVencimento] = useState(inicial?.vencimento ?? sug?.vencimento ?? hoje());
-  const [forma, setForma] = useState(inicial?.forma ?? (sug ? (sug.forma ?? "PIX") : "BOLETO"));
+  const [forma, setForma] = useState(inicial?.forma ?? (sug ? (sug.forma ?? "PIX") : receber ? "PIX" : "BOLETO"));
   // Forma escolhida à mão (ou lida do documento) não é trocada pela padrão do contato (2b).
   const [formaMexida, setFormaMexida] = useState(!!sug);
   const [reembolsoId, setReembolsoId] = useState(inicial?.reembolsoContraparteId ?? "");
@@ -419,9 +432,9 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
   const [pagoData, setPagoData] = useState(hoje());
   const [pagoConta, setPagoConta] = useState(dados.contasBancarias[0]?.id ?? "");
   const [pagoTxt, setPagoTxt] = useState("");
-  const cartao = forma === "CARTAO_CREDITO" ? cartoesAtivos.find((c) => c.id === cartaoId) : undefined;
+  const cartao = !receber && forma === "CARTAO_CREDITO" ? cartoesAtivos.find((c) => c.id === cartaoId) : undefined;
   const venc = cartao ? (vencimentoFatura(emissao, cartao.fechamentoDia!, cartao.vencimentoDia!) ?? vencimento) : vencimento;
-  const podeJaPago = !inicial && !cartao && dados.pagamentoDisponivel && dados.contasBancarias.length > 0;
+  const podeJaPago = !inicial && !cartao && !receber && dados.pagamentoDisponivel && dados.contasBancarias.length > 0;
   const repeticao = repetir && repetirAte ? datasRecorrencia({ vencimento: venc, emissao, competencia, ate: repetirAte }) : null;
   const [linhas, setLinhas] = useState<Linha[]>(
     inicial?.rateios.length
@@ -448,7 +461,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
   const muda = (i: number, p: Partial<Linha>) => setLinhas((ls) => ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
   // Conta nova com uma linha ainda sem conta: sugere pela descrição e pelo fornecedor; só aplica no clique.
   const fornecedorNome = dados.contrapartes.find((c) => c.id === contraparteId)?.nome ?? "";
-  const codigoSugerido = !inicial && linhas.length === 1 && !linhas[0].contaId ? suggestChartCode(`${descricao} ${fornecedorNome}`, "P", dados.contas) : null;
+  const codigoSugerido = !inicial && linhas.length === 1 && !linhas[0].contaId ? suggestChartCode(`${descricao} ${fornecedorNome}`, receber ? "R" : "P", dados.contas) : null;
   const sugerida = codigoSugerido ? dados.contas.find((c) => c.codigo === codigoSugerido) : undefined;
   /** Ao escolher a conta da 1ª linha, o rateio padrão dela vem pronto (energia 70/30). */
   const escolherConta = (i: number, contaId: string) => {
@@ -493,6 +506,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
       descricao,
       contraparteId: contraparteId || null,
       reembolsoContraparteId: reembolsoId || null,
+      natureza: dados.natureza,
       documentoNumero: doc || null,
       dataEmissao: emissao,
       vencimento: venc,
@@ -523,7 +537,13 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
       if (!r.ok) return void toast.error(r.error);
       const n = repeticao?.ok ? repeticao.datas.length : 1;
       toast.success(
-        inicial
+        receber
+          ? inicial
+            ? "Conta a receber corrigida."
+            : n > 1
+              ? `${n} contas a receber lançadas, uma por mês.`
+              : "Conta a receber lançada."
+          : inicial
           ? "Conta corrigida (em rascunho)."
           : n > 1
             ? `${n} contas lançadas em rascunho, uma por mês. Use Enviar em cada uma para seguir à aprovação.`
@@ -556,7 +576,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
         <Rotulo texto="Descrição" className="sm:col-span-2">
           <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Energia — dezembro" className={campo} required />
         </Rotulo>
-        <Rotulo texto="Fornecedor">
+        <Rotulo texto={receber ? "Cliente" : "Fornecedor"}>
           <select value={contraparteId} onChange={(e) => escolherContato(e.target.value)} className={campo}>
             <option value="">—</option>
             {dados.contrapartes.map((c) => (
@@ -594,7 +614,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
             ))}
           </select>
         </Rotulo>
-        {forma === "CARTAO_CREDITO" && (cartoesAtivos.length > 0 || cartaoId) && (
+        {!receber && forma === "CARTAO_CREDITO" && (cartoesAtivos.length > 0 || cartaoId) && (
           <Rotulo texto="Cartão">
             <select value={cartaoId} onChange={(e) => setCartaoId(e.target.value)} className={campo}>
               <option value="">— não é cartão da empresa</option>
@@ -606,7 +626,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
             </select>
           </Rotulo>
         )}
-        {(dados.reembolsaveis.length > 0 || reembolsoId) && (
+        {!receber && (dados.reembolsaveis.length > 0 || reembolsoId) && (
           <Rotulo texto="Paga por (reembolsar a)">
             <select
               value={reembolsoId}
@@ -626,7 +646,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
             </select>
           </Rotulo>
         )}
-        {forma === "BOLETO" && (
+        {forma === "BOLETO" && !receber && (
           <Rotulo texto="Linha digitável (opcional)" className="sm:col-span-4">
             <input value={linhaDig} onChange={(e) => setLinhaDig(e.target.value)} inputMode="numeric" className={campo} />
           </Rotulo>
@@ -793,7 +813,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
       <div className="flex items-center gap-3">
         <button type="submit" disabled={pending || !previa?.ok} className={botao}>
           {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          {inicial ? "Salvar correção" : jaPago && podeJaPago ? "Lançar e registrar o pagamento" : "Lançar em rascunho"}
+          {inicial ? "Salvar correção" : jaPago && podeJaPago ? "Lançar e registrar o pagamento" : receber ? "Lançar a receber" : "Lançar em rascunho"}
         </button>
         <button type="button" className={link} onClick={fechar}>
           Cancelar

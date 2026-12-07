@@ -11,7 +11,8 @@ const m = vi.hoisted(() => {
       finContraparte: { ...vazio(), findFirst: vi.fn() },
       finRateioModelo: vazio(),
       finAlcada: vazio(),
-      finTitulo: vazio(),
+      finTitulo: { ...vazio(), findFirst: vi.fn() },
+      finMapeamentoConta: vazio(),
       finContaBancaria: { ...vazio(), findFirst: vi.fn() },
       finMovimento: vazio(),
     },
@@ -30,7 +31,7 @@ vi.mock("@/actions/fin-conciliacao", () => ({ registrarBaixas: vi.fn() }));
 vi.mock("@/lib/fin/fin-access", () => ({ resolveFinEntidade: m.resolveFinEntidade }));
 vi.mock("@/lib/fin/plano-entidade", () => ({ planoDe: m.planoDe }));
 
-import { getContasPagar, lancarJaPago, salvarTitulo } from "./fin-titulos";
+import { acaoTitulo, getContasPagar, lancarJaPago, salvarTitulo } from "./fin-titulos";
 
 beforeEach(() => {
   m.resolveFinEntidade.mockResolvedValue({ entidadeId: "filial", userId: "u1", clinicId: "c1", escritorioId: null, viaBpo: false, papel: "GESTOR" });
@@ -184,5 +185,79 @@ describe("cartão de crédito (2d)", () => {
     expect(r).toMatchObject({ cartoes: [{ id: "cc", apelido: "Visa", ativo: true, fechamentoDia: 5, vencimentoDia: 12, contaPagamentoId: "b1" }], titulos: [{ id: "t1", cartaoId: "cc" }] });
     expect(m.prisma.finTitulo.findMany.mock.calls[0][0].include.parcelas.select).toMatchObject({ cartaoId: true });
     m.prisma.finContaBancaria.findMany.mockReset().mockResolvedValue([]);
+  });
+});
+
+describe("contas a receber próprias (2e-1)", () => {
+  const RECEITA = { id: "a", codigo: "1.7", grupoDre: "RECEITA_BRUTA" };
+  const REC = { ...INPUT, natureza: "RECEBER" as const, descricao: "Aluguel de sala" };
+  beforeEach(() => {
+    prepararSalvar();
+    m.prisma.finPlanoConta.findMany.mockResolvedValue([RECEITA]);
+    m.prisma.finMapeamentoConta.findMany.mockResolvedValue([{ planoCodigo: "1.1" }]);
+    m.prisma.finTitulo.findFirst.mockReset();
+    m.prisma.finTitulo.findMany.mockClear();
+    m.prisma.finMapeamentoConta.findMany.mockClear();
+  });
+
+  it("nasce a receber (aprovada), sem passar por aprovação", async () => {
+    expect(await salvarTitulo(REC)).toEqual({ ok: true, id: "t1" });
+    expect(tx.finTitulo.create.mock.calls[0][0].data).toMatchObject({ natureza: "RECEBER", etapa: "APROVADO" });
+    expect(tx.finEvento.create.mock.calls[0][0].data).toMatchObject({ evento: "criar", para: "APROVADO" });
+    expect(m.prisma.finMapeamentoConta.findMany.mock.calls[0][0].where).toEqual({ entidadeId: "filial", origem: "ERP", planoCodigo: { not: null } });
+  });
+
+  it("conta a pagar continua nascendo em rascunho e não olha o ERP", async () => {
+    expect(await salvarTitulo(INPUT)).toEqual({ ok: true, id: "t1" });
+    expect(tx.finTitulo.create.mock.calls[0][0].data).toMatchObject({ natureza: "PAGAR", etapa: "RASCUNHO" });
+    expect(m.prisma.finMapeamentoConta.findMany).not.toHaveBeenCalled();
+  });
+
+  it("recusa conta de despesa e conta que já vem do ERP", async () => {
+    m.prisma.finPlanoConta.findMany.mockResolvedValue([{ id: "a", codigo: "4.2.01", grupoDre: "DESPESA_OCUPACAO" }]);
+    expect(await salvarTitulo(REC)).toEqual({ ok: false, error: "Conta a receber só em conta de receita (grupos 1, 5 ou 7 do plano)." });
+    m.prisma.finPlanoConta.findMany.mockResolvedValue([{ id: "a", codigo: "1.1", grupoDre: "RECEITA_BRUTA" }]);
+    expect(await salvarTitulo(REC)).toEqual({ ok: false, error: "Esta receita já vem do sistema da clínica (ERP): lançar aqui contaria em dobro." });
+    expect(tx.finTitulo.create).not.toHaveBeenCalled();
+  });
+
+  it("não usa cartão, reembolso nem documento da caixa", async () => {
+    const erro = { ok: false, error: "Conta a receber não usa cartão, reembolso nem documento da caixa." };
+    expect(await salvarTitulo({ ...REC, cartaoId: "cc" })).toEqual(erro);
+    expect(await salvarTitulo({ ...REC, reembolsoContraparteId: "ana" })).toEqual(erro);
+    expect(await salvarTitulo({ ...REC, documentoId: "d1" })).toEqual(erro);
+  });
+
+  it("corrige a conta a receber em aberto e ela continua a receber", async () => {
+    m.prisma.finTitulo.findFirst.mockResolvedValue({ etapa: "APROVADO", versao: 3 });
+    tx.finTitulo.updateMany.mockResolvedValue({ count: 1 });
+    expect(await salvarTitulo({ ...REC, id: "t9" })).toEqual({ ok: true, id: "t9" });
+    expect(m.prisma.finTitulo.findFirst.mock.calls[0][0].where).toEqual({ id: "t9", entidadeId: "filial", natureza: "RECEBER" });
+    expect(tx.finTitulo.updateMany.mock.calls[0][0].data).toMatchObject({ etapa: "APROVADO" });
+  });
+
+  it("cancelada ou recebida não se corrige", async () => {
+    m.prisma.finTitulo.findFirst.mockResolvedValue({ etapa: "CANCELADO", versao: 3 });
+    expect(await salvarTitulo({ ...REC, id: "t9" })).toEqual({ ok: false, error: "Só dá para corrigir conta a receber em aberto." });
+  });
+
+  it("na conta a receber, a única ação por aqui é cancelar", async () => {
+    m.prisma.finTitulo.findFirst.mockResolvedValue({ id: "t9", natureza: "RECEBER", etapa: "APROVADO", versao: 1, valorCentavos: BigInt(100), contraparteId: null, descricao: "x" });
+    expect(await acaoTitulo("t9", "pagar")).toEqual({ ok: false, error: "Conta a receber: por aqui, só cancelar." });
+  });
+
+  it("não se lança já recebida (o recebimento vem na próxima etapa)", async () => {
+    expect(await lancarJaPago(REC, { data: "2026-12-07", contaBancariaId: "b1", pagoCentavos: 18000 })).toEqual({ ok: false, error: "Conta a receber não se lança já recebida." });
+  });
+
+  it("a tela de receber lista só contas a receber, só contas do plano que aceitam e só a ação cancelar", async () => {
+    m.prisma.finPlanoConta.findMany.mockResolvedValue([RECEITA, { id: "b", codigo: "1.1", grupoDre: "RECEITA_BRUTA" }, { id: "c", codigo: "4.2.01", grupoDre: "DESPESA_OCUPACAO" }].map((c) => ({ ...c, nome: c.codigo, palavrasChave: [] })));
+    m.prisma.finTitulo.findMany.mockResolvedValue([
+      { id: "t1", descricao: "Aluguel", contraparteId: null, contraparte: null, reembolsoContraparteId: null, reembolso: null, documentoNumero: null, dataEmissao: new Date("2026-12-07T00:00:00Z"), dataCompetencia: new Date("2026-12-01T00:00:00Z"), apropriacaoMeses: 1, valorCentavos: BigInt(5000), etapa: "APROVADO", origem: "CONECTA", origemId: null, parcelas: [{ id: "p1", vencimento: new Date("2026-12-20T00:00:00Z"), forma: "PIX", linhaDigitavel: null, valorCentavos: BigInt(5000), cartaoId: null }], rateios: [] },
+    ]);
+    const r = await getContasPagar(undefined, "RECEBER");
+    expect(m.prisma.finTitulo.findMany.mock.calls[0][0].where).toEqual({ entidadeId: "filial", natureza: "RECEBER" });
+    expect(r).toMatchObject({ contas: [{ id: "a" }], natureza: "RECEBER", titulos: [{ id: "t1", acoes: ["cancelar"], editavel: true, podePagar: false }] });
+    expect(r.ok && r.contas).toHaveLength(1);
   });
 });

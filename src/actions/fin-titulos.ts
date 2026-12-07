@@ -19,6 +19,7 @@ import { chaveRecorrencia, datasRecorrencia, lerChaveRecorrencia, ORIGEM_RECORRE
 import { planoDe } from "@/lib/fin/plano-entidade";
 import type { DreGroup } from "@/lib/fin/chart-of-accounts";
 import { vencimentoFatura } from "@/lib/fin/cartao";
+import { contaParaReceber } from "@/lib/fin/receber";
 
 /** Contas a pagar (B2): título com rateio por % ou valor e competência dividida em meses,
  * etapas pela regra pura de workflow.ts, alçada por entidade e o histórico em fin_eventos. */
@@ -64,7 +65,14 @@ async function alcadaDe(entidadeId: string): Promise<Alcada> {
 export type ContasPagarData = Awaited<ReturnType<typeof getContasPagar>>;
 
 /** Tudo o que a aba Contas a pagar mostra. */
-export async function getContasPagar(entidadeId?: string) {
+/** Códigos do plano que já recebem receita do ERP pela ponte (2e: conta a receber própria não entra neles). */
+async function codigosErp(entidadeId: string) {
+  const m = await prisma.finMapeamentoConta.findMany({ where: { entidadeId, origem: "ERP", planoCodigo: { not: null } }, select: { planoCodigo: true } });
+  return m.map((x) => x.planoCodigo!);
+}
+
+/** natureza RECEBER (2e-1): a mesma tela para as contas a receber próprias. */
+export async function getContasPagar(entidadeId?: string, natureza: "PAGAR" | "RECEBER" = "PAGAR") {
   const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
   try {
     const [plano, centros, contrapartes, modelos, alcada, titulos, cartoes] = await Promise.all([
@@ -78,7 +86,7 @@ export async function getContasPagar(entidadeId?: string) {
       prisma.finRateioModelo.findMany({ where: { entidadeId: ctx.entidadeId, ativo: true, contaId: { not: null } }, select: { contaId: true, linhas: true } }),
       alcadaDe(ctx.entidadeId),
       prisma.finTitulo.findMany({
-        where: { entidadeId: ctx.entidadeId, natureza: "PAGAR" },
+        where: { entidadeId: ctx.entidadeId, natureza },
         orderBy: [{ createdAt: "desc" }],
         take: 300,
         include: {
@@ -99,13 +107,18 @@ export async function getContasPagar(entidadeId?: string) {
     const pagamentos = await pagamentosDe(ctx.entidadeId, titulos.flatMap((t) => t.parcelas.map((p) => p.id)));
     // O plano que vale (o da empresa, o da matriz ou o modelo) já veio pelo planoDe.
     // grupoDre/palavrasChave: a tela sugere a conta pela descrição e pelo fornecedor (1c-2).
-    const contas = plano.map(({ id, codigo, nome, grupoDre, palavrasChave }) => ({ id, codigo, nome, grupoDre: grupoDre as DreGroup, palavrasChave, aceitaLancamento: true }));
+    const receber = natureza === "RECEBER";
+    const erp = receber ? await codigosErp(ctx.entidadeId) : [];
+    const contas = plano
+      .filter((c) => !receber || contaParaReceber(c, erp).ok)
+      .map(({ id, codigo, nome, grupoDre, palavrasChave }) => ({ id, codigo, nome, grupoDre: grupoDre as DreGroup, palavrasChave, aceitaLancamento: true }));
     const arvore = arvoreCentros(centros.map((c) => ({ ...c, tipo: c.tipo as TipoCentro })));
     const semEscritorio = !ctx.escritorioId;
     const contasAtivas = new Set(contas.map((c) => c.id));
     const centrosAtivos = new Set(arvore.filter((c) => c.ativo).map((c) => c.id));
     return {
       ok: true as const,
+      natureza,
       papel: ctx.papel,
       semEscritorio,
       podeLancar: ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio),
@@ -151,10 +164,13 @@ export async function getContasPagar(entidadeId?: string) {
             valorCentavos: Number(r.valorCentavos),
             conta: `${r.conta.codigo} · ${r.conta.nome}`,
           })),
-          acoes: acoesPossiveis(etapa, ctx.papel, { semEscritorio, socioAprova: alcada.socioAprova }),
-          editavel: (etapa === "RASCUNHO" || etapa === "REJEITADO") && (ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio)),
+          // A receber: nasce aprovada; por aqui só se corrige em aberto e se cancela.
+          acoes: acoesPossiveis(etapa, ctx.papel, { semEscritorio, socioAprova: alcada.socioAprova }).filter((a) => !receber || a === "cancelar"),
+          editavel: (receber ? etapa === "APROVADO" : etapa === "RASCUNHO" || etapa === "REJEITADO") && (ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio)),
           precisa2fa: precisa2fa(valor, alcada),
           ...pagamentoDoTitulo(t.parcelas[0], pagamentos, etapa, ctx.papel, semEscritorio),
+          // Receber o dinheiro chega na 2e-2; até lá, nada de botão Pagar na conta a receber.
+          ...(receber ? { podePagar: false } : {}),
         };
       }),
     };
@@ -244,6 +260,8 @@ export type TituloInput = {
   reembolsoContraparteId?: string | null;
   /** 2d: compra no cartão de crédito da empresa; o vencimento vem da fatura. */
   cartaoId?: string | null;
+  /** 2e-1: conta a receber própria (receita fora do ERP). Padrão: PAGAR. */
+  natureza?: "PAGAR" | "RECEBER";
   documentoNumero: string | null;
   dataEmissao: string;
   vencimento: string;
@@ -274,6 +292,11 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
   if (!MES.test(input.competenciaInicio ?? "")) return { ok: false, error: "Mês de competência inválido." };
   if (!Number.isSafeInteger(input.valorCentavos) || input.valorCentavos <= 0) return { ok: false, error: "Informe o valor da conta." };
   if (!Number.isInteger(input.meses) || input.meses < 1 || input.meses > 60) return { ok: false, error: "Dividir a competência em 1 a 60 meses." };
+  const receber = input.natureza === "RECEBER";
+  const natureza = receber ? "RECEBER" : "PAGAR";
+  // A receber não passa por aprovação: nasce aprovada (entra na DRE como a conta a pagar aprovada).
+  const etapaInicial = receber ? "APROVADO" : "RASCUNHO";
+  if (receber && (input.cartaoId || input.reembolsoContraparteId || input.documentoId)) return { ok: false, error: "Conta a receber não usa cartão, reembolso nem documento da caixa." };
   let forma = ehFormaPagamento(input.forma) ? input.forma : null;
   let vencimento = input.vencimento;
   let cartao: { id: string; cartaoFechamentoDia: number | null; cartaoVencimentoDia: number | null } | null = null;
@@ -303,7 +326,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
   // As contas, centros e fornecedor precisam ser desta empresa (o banco confere de novo).
   const reembolsoId = input.reembolsoContraparteId || null;
   const [contasOk, centrosOk, contraparte, reembolso] = await Promise.all([
-    prisma.finPlanoConta.findMany({ where: { id: { in: input.linhas.map((l) => l.contaId) }, aceitaLancamento: true, entidadeId: await planoDe(ctx.entidadeId) }, select: { id: true } }),
+    prisma.finPlanoConta.findMany({ where: { id: { in: input.linhas.map((l) => l.contaId) }, aceitaLancamento: true, entidadeId: await planoDe(ctx.entidadeId) }, select: { id: true, codigo: true, grupoDre: true } }),
     prisma.finCentroCusto.findMany({ where: { id: { in: input.linhas.map((l) => l.centroCustoId).filter((x): x is string => !!x) }, entidadeId: ctx.entidadeId }, select: { id: true } }),
     input.contraparteId ? prisma.finContraparte.findFirst({ where: { id: input.contraparteId, entidadeId: ctx.entidadeId }, select: { id: true } }) : null,
     reembolsoId ? prisma.finContraparte.findFirst({ where: { id: reembolsoId, entidadeId: ctx.entidadeId, tipo: { in: ["SOCIO", "FUNCIONARIO"] }, ativo: true }, select: { id: true } }) : null,
@@ -311,6 +334,11 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
   const contaSet = new Set(contasOk.map((c) => c.id));
   const centroSet = new Set(centrosOk.map((c) => c.id));
   if (input.linhas.some((l) => !contaSet.has(l.contaId))) return { ok: false, error: "Escolha a conta do plano em cada linha do rateio." };
+  if (receber) {
+    const erp = await codigosErp(ctx.entidadeId);
+    const recusa = contasOk.map((c) => contaParaReceber(c, erp)).find((r) => !r.ok);
+    if (recusa && !recusa.ok) return { ok: false, error: recusa.erro };
+  }
   if (input.linhas.some((l) => l.centroCustoId && !centroSet.has(l.centroCustoId))) return { ok: false, error: "Centro de custo inválido." };
   if (input.contraparteId && !contraparte) return { ok: false, error: "Fornecedor não encontrado." };
   if (reembolsoId && !reembolso) return { ok: false, error: "Reembolso: escolha um sócio ou funcionário ativo desta empresa." };
@@ -333,9 +361,10 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
 
   let anterior: { etapa: string; versao: number } | null = null;
   if (input.id) {
-    anterior = await prisma.finTitulo.findFirst({ where: { id: input.id, entidadeId: ctx.entidadeId, natureza: "PAGAR" }, select: { etapa: true, versao: true } });
+    anterior = await prisma.finTitulo.findFirst({ where: { id: input.id, entidadeId: ctx.entidadeId, natureza }, select: { etapa: true, versao: true } });
     if (!anterior) return { ok: false, error: "Conta não encontrada." };
-    if (anterior.etapa !== "RASCUNHO" && anterior.etapa !== "REJEITADO") return { ok: false, error: "Só dá para corrigir conta em rascunho ou rejeitada." };
+    if (receber && anterior.etapa !== "APROVADO") return { ok: false, error: "Só dá para corrigir conta a receber em aberto." };
+    if (!receber && anterior.etapa !== "RASCUNHO" && anterior.etapa !== "REJEITADO") return { ok: false, error: "Só dá para corrigir conta em rascunho ou rejeitada." };
   }
 
   try {
@@ -355,7 +384,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
         // Troca o rateio inteiro; a versão protege de duas pessoas corrigindo ao mesmo tempo.
         const r = await tx.finTitulo.updateMany({
           where: { id: input.id, versao: anterior.versao, etapa: anterior.etapa },
-          data: { ...dados, etapa: "RASCUNHO", rejeitadoMotivo: null, versao: { increment: 1 } },
+          data: { ...dados, etapa: etapaInicial, rejeitadoMotivo: null, versao: { increment: 1 } },
         });
         if (!r.count) throw new Error("CONFLITO");
         await tx.finTituloRateio.deleteMany({ where: { tituloId: input.id } });
@@ -365,11 +394,11 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
           await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: tituloId, evento: "corrigir", de: "REJEITADO", para: "RASCUNHO", papel: ctx.papel, userId: ctx.userId } });
       } else {
         const t = await tx.finTitulo.create({
-          data: { ...dados, entidadeId: ctx.entidadeId, natureza: "PAGAR", criadoPor: ctx.userId, ...(input.documentoId ? { origem: "DOCUMENTO", origemId: input.documentoId } : {}) },
+          data: { ...dados, entidadeId: ctx.entidadeId, natureza, etapa: etapaInicial, criadoPor: ctx.userId, ...(input.documentoId ? { origem: "DOCUMENTO", origemId: input.documentoId } : {}) },
           select: { id: true },
         });
         tituloId = t.id;
-        await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: tituloId, evento: "criar", para: "RASCUNHO", papel: ctx.papel, userId: ctx.userId } });
+        await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: tituloId, evento: "criar", para: etapaInicial, papel: ctx.papel, userId: ctx.userId } });
         if (input.documentoId) {
           // O documento da caixa vira esta conta (só se ainda estava pendente).
           const doc = await tx.finDocumento.findFirst({ where: { id: input.documentoId, entidadeId: ctx.entidadeId }, select: { status: true } });
@@ -420,14 +449,15 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
             dataEmissao: new Date(`${d.emissao}T00:00:00Z`),
             dataCompetencia: new Date(`${d.competencia}-01T00:00:00Z`),
             entidadeId: ctx.entidadeId,
-            natureza: "PAGAR",
+            natureza,
+            etapa: etapaInicial,
             criadoPor: ctx.userId,
             origem: ORIGEM_RECORRENCIA,
             origemId: chaveRecorrencia(tituloId, d.numero),
           },
           select: { id: true },
         });
-        await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: copia.id, evento: "criar", para: "RASCUNHO", papel: ctx.papel, userId: ctx.userId, motivo: `Repetição ${d.numero} de ${repeticoes.length + 1}` } });
+        await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: copia.id, evento: "criar", para: etapaInicial, papel: ctx.papel, userId: ctx.userId, motivo: `Repetição ${d.numero} de ${repeticoes.length + 1}` } });
         await gravarRateio(copia.id, celulasDe(d.competencia), d.vencimento, null);
       }
       if (input.salvarComoPadrao && linhas.length > 1) {
@@ -473,6 +503,7 @@ export async function lancarJaPago(
 ): Promise<{ ok: true; id: string; pago: boolean; aviso?: string } | { ok: false; error: string }> {
   if (input.id) return { ok: false, error: "O pagamento no formulário é só para conta nova; para esta, use Pagar." };
   if (input.cartaoId) return { ok: false, error: "Compra no cartão é paga pela fatura." };
+  if (input.natureza === "RECEBER") return { ok: false, error: "Conta a receber não se lança já recebida." };
   const v = baixaNoLancamento({ data: baixa?.data ?? "", hoje: hojeBahia(), pagoCentavos: baixa?.pagoCentavos, valorCentavos: input.valorCentavos, contaBancariaId: baixa?.contaBancariaId || null });
   if (!v.ok) return { ok: false, error: v.erro };
   const salvo = await salvarTitulo(input, entidadeId);
@@ -502,10 +533,11 @@ export async function acaoTitulo(id: string, evento: EventoPagar, extra: { motiv
 async function executar(id: string, evento: EventoPagar, extra: { motivo?: string; codigo2fa?: string }, entidadeId: string | undefined, doisFatoresOk: boolean): Promise<Res> {
   const ctx = await resolveFinEntidade(entidadeId, PERMISSAO[evento] ?? "fin.lancar");
   const titulo = await prisma.finTitulo.findFirst({
-    where: { id, entidadeId: ctx.entidadeId, natureza: "PAGAR" },
-    select: { id: true, etapa: true, versao: true, valorCentavos: true, contraparteId: true, descricao: true },
+    where: { id, entidadeId: ctx.entidadeId, natureza: { in: ["PAGAR", "RECEBER"] } },
+    select: { id: true, natureza: true, etapa: true, versao: true, valorCentavos: true, contraparteId: true, descricao: true },
   });
   if (!titulo) return { ok: false, error: "Conta não encontrada." };
+  if (titulo.natureza === "RECEBER" && evento !== "cancelar") return { ok: false, error: "Conta a receber: por aqui, só cancelar." };
   if (!(ETAPAS_PAGAR as readonly string[]).includes(titulo.etapa)) return { ok: false, error: "Etapa desconhecida." };
   const etapa = titulo.etapa as EtapaPagar;
   const semEscritorio = !ctx.escritorioId;

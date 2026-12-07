@@ -6,12 +6,14 @@ import { AuditoriaLancamentos } from "./auditoria-lancamentos";
 import { biCard as card } from "./shared";
 
 /** Financeiro › Contas a pagar (B2). */
-export async function ContasPagarTab({ entidadeId, modo }: { entidadeId?: string; modo?: "tudo" | "caixa" | "pagar" }) {
+export async function ContasPagarTab({ entidadeId, modo, natureza }: { entidadeId?: string; modo?: "tudo" | "caixa" | "pagar"; natureza?: "RECEBER" }) {
+  // Contas a receber (2e-1): a mesma tela, sem caixa de entrada, repetições de pagar nem auditoria de despesa.
+  const receber = natureza === "RECEBER";
   const [dados, caixa, recorrentes, auditoria] = await Promise.all([
-    getContasPagar(entidadeId),
-    modo === "pagar" ? null : getCaixaEntrada(entidadeId).catch(() => null),
-    modo === "caixa" ? null : getRecorrentes(entidadeId).catch(() => null),
-    modo === "caixa" ? null : getAuditoria(entidadeId).catch(() => null),
+    getContasPagar(entidadeId, natureza),
+    modo === "pagar" || receber ? null : getCaixaEntrada(entidadeId).catch(() => null),
+    modo === "caixa" || receber ? null : getRecorrentes(entidadeId).catch(() => null),
+    modo === "caixa" || receber ? null : getAuditoria(entidadeId).catch(() => null),
   ]);
   if (!dados.ok)
     return (

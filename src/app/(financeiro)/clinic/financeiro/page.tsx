@@ -26,6 +26,7 @@ const TEXTOS: Record<SecaoFin, { titulo: string; subtitulo: string; carregando: 
   inicio: { titulo: "Financeiro", subtitulo: "O que pede atenção hoje. Só a gestão vê o financeiro.", carregando: "" },
   caixa: { titulo: "Caixa de entrada", subtitulo: "Mande foto, PDF ou XML de boleto e nota; a leitura vira conta a pagar.", carregando: "Abrindo a caixa…" },
   pagar: { titulo: "Contas a pagar", subtitulo: "Rateio, competência, aprovação e pagamento de cada conta.", carregando: "Lendo as contas…" },
+  receber: { titulo: "Contas a receber", subtitulo: "Receita que o sistema da clínica não traz: aluguel de sala, venda, repasse.", carregando: "Lendo as contas…" },
   conciliacao: { titulo: "Conciliação", subtitulo: "Extrato do banco × lançamentos, até a diferença dar zero.", carregando: "Lendo o extrato…" },
   fluxo: { titulo: "Fluxo de caixa", subtitulo: "Entradas e saídas do mês, lidas do sistema da clínica.", carregando: "Lendo o sistema da clínica…" },
   dre: { titulo: "DRE", subtitulo: "Resultado do mês pelo plano de contas padrão.", carregando: "Montando a DRE…" },
@@ -63,6 +64,8 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
             <ContasPagarTab modo="caixa" />
           ) : secao === "pagar" ? (
             <ContasPagarTab modo="pagar" />
+          ) : secao === "receber" ? (
+            <ContasPagarTab modo="pagar" natureza="RECEBER" />
           ) : secao === "conciliacao" ? (
             <ConciliacaoTab contaId={sp.conta} basePath={FIN_BASE} />
           ) : secao === "fluxo" ? (
