@@ -32,16 +32,19 @@ export function PagarLote({
   entidadeId,
   fechar,
   tirar,
+  contaInicial,
 }: {
   itens: Item[];
   contas: { id: string; apelido: string }[];
   entidadeId?: string;
   fechar: () => void;
   tirar: (id: string) => void;
+  /** Conta já escolhida (a que paga a fatura do cartão, 2d). */
+  contaInicial?: string;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [contaId, setContaId] = useState(contas[0]?.id ?? "");
+  const [contaId, setContaId] = useState(contaInicial && contas.some((c) => c.id === contaInicial) ? contaInicial : (contas[0]?.id ?? ""));
   const [data, setData] = useState(hoje());
   const [valores, setValores] = useState<Record<string, { pago: string; desconto: string; acrescimo: string }>>({});
   const v = (it: Item) => valores[it.id] ?? { pago: reaisTxt(it.faltaCentavos), desconto: "", acrescimo: "" };

@@ -2501,6 +2501,7 @@ model FinContaBancaria {
   entidade      FinEntidade            @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
   cartaoContaPagamento FinContaBancaria?  @relation("CartaoPagoPor", fields: [cartaoContaPagamentoId], references: [id], onDelete: SetNull)
   cartoesPagos         FinContaBancaria[] @relation("CartaoPagoPor")
+  parcelasCartao       FinParcela[]
   movimentos    FinMovimento[]
   extratos      FinExtratoImportacao[]
   extratoLinhas FinExtratoLinha[]
@@ -2606,12 +2607,16 @@ model FinParcela {
   linhaDigitavel String?  @map("linha_digitavel")
   /// ABERTA | PARCIAL | QUITADA | CANCELADA
   status         String   @default("ABERTA")
+  /// 2d: compra no cartão de crédito da empresa; o vencimento é o da fatura em que ela cai.
+  cartaoId       String?  @map("cartao_id")
 
-  titulo     FinTitulo      @relation(fields: [tituloId], references: [id], onDelete: Cascade)
+  titulo     FinTitulo         @relation(fields: [tituloId], references: [id], onDelete: Cascade)
+  cartao     FinContaBancaria? @relation(fields: [cartaoId], references: [id], onDelete: SetNull)
   movimentos FinMovimento[]
 
   @@unique([tituloId, numero])
   @@index([vencimento])
+  @@index([cartaoId])
   @@map("fin_parcelas")
 }
 

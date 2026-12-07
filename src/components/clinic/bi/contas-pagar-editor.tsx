@@ -17,6 +17,7 @@ import { Recorrentes } from "./recorrentes";
 import { datasRecorrencia, type Serie } from "@/lib/fin/recorrencia";
 import { suggestChartCode } from "@/lib/fin/account-suggest";
 import { FORMAS_PAGAMENTO } from "@/lib/fin/cadastros";
+import { agruparFaturas, vencimentoFatura } from "@/lib/fin/cartao";
 
 type Dados = Extract<ContasPagarData, { ok: true }>;
 type Titulo = Dados["titulos"][number];
@@ -84,6 +85,9 @@ export function ContasPagarEditor({
   const pagaveis = lista.filter((t) => t.podePagar);
   const selecionados = dados.titulos.filter((t) => sel.has(t.id) && t.podePagar && t.parcelaId);
   const colunaPagar = dados.pagamentoDisponivel && dados.titulos.some((t) => t.podePagar);
+  // Faturas do cartão (2d): pagar a fatura abre o lote com as contas aprovadas e a conta que paga.
+  const faturas = agruparFaturas(dados.titulos);
+  const [contaLote, setContaLote] = useState<string | undefined>();
 
   return (
     <div className="space-y-5">
@@ -138,12 +142,47 @@ export function ContasPagarEditor({
         )}
         {selecionados.length > 0 && (
           <PagarLote
+            key={contaLote ?? ""}
+            contaInicial={contaLote}
             itens={selecionados.map((t) => ({ id: t.id, parcelaId: t.parcelaId!, descricao: t.descricao, contraparte: t.contraparte, faltaCentavos: t.faltaCentavos }))}
             contas={dados.contasBancarias}
             entidadeId={entidadeId}
-            fechar={() => setSel(new Set())}
+            fechar={() => {
+              setSel(new Set());
+              setContaLote(undefined);
+            }}
             tirar={alternar}
           />
+        )}
+        {faturas.length > 0 && (
+          <div className="mt-4 space-y-1.5">
+            <h4 className="text-sm font-semibold">Faturas do cartão</h4>
+            {faturas.map((f) => {
+              const c = dados.cartoes.find((x) => x.id === f.cartaoId);
+              const pagaveis = f.itens.filter((t) => t.podePagar && t.parcelaId);
+              return (
+                <div key={`${f.cartaoId}|${f.vencimento}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-white/5">
+                  <span className="font-medium">{c?.apelido ?? "Cartão"}</span>
+                  <span className="tabular-nums">vence {brDate(f.vencimento)}</span>
+                  <span className="text-slate-500">{f.itens.length === 1 ? "1 conta" : `${f.itens.length} contas`}</span>
+                  <span className="font-medium tabular-nums">{formatBRL(f.totalCentavos)}</span>
+                  {f.aguardando > 0 && <span className="text-xs text-amber-700 dark:text-amber-400">{f.aguardando} aguardando aprovação</span>}
+                  {dados.pagamentoDisponivel && pagaveis.length > 0 && (
+                    <button
+                      type="button"
+                      className="ml-auto rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-white dark:border-slate-700 dark:hover:bg-slate-900"
+                      onClick={() => {
+                        setContaLote(c?.contaPagamentoId ?? undefined);
+                        setSel(new Set(pagaveis.map((t) => t.id)));
+                      }}
+                    >
+                      Pagar fatura
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
         <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por etapa">
           <Chip ativo={filtro === ""} onClick={() => setFiltro("")}>
@@ -365,6 +404,9 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
   // Forma escolhida à mão (ou lida do documento) não é trocada pela padrão do contato (2b).
   const [formaMexida, setFormaMexida] = useState(!!sug);
   const [reembolsoId, setReembolsoId] = useState(inicial?.reembolsoContraparteId ?? "");
+  // Cartão (2d): só os ativos com os dias; o vencimento passa a ser o da fatura.
+  const cartoesAtivos = dados.cartoes.filter((c) => c.ativo && c.fechamentoDia && c.vencimentoDia);
+  const [cartaoId, setCartaoId] = useState(inicial?.cartaoId ?? "");
   const [linhaDig, setLinhaDig] = useState(inicial?.linhaDigitavel ?? sug?.linhaDigitavel ?? "");
   const [valorTxt, setValorTxt] = useState(inicial ? reaisTxt(inicial.valorCentavos) : sug?.valorCentavos ? reaisTxt(sug.valorCentavos) : "");
   const [competencia, setCompetencia] = useState(inicial?.competencia ?? sug?.competencia ?? hoje().slice(0, 7));
@@ -377,8 +419,10 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
   const [pagoData, setPagoData] = useState(hoje());
   const [pagoConta, setPagoConta] = useState(dados.contasBancarias[0]?.id ?? "");
   const [pagoTxt, setPagoTxt] = useState("");
-  const podeJaPago = !inicial && dados.pagamentoDisponivel && dados.contasBancarias.length > 0;
-  const repeticao = repetir && repetirAte ? datasRecorrencia({ vencimento, emissao, competencia, ate: repetirAte }) : null;
+  const cartao = forma === "CARTAO_CREDITO" ? cartoesAtivos.find((c) => c.id === cartaoId) : undefined;
+  const venc = cartao ? (vencimentoFatura(emissao, cartao.fechamentoDia!, cartao.vencimentoDia!) ?? vencimento) : vencimento;
+  const podeJaPago = !inicial && !cartao && dados.pagamentoDisponivel && dados.contasBancarias.length > 0;
+  const repeticao = repetir && repetirAte ? datasRecorrencia({ vencimento: venc, emissao, competencia, ate: repetirAte }) : null;
   const [linhas, setLinhas] = useState<Linha[]>(
     inicial?.rateios.length
       ? inicial.rateios.map((r) => ({
@@ -451,8 +495,9 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
       reembolsoContraparteId: reembolsoId || null,
       documentoNumero: doc || null,
       dataEmissao: emissao,
-      vencimento,
+      vencimento: venc,
       forma,
+      cartaoId: cartao?.id ?? null,
       linhaDigitavel: linhaDig || null,
       valorCentavos: total,
       competenciaInicio: competencia,
@@ -531,7 +576,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
           <input type="date" value={emissao} onChange={(e) => setEmissao(e.target.value)} className={campo} />
         </Rotulo>
         <Rotulo texto="Vencimento">
-          <input type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} className={campo} />
+          <input type="date" value={venc} onChange={(e) => setVencimento(e.target.value)} disabled={!!cartao} title={cartao ? "Vencimento da fatura do cartão" : undefined} className={campo} />
         </Rotulo>
         <Rotulo texto="Forma de pagamento">
           <select
@@ -549,6 +594,18 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
             ))}
           </select>
         </Rotulo>
+        {forma === "CARTAO_CREDITO" && (cartoesAtivos.length > 0 || cartaoId) && (
+          <Rotulo texto="Cartão">
+            <select value={cartaoId} onChange={(e) => setCartaoId(e.target.value)} className={campo}>
+              <option value="">— não é cartão da empresa</option>
+              {cartoesAtivos.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.apelido} (fecha dia {c.fechamentoDia})
+                </option>
+              ))}
+            </select>
+          </Rotulo>
+        )}
         {(dados.reembolsaveis.length > 0 || reembolsoId) && (
           <Rotulo texto="Paga por (reembolsar a)">
             <select
@@ -614,7 +671,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
             </label>
             {repetir && (
               <Rotulo texto="Até (mês do vencimento)">
-                <input type="month" value={repetirAte} min={vencimento.slice(0, 7)} onChange={(e) => setRepetirAte(e.target.value)} className={campo} />
+                <input type="month" value={repetirAte} min={venc.slice(0, 7)} onChange={(e) => setRepetirAte(e.target.value)} className={campo} />
               </Rotulo>
             )}
           </div>

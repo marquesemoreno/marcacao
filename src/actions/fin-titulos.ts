@@ -18,6 +18,7 @@ import type { FinRole } from "@/lib/fin/fin-permissions";
 import { chaveRecorrencia, datasRecorrencia, lerChaveRecorrencia, ORIGEM_RECORRENCIA, podeParar, resumirSeries, type DataRecorrencia } from "@/lib/fin/recorrencia";
 import { planoDe } from "@/lib/fin/plano-entidade";
 import type { DreGroup } from "@/lib/fin/chart-of-accounts";
+import { vencimentoFatura } from "@/lib/fin/cartao";
 
 /** Contas a pagar (B2): título com rateio por % ou valor e competência dividida em meses,
  * etapas pela regra pura de workflow.ts, alçada por entidade e o histórico em fin_eventos. */
@@ -66,7 +67,7 @@ export type ContasPagarData = Awaited<ReturnType<typeof getContasPagar>>;
 export async function getContasPagar(entidadeId?: string) {
   const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
   try {
-    const [plano, centros, contrapartes, modelos, alcada, titulos] = await Promise.all([
+    const [plano, centros, contrapartes, modelos, alcada, titulos, cartoes] = await Promise.all([
       prisma.finPlanoConta.findMany({
         where: { aceitaLancamento: true, ativo: true, entidadeId: await planoDe(ctx.entidadeId) },
         select: { id: true, codigo: true, nome: true, grupoDre: true, palavrasChave: true },
@@ -83,9 +84,15 @@ export async function getContasPagar(entidadeId?: string) {
         include: {
           contraparte: { select: { nome: true } },
           reembolso: { select: { nome: true } },
-          parcelas: { orderBy: { numero: "asc" }, select: { id: true, vencimento: true, forma: true, linhaDigitavel: true, valorCentavos: true } },
+          parcelas: { orderBy: { numero: "asc" }, select: { id: true, vencimento: true, forma: true, linhaDigitavel: true, valorCentavos: true, cartaoId: true } },
           rateios: { orderBy: { ordem: "asc" }, select: { contaId: true, centroCustoId: true, percentualBp: true, valorCentavos: true, conta: { select: { codigo: true, nome: true } } } },
         },
+      }),
+      // Cartões desativados também: a fatura de compra antiga ainda mostra o nome.
+      prisma.finContaBancaria.findMany({
+        where: { entidadeId: ctx.entidadeId, tipo: "CARTAO_CREDITO" },
+        select: { id: true, apelido: true, ativo: true, cartaoFechamentoDia: true, cartaoVencimentoDia: true, cartaoContaPagamentoId: true },
+        orderBy: { apelido: "asc" },
       }),
     ]);
     // Pagamentos (B4) em consulta à parte: sem a migration da B4, a tela segue sem o botão Pagar.
@@ -108,6 +115,7 @@ export async function getContasPagar(entidadeId?: string) {
       alcada,
       contas,
       centros: arvore.filter((c) => c.ativo).map((c) => ({ id: c.id, caminho: c.caminho })),
+      cartoes: cartoes.map((c) => ({ id: c.id, apelido: c.apelido, ativo: c.ativo, fechamentoDia: c.cartaoFechamentoDia, vencimentoDia: c.cartaoVencimentoDia, contaPagamentoId: c.cartaoContaPagamentoId })),
       reembolsaveis: contrapartes.filter((c) => c.tipo === "SOCIO" || c.tipo === "FUNCIONARIO").map((c) => ({ id: c.id, nome: c.nome })),
       contrapartes: contrapartes.map((c) => ({ id: c.id, nome: c.nome, tipo: ROTULO_TIPO_CONTRAPARTE[c.tipo as TipoContraparte] ?? c.tipo, padrao: padraoDoContato(c, contasAtivas, centrosAtivos), formaPadrao: c.formaPadrao })),
       modelos: Object.fromEntries(modelos.map((m) => [m.contaId!, m.linhas as unknown as LinhaModelo[]])),
@@ -126,6 +134,7 @@ export async function getContasPagar(entidadeId?: string) {
           vencimento: t.parcelas[0] ? ymd(t.parcelas[0].vencimento) : null,
           forma: t.parcelas[0]?.forma ?? null,
           linhaDigitavel: t.parcelas[0]?.linhaDigitavel ?? null,
+          cartaoId: t.parcelas[0]?.cartaoId ?? null,
           competencia: ymd(t.dataCompetencia).slice(0, 7),
           meses: t.apropriacaoMeses,
           valorCentavos: valor,
@@ -233,6 +242,8 @@ export type TituloInput = {
   contraparteId: string | null;
   /** 2c: sócio ou funcionário que pagou do próprio bolso e deve ser reembolsado. */
   reembolsoContraparteId?: string | null;
+  /** 2d: compra no cartão de crédito da empresa; o vencimento vem da fatura. */
+  cartaoId?: string | null;
   documentoNumero: string | null;
   dataEmissao: string;
   vencimento: string;
@@ -263,7 +274,17 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
   if (!MES.test(input.competenciaInicio ?? "")) return { ok: false, error: "Mês de competência inválido." };
   if (!Number.isSafeInteger(input.valorCentavos) || input.valorCentavos <= 0) return { ok: false, error: "Informe o valor da conta." };
   if (!Number.isInteger(input.meses) || input.meses < 1 || input.meses > 60) return { ok: false, error: "Dividir a competência em 1 a 60 meses." };
-  const forma = ehFormaPagamento(input.forma) ? input.forma : null;
+  let forma = ehFormaPagamento(input.forma) ? input.forma : null;
+  let vencimento = input.vencimento;
+  let cartao: { id: string; cartaoFechamentoDia: number | null; cartaoVencimentoDia: number | null } | null = null;
+  if (input.cartaoId) {
+    cartao = await prisma.finContaBancaria.findFirst({ where: { id: input.cartaoId, entidadeId: ctx.entidadeId, tipo: "CARTAO_CREDITO", ativo: true }, select: { id: true, cartaoFechamentoDia: true, cartaoVencimentoDia: true } });
+    const v = cartao && vencimentoFatura(input.dataEmissao, cartao.cartaoFechamentoDia ?? 0, cartao.cartaoVencimentoDia ?? 0);
+    if (!v) return { ok: false, error: "Cartão: escolha um cartão de crédito ativo desta empresa, com dia de fechamento e de vencimento." };
+    forma = "CARTAO_CREDITO";
+    // A repetição soma meses a este vencimento: cai na fatura da compra de cada mês.
+    vencimento = v;
+  }
   const linhaDigitavel = (input.linhaDigitavel ?? "").replace(/\D/g, "") || null;
   if (linhaDigitavel) {
     const b = lerBoleto(linhaDigitavel);
@@ -273,7 +294,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
   let repeticoes: DataRecorrencia[] = [];
   if (input.repetirAte) {
     if (input.id) return { ok: false, error: "A repetição se escolhe ao lançar a conta." };
-    const r = datasRecorrencia({ vencimento: input.vencimento, emissao: input.dataEmissao, competencia: input.competenciaInicio, ate: input.repetirAte });
+    const r = datasRecorrencia({ vencimento, emissao: input.dataEmissao, competencia: input.competenciaInicio, ate: input.repetirAte });
     if (!r.ok) return { ok: false, error: r.erro };
     repeticoes = r.datas.slice(1);
   }
@@ -387,10 +408,10 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
           });
         }
         await tx.finParcela.create({
-          data: { tituloId: alvoId, numero: 1, vencimento: new Date(`${vencimento}T00:00:00Z`), valorCentavos: BigInt(input.valorCentavos), forma, linhaDigitavel: digitavel },
+          data: { tituloId: alvoId, numero: 1, vencimento: new Date(`${vencimento}T00:00:00Z`), valorCentavos: BigInt(input.valorCentavos), forma, linhaDigitavel: digitavel, cartaoId: cartao?.id ?? null },
         });
       };
-      await gravarRateio(tituloId, celulas, input.vencimento, linhaDigitavel);
+      await gravarRateio(tituloId, celulas, vencimento, linhaDigitavel);
       // Repetição: uma conta por mês, cada uma com o próprio rascunho, aprovação e pagamento.
       for (const d of repeticoes) {
         const copia = await tx.finTitulo.create({
@@ -451,6 +472,7 @@ export async function lancarJaPago(
   entidadeId?: string,
 ): Promise<{ ok: true; id: string; pago: boolean; aviso?: string } | { ok: false; error: string }> {
   if (input.id) return { ok: false, error: "O pagamento no formulário é só para conta nova; para esta, use Pagar." };
+  if (input.cartaoId) return { ok: false, error: "Compra no cartão é paga pela fatura." };
   const v = baixaNoLancamento({ data: baixa?.data ?? "", hoje: hojeBahia(), pagoCentavos: baixa?.pagoCentavos, valorCentavos: input.valorCentavos, contaBancariaId: baixa?.contaBancariaId || null });
   if (!v.ok) return { ok: false, error: v.erro };
   const salvo = await salvarTitulo(input, entidadeId);
