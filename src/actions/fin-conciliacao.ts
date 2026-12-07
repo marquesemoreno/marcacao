@@ -14,7 +14,7 @@ import { aplicarRegras, resumoCondicoes, ROTULO_ACAO } from "@/lib/fin/regras-co
 import { dataBloqueada, podeMexerNoBloqueio } from "@/lib/fin/bloqueio";
 import { formatBRL } from "@/lib/fin/money";
 import { serveParaSaida, type DreGroup } from "@/lib/fin/chart-of-accounts";
-import { APELIDO_ESPERA, chaveIdentificacao, pendenciasEspera, resolucaoValida, TIPO_ESPERA } from "@/lib/fin/conta-espera";
+import { APELIDO_ESPERA, chaveIdentificacao, pendenciasEspera, TIPO_ESPERA } from "@/lib/fin/conta-espera";
 import type { Tx, Ctx } from "@/lib/fin/conciliacao-nucleo";
 import { planoDe } from "@/lib/fin/plano-entidade";
 
@@ -270,13 +270,13 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
         select: { arquivoNome: true, saldoData: true, saldoFinalBancoCentavos: true, createdAt: true },
       }),
       prisma.finParcela.findMany({
-        where: { status: { in: ["ABERTA", "PARCIAL"] }, titulo: { entidadeId: ctx.entidadeId, natureza: "PAGAR", etapa: { in: ["APROVADO", "AGENDADO"] } } },
+        where: { status: { in: ["ABERTA", "PARCIAL"] }, titulo: { entidadeId: ctx.entidadeId, natureza: { in: ["PAGAR", "RECEBER"] }, etapa: { in: ["APROVADO", "AGENDADO"] } } },
         select: {
           id: true,
           vencimento: true,
           valorCentavos: true,
           movimentos: { where: { tipo: { in: ["BAIXA", "ESTORNO"] } }, select: { principalCentavos: true } },
-          titulo: { select: { descricao: true, contraparte: { select: { nome: true } } } },
+          titulo: { select: { descricao: true, natureza: true, contraparte: { select: { nome: true } } } },
         },
         take: 2000,
       }),
@@ -301,6 +301,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
         saldoCentavos: saldoParcela(Number(p.valorCentavos), p.movimentos.map((x) => ({ principalCentavos: Number(x.principalCentavos ?? 0) }))),
         contraparte: p.titulo.contraparte?.nome ?? null,
         descricao: p.titulo.descricao,
+        natureza: p.titulo.natureza === "RECEBER" ? ("RECEBER" as const) : ("PAGAR" as const),
       }))
       .filter((p) => p.saldoCentavos > 0);
 
@@ -375,7 +376,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
                   tipo: s.tipo,
                   alvoId: s.alvoId,
                   confiancaBp: s.confiancaBp,
-                  rotulo: s.tipo === "MOVIMENTO" ? `Pagamento lançado: ${rotuloMov(alvo as (typeof movs)[number])}` : `Pagar a conta: ${[(alvo as (typeof parcelasAbertas)[number]).descricao, (alvo as (typeof parcelasAbertas)[number]).contraparte].filter(Boolean).join(" · ")}, vence ${(alvo as (typeof parcelasAbertas)[number]).vencimento.split("-").reverse().join("/")}`,
+                  rotulo: s.tipo === "MOVIMENTO" ? `${l.valorCentavos > 0 ? "Recebimento" : "Pagamento"} lançado: ${rotuloMov(alvo as (typeof movs)[number])}` : `${(alvo as (typeof parcelasAbertas)[number]).natureza === "RECEBER" ? "Receber" : "Pagar"} a conta: ${[(alvo as (typeof parcelasAbertas)[number]).descricao, (alvo as (typeof parcelasAbertas)[number]).contraparte].filter(Boolean).join(" · ")}, vence ${(alvo as (typeof parcelasAbertas)[number]).vencimento.split("-").reverse().join("/")}`,
                 }
               : null,
         };
@@ -383,7 +384,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
       // Opções para casar à mão: lançamentos sem extrato e contas em aberto.
       candidatos: {
         movimentos: movAbertos.map((m) => ({ id: m.id, data: ymd(m.dataCaixa), valorCentavos: Number(m.valorCentavos), rotulo: rotuloMov(m) })),
-        parcelas: parcelasAbertas.map((p) => ({ id: p.id, vencimento: p.vencimento, faltaCentavos: p.saldoCentavos, rotulo: [p.descricao, p.contraparte].filter(Boolean).join(" · ") })),
+        parcelas: parcelasAbertas.map((p) => ({ id: p.id, vencimento: p.vencimento, faltaCentavos: p.saldoCentavos, natureza: p.natureza, rotulo: [p.descricao, p.contraparte].filter(Boolean).join(" · ") })),
       },
       b4b: !!b4b,
       bloqueio,
@@ -425,8 +426,8 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
 
 export type CasarItem = { linhaId: string; tipo: "MOVIMENTO" | "PARCELA"; alvoId: string; confiancaBp?: number | null; manual?: boolean };
 
-/** Confirma pares (um ou em lote). PARCELA = a conta ainda não foi paga no Conecta: a linha do
- * extrato vira o pagamento (valor e data do banco) e já entra conciliada. */
+/** Confirma pares (um ou em lote). PARCELA = a conta ainda não foi paga (ou recebida) no Conecta: a
+ * linha do extrato vira o pagamento ou o recebimento (valor e data do banco) e já entra conciliada. */
 export async function conciliar(itens: CasarItem[], entidadeId?: string): Promise<{ ok: true; feitos: number; erros: string[] } | { ok: false; error: string }> {
   const ctx = await resolveFinEntidade(entidadeId, "fin.conciliar");
   const perm = pode(ctx, "PAGO", "conciliar");
@@ -443,12 +444,12 @@ export async function conciliar(itens: CasarItem[], entidadeId?: string): Promis
         const linha = await tx.finExtratoLinha.findFirst({ where: { id: String(it.linhaId), entidadeId: ctx.entidadeId }, select: { id: true, status: true, data: true, valorCentavos: true, contaBancariaId: true, descricao: true } });
         if (!linha) throw new Recusa("Linha do extrato não encontrada.");
         if (linha.status === "CONCILIADA") throw new Recusa("Esta linha já foi conciliada.");
-        if (linha.valorCentavos >= BigInt(0)) throw new Recusa("Entrada no banco não paga conta a pagar.");
         const r = await baixarNaTx(tx, ctx, {
           parcelaId: String(it.alvoId),
           contaBancariaId: linha.contaBancariaId,
           data: ymd(linha.data),
-          pago: Number(-linha.valorCentavos),
+          sentido: linha.valorCentavos > BigInt(0) ? "ENTRADA" : "SAIDA",
+          pago: Math.abs(Number(linha.valorCentavos)),
           desconto: 0,
           juros: 0,
           multa: 0,
@@ -632,15 +633,15 @@ export async function mandarParaEspera(linhaId: string, entidadeId?: string): Pr
   }
 }
 
-export type Identificacao = { tipo: "PAGAR_CONTA"; parcelaId: string } | { tipo: "AJUSTE"; descricao: string };
+export type Identificacao = { tipo: "CONTA"; parcelaId: string } | { tipo: "AJUSTE"; descricao: string };
 
-/** Identifica uma pendência da conta de espera: paga a conta a que ela pertence (o pagamento sai da
- * própria conta de espera, na data do banco) ou vira ajuste com a descrição. */
+/** Identifica uma pendência da conta de espera: paga (saída) ou recebe (entrada) a conta a que ela
+ * pertence, pela própria conta de espera e na data do banco, ou vira ajuste com a descrição. */
 export async function identificarEspera(pendenciaId: string, r: Identificacao, entidadeId?: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const ctx = await resolveFinEntidade(entidadeId, "fin.conciliar");
   const perm = pode(ctx, "PAGO", "conciliar");
   if (!perm.ok) return { ok: false, error: perm.erro };
-  if (r?.tipo !== "PAGAR_CONTA" && r?.tipo !== "AJUSTE") return { ok: false, error: "Escolha como identificar." };
+  if (r?.tipo !== "CONTA" && r?.tipo !== "AJUSTE") return { ok: false, error: "Escolha como identificar." };
   try {
     await prisma.$transaction(async (tx) => {
       const conta = await tx.finContaBancaria.findFirst({ where: { entidadeId: ctx.entidadeId, tipo: TIPO_ESPERA }, select: { id: true } });
@@ -650,16 +651,8 @@ export async function identificarEspera(pendenciaId: string, r: Identificacao, e
       if (!p) throw new Recusa("Pendência não encontrada ou já identificada.");
       const anteriores = movs.filter((m) => m.tipo !== "TRANSFERENCIA" && (m.origemId ?? "").split(":")[0] === p.id).length;
       const chave = chaveIdentificacao(p.id, anteriores);
-      if (r.tipo === "PAGAR_CONTA") {
-        const parcela = await tx.finParcela.findFirst({
-          where: { id: String(r.parcelaId), titulo: { entidadeId: ctx.entidadeId, natureza: "PAGAR" } },
-          select: { valorCentavos: true, movimentos: { where: { tipo: { in: ["BAIXA", "ESTORNO"] } }, select: { principalCentavos: true } } },
-        });
-        if (!parcela) throw new Recusa("Conta não encontrada.");
-        const saldo = saldoParcela(Number(parcela.valorCentavos), parcela.movimentos.map((m) => ({ principalCentavos: Number(m.principalCentavos ?? 0) })));
-        const v = resolucaoValida(p, { tipo: "PAGAR_CONTA", saldoParcelaCentavos: saldo });
-        if (!v.ok) throw new Recusa(v.erro);
-        await baixarNaTx(tx, ctx, { parcelaId: String(r.parcelaId), contaBancariaId: conta.id, data: p.data, pago: p.valorCentavos, desconto: 0, juros: 0, multa: 0, origem: "CONECTA", origemId: chave });
+      if (r.tipo === "CONTA") {
+        await baixarNaTx(tx, ctx, { parcelaId: String(r.parcelaId), contaBancariaId: conta.id, data: p.data, sentido: p.sentido, pago: p.valorCentavos, desconto: 0, juros: 0, multa: 0, origem: "CONECTA", origemId: chave });
       } else {
         const descricao = limpar(r.descricao, 200);
         if (!descricao) throw new Recusa("Diga o que era esse valor.");

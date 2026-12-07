@@ -10,7 +10,7 @@ import { formatBRL } from "@/lib/fin/money";
 import { biCard as card, brDate } from "./shared";
 
 type Espera = { contaId: string | null; itens: PendenciaEspera[]; saldoCentavos: number; maisAntigoDias: number | null };
-type Parcela = { id: string; vencimento: string; faltaCentavos: number; rotulo: string };
+type Parcela = { id: string; vencimento: string; faltaCentavos: number; natureza: "PAGAR" | "RECEBER"; rotulo: string };
 
 const link = "text-xs font-medium text-slate-600 hover:underline disabled:opacity-40 dark:text-slate-300";
 const campo = "h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
@@ -41,13 +41,13 @@ function ItemEspera({ p, parcelas, podeConciliar, entidadeId }: { p: PendenciaEs
   const [pending, start] = useTransition();
   const [escolha, setEscolha] = useState("");
   const saida = p.sentido === "SAIDA";
-  const op = saida ? parcelas.filter((x) => x.faltaCentavos >= p.valorCentavos).sort((a, b) => a.faltaCentavos - b.faltaCentavos) : [];
+  const op = parcelas.filter((x) => x.natureza === (saida ? "PAGAR" : "RECEBER") && x.faltaCentavos >= p.valorCentavos).sort((a, b) => a.faltaCentavos - b.faltaCentavos);
   const feito = (r: { ok: true } | { ok: false; error: string }) => {
     if (!r.ok) return void toast.error(r.error);
     toast.success("Identificado.");
     router.refresh();
   };
-  const pagar = () => start(async () => feito(await identificarEspera(p.id, { tipo: "PAGAR_CONTA", parcelaId: escolha }, entidadeId)));
+  const pagar = () => start(async () => feito(await identificarEspera(p.id, { tipo: "CONTA", parcelaId: escolha }, entidadeId)));
   const ajuste = () =>
     start(async () => {
       const descricao = window.prompt(saida ? "O que foi essa saída?" : "O que foi essa entrada?", p.descricao ?? "")?.trim();
@@ -70,7 +70,7 @@ function ItemEspera({ p, parcelas, podeConciliar, entidadeId }: { p: PendenciaEs
         <div className="flex flex-wrap items-center gap-2">
           {op.length > 0 && (
             <>
-              <select aria-label="Era o pagamento da conta" className={`${campo} max-w-[15rem]`} value={escolha} onChange={(e) => setEscolha(e.target.value)}>
+              <select aria-label={saida ? "Era o pagamento da conta" : "Era o recebimento da conta"} className={`${campo} max-w-[15rem]`} value={escolha} onChange={(e) => setEscolha(e.target.value)}>
                 <option value="">Era a conta…</option>
                 {op.map((x) => (
                   <option key={x.id} value={x.id}>
@@ -79,7 +79,7 @@ function ItemEspera({ p, parcelas, podeConciliar, entidadeId }: { p: PendenciaEs
                 ))}
               </select>
               <button type="button" className={link} disabled={pending || !escolha} onClick={pagar}>
-                Pagar com este valor
+                {saida ? "Pagar com este valor" : "Receber com este valor"}
               </button>
             </>
           )}

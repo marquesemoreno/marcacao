@@ -43,18 +43,29 @@ describe("pendenciasEspera", () => {
   });
 });
 
+const PAGAR = (saldoParcelaCentavos: number) => ({ tipo: "CONTA" as const, natureza: "PAGAR" as const, saldoParcelaCentavos });
+const RECEBER = (saldoParcelaCentavos: number) => ({ tipo: "CONTA" as const, natureza: "RECEBER" as const, saldoParcelaCentavos });
+
 describe("resolucaoValida", () => {
   it("saída sem dono só se resolve pagando conta (ou ajuste) do mesmo valor", () => {
-    expect(resolucaoValida({ sentido: "SAIDA", valorCentavos: 10_000 }, { tipo: "PAGAR_CONTA", saldoParcelaCentavos: 10_000 })).toEqual({ ok: true });
-    expect(resolucaoValida({ sentido: "SAIDA", valorCentavos: 10_000 }, { tipo: "PAGAR_CONTA", saldoParcelaCentavos: 8_000 })).toMatchObject({ ok: false });
+    expect(resolucaoValida({ sentido: "SAIDA", valorCentavos: 10_000 }, PAGAR(10_000))).toEqual({ ok: true });
+    expect(resolucaoValida({ sentido: "SAIDA", valorCentavos: 10_000 }, PAGAR(8_000))).toEqual({ ok: false, erro: "O valor que saiu do banco passa do que falta pagar desta conta." });
     expect(resolucaoValida({ sentido: "SAIDA", valorCentavos: 10_000 }, { tipo: "AJUSTE" })).toEqual({ ok: true });
   });
   it("entrada sem dono não paga conta a pagar", () => {
-    expect(resolucaoValida({ sentido: "ENTRADA", valorCentavos: 30_000 }, { tipo: "PAGAR_CONTA", saldoParcelaCentavos: 30_000 })).toMatchObject({ ok: false });
+    expect(resolucaoValida({ sentido: "ENTRADA", valorCentavos: 30_000 }, PAGAR(30_000))).toEqual({ ok: false, erro: "Entrada no banco não paga conta a pagar: lance como ajuste." });
     expect(resolucaoValida({ sentido: "ENTRADA", valorCentavos: 30_000 }, { tipo: "AJUSTE" })).toEqual({ ok: true });
   });
   it("pagamento parcial: o valor do banco cabe no saldo da conta", () => {
-    expect(resolucaoValida({ sentido: "SAIDA", valorCentavos: 10_000 }, { tipo: "PAGAR_CONTA", saldoParcelaCentavos: 12_000 })).toEqual({ ok: true });
+    expect(resolucaoValida({ sentido: "SAIDA", valorCentavos: 10_000 }, PAGAR(12_000))).toEqual({ ok: true });
+  });
+  it("entrada recebe conta a receber, inteira ou em parte, nunca além do que falta", () => {
+    expect(resolucaoValida({ sentido: "ENTRADA", valorCentavos: 30_000 }, RECEBER(30_000))).toEqual({ ok: true });
+    expect(resolucaoValida({ sentido: "ENTRADA", valorCentavos: 10_000 }, RECEBER(30_000))).toEqual({ ok: true });
+    expect(resolucaoValida({ sentido: "ENTRADA", valorCentavos: 30_001 }, RECEBER(30_000))).toEqual({ ok: false, erro: "O valor que entrou passa do que falta receber desta conta." });
+  });
+  it("saída não recebe conta a receber", () => {
+    expect(resolucaoValida({ sentido: "SAIDA", valorCentavos: 30_000 }, RECEBER(30_000))).toEqual({ ok: false, erro: "Saída do banco não recebe conta a receber: lance como ajuste." });
   });
 });
 

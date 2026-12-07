@@ -3,7 +3,7 @@ import { provaDiferenca, sugerirCasamentos } from "./conciliacao";
 
 const linha = (id: string, data: string, valorCentavos: number, descricao: string | null = null) => ({ id, data, valorCentavos, descricao });
 const mov = (id: string, dataCaixa: string, valorCentavos: number) => ({ id, dataCaixa, valorCentavos });
-const parcela = (id: string, vencimento: string, saldoCentavos: number, contraparte: string | null = null) => ({ id, vencimento, saldoCentavos, contraparte, descricao: "conta" });
+const parcela = (id: string, vencimento: string, saldoCentavos: number, contraparte: string | null = null, natureza: "PAGAR" | "RECEBER" = "PAGAR") => ({ id, vencimento, saldoCentavos, contraparte, descricao: "conta", natureza });
 
 describe("sugerirCasamentos", () => {
   it("casa linha com pagamento já lançado de mesmo valor, data próxima, um para um", () => {
@@ -40,6 +40,15 @@ describe("sugerirCasamentos", () => {
 
   it("entrada não casa com conta a pagar", () => {
     expect(sugerirCasamentos([linha("L1", "2026-12-10", 45_000)], [], [parcela("P1", "2026-12-10", 45_000)])).toEqual([]);
+  });
+
+  it("entrada sem lançamento: sugere receber a conta a receber de mesmo valor; nome do cliente sobe a confiança", () => {
+    const s = sugerirCasamentos([linha("L1", "2026-12-10", 30_000, "PIX RECEBIDO DRA MARINA")], [], [parcela("P1", "2026-12-10", 30_000, "Dra. Marina Souza", "RECEBER"), parcela("P2", "2026-12-10", 30_000)]);
+    expect(s).toEqual([{ linhaId: "L1", tipo: "PARCELA", alvoId: "P1", regra: "VALOR_DATA", confiancaBp: 9500 }]);
+  });
+
+  it("saída não casa com conta a receber", () => {
+    expect(sugerirCasamentos([linha("L1", "2026-12-10", -30_000)], [], [parcela("P1", "2026-12-10", 30_000, null, "RECEBER")])).toEqual([]);
   });
 
   it("pagamento já lançado tem prioridade sobre conta em aberto", () => {

@@ -36,14 +36,17 @@ export function pendenciasEspera(movs: MovEspera[], hoje: string): { itens: Pend
   };
 }
 
-/** Como a pendência pode ser identificada. Saída sem dono paga uma conta (o valor do banco cabe no
- * que falta dela) ou vira ajuste; entrada sem dono vira ajuste (contas a receber chegam depois). */
+/** Como um valor do banco (pendência ou linha do extrato) vira baixa de conta: saída paga conta a
+ * pagar, entrada recebe conta a receber, sempre cabendo no que falta; senão, ajuste. */
 export function resolucaoValida(
   p: { sentido: "ENTRADA" | "SAIDA"; valorCentavos: number },
-  r: { tipo: "PAGAR_CONTA"; saldoParcelaCentavos: number } | { tipo: "AJUSTE" },
+  r: { tipo: "CONTA"; natureza: string; saldoParcelaCentavos: number } | { tipo: "AJUSTE" },
 ): { ok: true } | { ok: false; erro: string } {
   if (r.tipo === "AJUSTE") return { ok: true };
-  if (p.sentido === "ENTRADA") return { ok: false, erro: "Entrada no banco não paga conta a pagar: lance como ajuste." };
-  if (p.valorCentavos > r.saldoParcelaCentavos) return { ok: false, erro: "O valor que saiu do banco passa do que falta pagar desta conta." };
+  const receber = r.natureza === "RECEBER";
+  if (receber && p.sentido === "SAIDA") return { ok: false, erro: "Saída do banco não recebe conta a receber: lance como ajuste." };
+  if (!receber && p.sentido === "ENTRADA") return { ok: false, erro: "Entrada no banco não paga conta a pagar: lance como ajuste." };
+  if (p.valorCentavos > r.saldoParcelaCentavos)
+    return { ok: false, erro: receber ? "O valor que entrou passa do que falta receber desta conta." : "O valor que saiu do banco passa do que falta pagar desta conta." };
   return { ok: true };
 }

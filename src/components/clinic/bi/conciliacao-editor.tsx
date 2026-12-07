@@ -228,9 +228,11 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
   const [despesa, setDespesa] = useState(false);
   const s = l.sugestao;
   const saida = l.valorCentavos < 0;
-  // À mão: lançamento de mesmo valor, ou (saída) conta em aberto que cabe no valor.
+  // À mão: lançamento de mesmo valor, ou conta em aberto (a pagar na saída, a receber na entrada) que cabe no valor.
   const opMov = dados.candidatos.movimentos.filter((m) => m.valorCentavos === l.valorCentavos);
-  const opPar = saida ? dados.candidatos.parcelas.filter((p) => p.faltaCentavos >= -l.valorCentavos).sort((a, b) => a.faltaCentavos - b.faltaCentavos) : [];
+  const opPar = dados.candidatos.parcelas
+    .filter((p) => p.natureza === (saida ? "PAGAR" : "RECEBER") && p.faltaCentavos >= Math.abs(l.valorCentavos))
+    .sort((a, b) => a.faltaCentavos - b.faltaCentavos);
 
   const avulso = (tipo: "TARIFA" | "AJUSTE") =>
     start(async () => {
@@ -292,7 +294,7 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
                 <select aria-label="Casar com" className={`${campo} max-w-[15rem]`} value={escolha} onChange={(e) => setEscolha(e.target.value)}>
                   <option value="">{s ? "Outro…" : "Casar com…"}</option>
                   {opMov.length > 0 && (
-                    <optgroup label="Pagamento já lançado">
+                    <optgroup label={saida ? "Pagamento já lançado" : "Recebimento já lançado"}>
                       {opMov.map((m) => (
                         <option key={m.id} value={`M:${m.id}`}>
                           {brDate(m.data)} · {m.rotulo}
@@ -301,7 +303,7 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
                     </optgroup>
                   )}
                   {opPar.length > 0 && (
-                    <optgroup label="Pagar conta em aberto">
+                    <optgroup label={saida ? "Pagar conta em aberto" : "Receber conta em aberto"}>
                       {opPar.map((p) => (
                         <option key={p.id} value={`P:${p.id}`}>
                           {p.rotulo} · falta {formatBRL(p.faltaCentavos)}

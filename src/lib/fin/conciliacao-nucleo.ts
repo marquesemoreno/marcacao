@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import { calcularBaixa, saldoParcela, statusTitulo } from "@/lib/fin/baixa";
+import { resolucaoValida } from "@/lib/fin/conta-espera";
 import { transicao, type EtapaPagar, type EventoPagar } from "@/lib/fin/workflow";
 import { formatBRL } from "@/lib/fin/money";
 import type { CondicaoRegra, RegraConciliacao } from "@/lib/fin/regras-conciliacao";
@@ -26,7 +27,7 @@ export const pode = (ctx: Ctx, etapa: EtapaPagar, evento: EventoPagar) => transi
 export async function baixarNaTx(
   tx: Tx,
   ctx: Ctx,
-  b: { parcelaId: string; contaBancariaId: string; data: string; pago: number; desconto: number; juros: number; multa: number; origem: "CONECTA" | "EXTRATO"; origemId?: string; descricao?: string },
+  b: { parcelaId: string; contaBancariaId: string; data: string; pago: number; desconto: number; juros: number; multa: number; origem: "CONECTA" | "EXTRATO"; origemId?: string; descricao?: string; sentido?: "ENTRADA" | "SAIDA" },
 ) {
   const parcela = await tx.finParcela.findFirst({
     where: { id: b.parcelaId, titulo: { entidadeId: ctx.entidadeId, natureza: { in: ["PAGAR", "RECEBER"] } } },
@@ -47,6 +48,11 @@ export async function baixarNaTx(
   if (!conta) throw new Recusa("Escolha a conta bancária.");
 
   const saldo = saldoParcela(Number(parcela.valorCentavos), parcela.movimentos.map((m) => ({ principalCentavos: Number(m.principalCentavos ?? 0) })));
+  // Valor que veio do banco (extrato ou conta de espera): o sentido tem de bater com a conta.
+  if (b.sentido) {
+    const v = resolucaoValida({ sentido: b.sentido, valorCentavos: b.pago }, { tipo: "CONTA", natureza: titulo.natureza, saldoParcelaCentavos: saldo });
+    if (!v.ok) throw new Recusa(v.erro);
+  }
   const c = calcularBaixa({ saldoCentavos: saldo, pagoCentavos: b.pago, descontoCentavos: b.desconto, jurosCentavos: b.juros, multaCentavos: b.multa });
   if (!c.ok) throw new Recusa(`${titulo.descricao}: ${c.erro}`);
 

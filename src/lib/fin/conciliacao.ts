@@ -3,7 +3,7 @@
 
 export type LinhaExtrato = { id: string; data: string; valorCentavos: number; descricao: string | null };
 export type MovimentoAberto = { id: string; dataCaixa: string; valorCentavos: number };
-export type ParcelaAberta = { id: string; vencimento: string; saldoCentavos: number; contraparte: string | null; descricao: string };
+export type ParcelaAberta = { id: string; vencimento: string; saldoCentavos: number; contraparte: string | null; descricao: string; natureza: "PAGAR" | "RECEBER" };
 export type Sugestao = { linhaId: string; tipo: "MOVIMENTO" | "PARCELA"; alvoId: string; regra: "VALOR_DATA"; confiancaBp: number };
 
 const JANELA_MOVIMENTO = 3;
@@ -58,12 +58,13 @@ export function sugerirCasamentos(linhas: LinhaExtrato[], movimentos: MovimentoA
     }
   const saida = atribuir(cMov, usadasLinhas, usadosAlvos);
 
-  // 2º: saída sem lançamento × conta a pagar em aberto (valor que falta, até 7 dias do vencimento).
+  // 2º: sem lançamento: saída × conta a pagar, entrada × conta a receber (valor que falta, até 7 dias do vencimento).
   const cPar: Candidato[] = [];
   for (const l of linhas) {
-    if (usadasLinhas.has(l.id) || l.valorCentavos >= 0) continue;
+    if (usadasLinhas.has(l.id) || !l.valorCentavos) continue;
+    const natureza = l.valorCentavos > 0 ? "RECEBER" : "PAGAR";
     for (const p of parcelas) {
-      if (p.saldoCentavos !== -l.valorCentavos) continue;
+      if (p.natureza !== natureza || p.saldoCentavos !== Math.abs(l.valorCentavos)) continue;
       const d = dias(l.data, p.vencimento);
       if (d > JANELA_VENCIMENTO) continue;
       const base = 8500 - 300 * d + (nomeNaDescricao(p.contraparte, l.descricao) ? 1100 : 0);
