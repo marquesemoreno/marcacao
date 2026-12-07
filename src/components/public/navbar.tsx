@@ -23,7 +23,7 @@ export function Navbar() {
     <header className="sticky top-0 z-40 bg-white/80 dark:bg-slate-900/80 px-4 py-3 backdrop-blur-md print:hidden">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
         <Link href="/" className="flex items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600" aria-label="Conecta Saúde — início">
-          <Logo variant="full" size="md" />
+          <Logo variant="full" size="md" adaptive />
         </Link>
 
         <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex dark:text-slate-400" aria-label="Seções do site">

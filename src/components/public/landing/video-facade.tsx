@@ -23,10 +23,10 @@ export function VideoFacade() {
           className="group absolute inset-0 focus-visible:outline focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-emerald-500"
           aria-label="Assistir à apresentação do Conecta Saúde, 1 minuto, com narração e legenda"
         >
-          <Image src="/site/img/apresentacao-poster.webp" alt="" fill sizes="(min-width: 1152px) 960px, 100vw" className="object-cover" />
+          <Image src="/site/img/apresentacao-poster.webp" alt="" fill sizes="(min-width: 1152px) 960px, 100vw" className="object-cover opacity-60" />
           <span className="absolute inset-0 flex items-center justify-center">
-            <span className="flex size-20 items-center justify-center rounded-full bg-emerald-600 text-white shadow-xl transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none">
-              <Play className="ml-1 size-8" aria-hidden="true" />
+            <span className="inline-flex h-12 items-center gap-2 rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white shadow-xl transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none">
+              <Play className="size-4" aria-hidden="true" /> Assistir, 1 min
             </span>
           </span>
         </button>

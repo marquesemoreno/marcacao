@@ -35,10 +35,10 @@ still dia-tv       video-3 50 "scale=1280:-2"
 
 ffmpeg -v error -y -i narracao/explorar/clinic_acessos.png -vf "scale=1600:-2" -c:v libwebp -quality 80 "$OUT/img/acessos.webp"
 
-# Apresentação completa (vídeo 0, narrado) em 720p + poster do cartão final.
+# Apresentação completa (vídeo 0, narrado) em 720p + poster (cena do Chat).
 ffmpeg -v error -y -i "$SRC/video-0.mp4" -vf "scale=1280:-2" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
   -c:a aac -b:a 96k -movflags +faststart "$OUT/video/apresentacao.mp4"
-ffmpeg -v error -y -i "$SRC/video-0/final.png" -vf "scale=1280:-2" -c:v libwebp -quality 80 "$OUT/img/apresentacao-poster.webp"
+ffmpeg -v error -y -ss 10 -i "$SRC/video-0.mp4" -frames:v 1 -vf "scale=1280:-2" -c:v libwebp -quality 78 "$OUT/img/apresentacao-poster.webp"
 
 ffmpeg -v error -y -ss 3 -i "$SRC/video-0.mp4" -frames:v 1 -vf "scale=1200:-2,crop=1200:630:0:(ih-630)/2" -q:v 4 "$OUT/img/og.jpg"
 
