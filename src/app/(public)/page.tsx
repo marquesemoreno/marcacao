@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Check, ClipboardList, FileLock2, ShieldCheck, type LucideIcon } from "lucide-react";
+import { CalendarCheck, Check, ClipboardList, FileLock2, MessageCircle, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Depth, Reveal, layer } from "@/components/public/landing/motion";
 import { PreviewVideo } from "@/components/public/landing/preview-video";
 import { ProductTour } from "@/components/public/landing/product-tour";
 import { VideoFacade } from "@/components/public/landing/video-facade";
@@ -48,12 +49,12 @@ function Ctas({ origin, center = true }: { origin: string; center?: boolean }) {
 
 function SectionHead({ title, text, id }: { title: string; text?: string; id: string }) {
   return (
-    <div className="flex max-w-2xl flex-col gap-3">
+    <Reveal className="flex max-w-2xl flex-col gap-3">
       <h2 id={id} className="text-3xl font-semibold tracking-tight text-slate-900 text-balance sm:text-4xl dark:text-slate-100">
         {title}
       </h2>
       {text && <p className="text-lg leading-relaxed text-slate-600 dark:text-slate-400">{text}</p>}
-    </div>
+    </Reveal>
   );
 }
 
@@ -223,14 +224,45 @@ export default function HomePage() {
             </p>
             <Ctas origin="hero" />
           </div>
-          <div className="w-full max-w-5xl">
+          <Depth tilt={5} scrollTilt={9} className="relative isolate w-full max-w-5xl">
+            <div
+              aria-hidden="true"
+              style={layer(-12, 24)}
+              className="pointer-events-none absolute -inset-x-10 -bottom-10 top-10 -z-10 rounded-[3rem] bg-emerald-400/25 blur-3xl dark:bg-emerald-500/15"
+            />
             <PreviewVideo
               name="hero"
               priority
               alt="Chat do Conecta Saúde: fila de atendimento com conversas de WhatsApp e Instagram, conversa aberta e ficha do paciente"
               sizes="(min-width: 1024px) 1024px, 100vw"
             />
-          </div>
+            <div
+              aria-hidden="true"
+              style={layer(14, -40)}
+              className="pointer-events-none absolute -left-10 top-1/3 hidden items-center gap-3 rounded-2xl bg-white/90 px-4 py-3 shadow-xl shadow-slate-900/15 ring-1 ring-slate-900/5 backdrop-blur lg:flex dark:bg-slate-800/90 dark:ring-white/10"
+            >
+              <span className="flex size-9 items-center justify-center rounded-full bg-emerald-600 text-white">
+                <CalendarCheck className="size-4" />
+              </span>
+              <span className="text-left">
+                <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">Consulta confirmada</span>
+                <span className="block text-xs text-slate-600 dark:text-slate-300">Carolina respondeu ao lembrete</span>
+              </span>
+            </div>
+            <div
+              aria-hidden="true"
+              style={layer(22, -70)}
+              className="pointer-events-none absolute -right-8 bottom-16 hidden items-center gap-3 rounded-2xl bg-white/90 px-4 py-3 shadow-xl shadow-slate-900/15 ring-1 ring-slate-900/5 backdrop-blur lg:flex dark:bg-slate-800/90 dark:ring-white/10"
+            >
+              <span className="flex size-9 items-center justify-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900">
+                <MessageCircle className="size-4" />
+              </span>
+              <span className="text-left">
+                <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">2 esperando você</span>
+                <span className="block text-xs text-slate-600 dark:text-slate-300">WhatsApp e Instagram na mesma fila</span>
+              </span>
+            </div>
+          </Depth>
         </div>
       </section>
 
@@ -242,7 +274,9 @@ export default function HomePage() {
             title="O que a sua equipe usa todo dia."
             text="Telas reais do sistema, gravadas na clínica de demonstração."
           />
-          <ProductTour />
+          <Reveal>
+            <ProductTour />
+          </Reveal>
         </div>
       </section>
 
@@ -254,17 +288,20 @@ export default function HomePage() {
             title="Do lembrete à sala do médico."
             text="O caminho do paciente no dia da consulta, sem fila no balcão."
           />
+          <Reveal>
           <ol className="grid grid-cols-1 items-center gap-8 md:grid-cols-[minmax(0,1.6fr)_minmax(0,0.7fr)_minmax(0,1.6fr)]">
             {day.map((d) => (
               <li key={d.title} className="flex flex-col gap-4">
-                <Image
-                  src={d.src}
-                  width={d.w}
-                  height={d.h}
-                  alt={d.alt}
-                  sizes="(min-width: 768px) 40vw, 100vw"
-                  className={`w-full rounded-[1.25rem] bg-slate-900 shadow-xl shadow-slate-900/15 ${d.w < d.h ? "mx-auto max-w-[16rem]" : ""}`}
-                />
+                <Depth tilt={5} scrollTilt={6} className={d.w < d.h ? "mx-auto w-full max-w-[16rem]" : "w-full"}>
+                  <Image
+                    src={d.src}
+                    width={d.w}
+                    height={d.h}
+                    alt={d.alt}
+                    sizes="(min-width: 768px) 40vw, 100vw"
+                    className="w-full rounded-[1.25rem] bg-slate-900 shadow-xl shadow-slate-900/15"
+                  />
+                </Depth>
                 <div>
                   <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{d.title}</h3>
                   <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{d.text}</p>
@@ -272,6 +309,7 @@ export default function HomePage() {
               </li>
             ))}
           </ol>
+          </Reveal>
         </div>
       </section>
 
@@ -303,9 +341,11 @@ export default function HomePage() {
               Falar com especialista
             </a>
           </div>
+          <Reveal>
           <ol className="flex flex-col gap-3">
             {journey.map((j, i) => (
-              <li key={j.title} className="flex gap-4 rounded-2xl bg-white p-5 shadow-xs dark:bg-slate-900">
+              <li key={j.title}>
+              <Depth tilt={3} className="flex gap-4 rounded-2xl bg-white p-5 shadow-xs dark:bg-slate-900">
                 <span className="flex size-9 flex-none items-center justify-center rounded-full bg-emerald-600 text-sm font-semibold text-white">
                   {i + 1}
                 </span>
@@ -313,15 +353,18 @@ export default function HomePage() {
                   <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{j.title}</h3>
                   <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{j.text}</p>
                 </div>
+              </Depth>
               </li>
             ))}
           </ol>
+          </Reveal>
         </div>
       </section>
 
       {/* Segurança e LGPD */}
       <section id="seguranca" aria-labelledby="seguranca-titulo" className="scroll-mt-20 bg-white dark:bg-slate-900">
         <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          <Depth tilt={4} scrollTilt={7}>
           <Image
             src="/site/img/acessos.webp"
             width={1600}
@@ -330,6 +373,7 @@ export default function HomePage() {
             sizes="(min-width: 1024px) 640px, 100vw"
             className="w-full rounded-[1.25rem] bg-slate-900 shadow-xl shadow-slate-900/15"
           />
+          </Depth>
           <div className="flex flex-col gap-8">
             <SectionHead id="seguranca-titulo" title="Dado de saúde tratado como dado de saúde." />
             <ul className="flex flex-col gap-5">
@@ -358,7 +402,9 @@ export default function HomePage() {
             </h2>
             <p className="text-lg text-slate-400">Com narração e legenda.</p>
           </div>
-          <VideoFacade />
+          <Depth tilt={3} scrollTilt={7} className="w-full">
+            <VideoFacade />
+          </Depth>
         </div>
       </section>
 
@@ -370,9 +416,9 @@ export default function HomePage() {
             title="Um valor fixo por clínica."
             text="Sem cobrança por usuário: toda a equipe da recepção usa o sistema sem custo extra."
           />
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Reveal className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             {plans.map((p) => (
-              <div key={p.name} className="flex flex-col gap-6 rounded-[1.75rem] bg-white p-7 shadow-xs dark:bg-slate-900">
+              <Depth key={p.name} tilt={3} className="flex flex-col gap-6 rounded-[1.75rem] bg-white p-7 shadow-xs dark:bg-slate-900">
                 <div>
                   <h3 className="text-xl font-semibold text-slate-900 dark:text-slate-100">{p.name}</h3>
                   <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{p.for}</p>
@@ -397,9 +443,9 @@ export default function HomePage() {
                 >
                   Falar sobre o {p.name}
                 </a>
-              </div>
+              </Depth>
             ))}
-          </div>
+          </Reveal>
           <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
             Implantação sob medida, orçada conforme o que a clínica precisa (veja{" "}
             <a href="#implantacao" className={`rounded font-medium text-emerald-700 underline underline-offset-4 dark:text-emerald-400 ${FOCUS}`}>

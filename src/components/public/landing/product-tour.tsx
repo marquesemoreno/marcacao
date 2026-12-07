@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { Depth } from "@/components/public/landing/motion";
 import { PreviewVideo } from "@/components/public/landing/preview-video";
 import { DEMO_PATH } from "@/lib/site-links";
 
@@ -109,7 +110,9 @@ export function ProductTour() {
             Ver na demonstração
           </Link>
         </div>
-        <PreviewVideo key={tab.id} name={tab.id} alt={tab.alt} sizes="(min-width: 1024px) 760px, 100vw" />
+        <Depth tilt={4} scrollTilt={6}>
+          <PreviewVideo key={tab.id} name={tab.id} alt={tab.alt} sizes="(min-width: 1024px) 760px, 100vw" />
+        </Depth>
       </div>
     </div>
   );

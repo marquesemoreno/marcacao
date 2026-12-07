@@ -200,3 +200,17 @@ html[data-fin-privacidade="on"] .fin-area :is(.tabular-nums, [data-valor], .rech
   filter: blur(6px);
   user-select: none;
 }
+
+/* Site público: revelação ao rolar (components/public/landing/motion.tsx). Só transform/opacity;
+   "pending" é posto pelo JS, então sem JS ou com reduced-motion o conteúdo aparece direto. */
+[data-reveal] {
+  transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+[data-reveal="pending"] {
+  opacity: 0;
+  transform: translate3d(0, 28px, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] { transition: none; }
+  [data-reveal="pending"] { opacity: 1; transform: none; }
+}
