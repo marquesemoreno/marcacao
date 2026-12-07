@@ -204,7 +204,7 @@ describe("contas a receber próprias (2e-1)", () => {
     expect(await salvarTitulo(REC)).toEqual({ ok: true, id: "t1" });
     expect(tx.finTitulo.create.mock.calls[0][0].data).toMatchObject({ natureza: "RECEBER", etapa: "APROVADO" });
     expect(tx.finEvento.create.mock.calls[0][0].data).toMatchObject({ evento: "criar", para: "APROVADO" });
-    expect(m.prisma.finMapeamentoConta.findMany.mock.calls[0][0].where).toEqual({ entidadeId: "filial", origem: "ERP", planoCodigo: { not: null } });
+    expect(m.prisma.finMapeamentoConta.findMany.mock.calls[0][0].where).toEqual({ entidadeId: "filial", origem: "ERP" });
   });
 
   it("conta a pagar continua nascendo em rascunho e não olha o ERP", async () => {

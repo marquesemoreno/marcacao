@@ -67,8 +67,8 @@ export type ContasPagarData = Awaited<ReturnType<typeof getContasPagar>>;
 /** Tudo o que a aba Contas a pagar mostra. */
 /** Códigos do plano que já recebem receita do ERP pela ponte (2e: conta a receber própria não entra neles). */
 async function codigosErp(entidadeId: string) {
-  const m = await prisma.finMapeamentoConta.findMany({ where: { entidadeId, origem: "ERP", planoCodigo: { not: null } }, select: { planoCodigo: true } });
-  return m.map((x) => x.planoCodigo!);
+  const m = await prisma.finMapeamentoConta.findMany({ where: { entidadeId, origem: "ERP" }, select: { planoCodigo: true } });
+  return m.map((x) => x.planoCodigo);
 }
 
 /** natureza RECEBER (2e-1): a mesma tela para as contas a receber próprias. */
