@@ -2458,7 +2458,8 @@ model FinContraparte {
   entidade     FinEntidade     @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
   contaPadrao  FinPlanoConta?  @relation(fields: [contaPadraoId], references: [id], onDelete: SetNull)
   centroPadrao FinCentroCusto? @relation(fields: [centroPadraoId], references: [id], onDelete: SetNull)
-  titulos      FinTitulo[]
+  titulos      FinTitulo[]       @relation("TituloContraparte")
+  reembolsos   FinTitulo[]       @relation("TituloReembolso")
 
   @@unique([entidadeId, origem, origemId])
   @@index([entidadeId, documento])
@@ -2517,6 +2518,8 @@ model FinTitulo {
   /// RECEBER | PAGAR
   natureza         String
   contraparteId    String?   @map("contraparte_id")
+  /// Reembolsável (2c): sócio ou funcionário que pagou do próprio bolso; o pagamento da conta é o reembolso.
+  reembolsoContraparteId String? @map("reembolso_contraparte_id")
   descricao        String
   documentoNumero  String?   @map("documento_numero")
   dataEmissao      DateTime  @map("data_emissao") @db.Date
@@ -2542,7 +2545,8 @@ model FinTitulo {
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
   entidade    FinEntidade       @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
-  contraparte FinContraparte?   @relation(fields: [contraparteId], references: [id], onDelete: NoAction)
+  contraparte FinContraparte?   @relation("TituloContraparte", fields: [contraparteId], references: [id], onDelete: NoAction)
+  reembolso   FinContraparte?   @relation("TituloReembolso", fields: [reembolsoContraparteId], references: [id], onDelete: SetNull)
   rateios     FinTituloRateio[]
   parcelas    FinParcela[]
   documentos  FinDocumento[]

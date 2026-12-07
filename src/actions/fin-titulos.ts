@@ -82,6 +82,7 @@ export async function getContasPagar(entidadeId?: string) {
         take: 300,
         include: {
           contraparte: { select: { nome: true } },
+          reembolso: { select: { nome: true } },
           parcelas: { orderBy: { numero: "asc" }, select: { id: true, vencimento: true, forma: true, linhaDigitavel: true, valorCentavos: true } },
           rateios: { orderBy: { ordem: "asc" }, select: { contaId: true, centroCustoId: true, percentualBp: true, valorCentavos: true, conta: { select: { codigo: true, nome: true } } } },
         },
@@ -107,6 +108,7 @@ export async function getContasPagar(entidadeId?: string) {
       alcada,
       contas,
       centros: arvore.filter((c) => c.ativo).map((c) => ({ id: c.id, caminho: c.caminho })),
+      reembolsaveis: contrapartes.filter((c) => c.tipo === "SOCIO" || c.tipo === "FUNCIONARIO").map((c) => ({ id: c.id, nome: c.nome })),
       contrapartes: contrapartes.map((c) => ({ id: c.id, nome: c.nome, tipo: ROTULO_TIPO_CONTRAPARTE[c.tipo as TipoContraparte] ?? c.tipo, padrao: padraoDoContato(c, contasAtivas, centrosAtivos), formaPadrao: c.formaPadrao })),
       modelos: Object.fromEntries(modelos.map((m) => [m.contaId!, m.linhas as unknown as LinhaModelo[]])),
       titulos: titulos.map((t) => {
@@ -117,6 +119,8 @@ export async function getContasPagar(entidadeId?: string) {
           descricao: t.descricao,
           contraparteId: t.contraparteId,
           contraparte: t.contraparte?.nome ?? null,
+          reembolsoContraparteId: t.reembolsoContraparteId,
+          reembolso: t.reembolso?.nome ?? null,
           documentoNumero: t.documentoNumero,
           dataEmissao: ymd(t.dataEmissao),
           vencimento: t.parcelas[0] ? ymd(t.parcelas[0].vencimento) : null,
@@ -227,6 +231,8 @@ export type TituloInput = {
   id?: string;
   descricao: string;
   contraparteId: string | null;
+  /** 2c: sócio ou funcionário que pagou do próprio bolso e deve ser reembolsado. */
+  reembolsoContraparteId?: string | null;
   documentoNumero: string | null;
   dataEmissao: string;
   vencimento: string;
@@ -274,16 +280,19 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
   if (!Array.isArray(input.linhas) || !input.linhas.length || input.linhas.length > 30) return { ok: false, error: "O rateio precisa de 1 a 30 linhas." };
 
   // As contas, centros e fornecedor precisam ser desta empresa (o banco confere de novo).
-  const [contasOk, centrosOk, contraparte] = await Promise.all([
+  const reembolsoId = input.reembolsoContraparteId || null;
+  const [contasOk, centrosOk, contraparte, reembolso] = await Promise.all([
     prisma.finPlanoConta.findMany({ where: { id: { in: input.linhas.map((l) => l.contaId) }, aceitaLancamento: true, entidadeId: await planoDe(ctx.entidadeId) }, select: { id: true } }),
     prisma.finCentroCusto.findMany({ where: { id: { in: input.linhas.map((l) => l.centroCustoId).filter((x): x is string => !!x) }, entidadeId: ctx.entidadeId }, select: { id: true } }),
     input.contraparteId ? prisma.finContraparte.findFirst({ where: { id: input.contraparteId, entidadeId: ctx.entidadeId }, select: { id: true } }) : null,
+    reembolsoId ? prisma.finContraparte.findFirst({ where: { id: reembolsoId, entidadeId: ctx.entidadeId, tipo: { in: ["SOCIO", "FUNCIONARIO"] }, ativo: true }, select: { id: true } }) : null,
   ]);
   const contaSet = new Set(contasOk.map((c) => c.id));
   const centroSet = new Set(centrosOk.map((c) => c.id));
   if (input.linhas.some((l) => !contaSet.has(l.contaId))) return { ok: false, error: "Escolha a conta do plano em cada linha do rateio." };
   if (input.linhas.some((l) => l.centroCustoId && !centroSet.has(l.centroCustoId))) return { ok: false, error: "Centro de custo inválido." };
   if (input.contraparteId && !contraparte) return { ok: false, error: "Fornecedor não encontrado." };
+  if (reembolsoId && !reembolso) return { ok: false, error: "Reembolso: escolha um sócio ou funcionário ativo desta empresa." };
 
   const linhas: (LinhaRateio & { centroCustoId: string | null })[] = input.linhas.map((l) => ({
     conta: l.contaId,
@@ -313,6 +322,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
       const dados = {
         descricao,
         contraparteId: input.contraparteId || null,
+        reembolsoContraparteId: reembolsoId,
         documentoNumero: limpar(input.documentoNumero, 60) || null,
         dataEmissao: new Date(`${input.dataEmissao}T00:00:00Z`),
         dataCompetencia: new Date(`${input.competenciaInicio}-01T00:00:00Z`),

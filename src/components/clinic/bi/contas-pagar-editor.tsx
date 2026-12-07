@@ -64,13 +64,14 @@ export function ContasPagarEditor({
   recorrentes?: { series: Serie[]; podeParar: boolean } | null;
 }) {
   const [form, setForm] = useState<Titulo | "novo" | { doc: DocCaixa } | null>(null);
-  const [filtro, setFiltro] = useState<EtapaPagar | "">("");
+  const [filtro, setFiltro] = useState<EtapaPagar | "" | "REEMBOLSO">("");
   const contagem = useMemo(() => {
     const c: Partial<Record<EtapaPagar, number>> = {};
     for (const t of dados.titulos) c[t.etapa] = (c[t.etapa] ?? 0) + 1;
     return c;
   }, [dados.titulos]);
-  const lista = dados.titulos.filter((t) => (filtro ? t.etapa === filtro : t.etapa !== "CANCELADO"));
+  const reembolsos = dados.titulos.filter((t) => t.reembolsoContraparteId && t.etapa !== "CANCELADO");
+  const lista = filtro === "REEMBOLSO" ? reembolsos : dados.titulos.filter((t) => (filtro ? t.etapa === filtro : t.etapa !== "CANCELADO"));
   // Pagar em lote (B4): marca as contas aprovadas e paga de uma vez.
   const [sel, setSel] = useState<Set<string>>(new Set());
   const alternar = (id: string) =>
@@ -155,6 +156,11 @@ export function ContasPagarEditor({
                 {ROTULO_ETAPA[e]} ({contagem[e]})
               </Chip>
             ))}
+          {reembolsos.length > 0 && (
+            <Chip ativo={filtro === "REEMBOLSO"} onClick={() => setFiltro("REEMBOLSO")}>
+              Reembolsos ({reembolsos.length})
+            </Chip>
+          )}
         </div>
         {lista.length === 0 ? (
           <p className="mt-4 text-sm text-slate-500">{dados.titulos.length ? "Nenhuma conta nesta etapa." : "Nenhuma conta lançada ainda."}</p>
@@ -288,6 +294,7 @@ function LinhaTitulo({
       <td className="py-2 pr-3">
         <div className="font-medium">
           {t.descricao}
+          {t.reembolso && <span className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-normal text-amber-800 dark:bg-amber-950 dark:text-amber-300">reembolsar a {t.reembolso}</span>}
           {t.repeticao && <span className="ml-2 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-normal text-slate-600 dark:bg-slate-800 dark:text-slate-300">repete · {t.repeticao}º mês</span>}
         </div>
         <div className="text-xs text-slate-500">
@@ -357,6 +364,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
   const [forma, setForma] = useState(inicial?.forma ?? (sug ? (sug.forma ?? "PIX") : "BOLETO"));
   // Forma escolhida à mão (ou lida do documento) não é trocada pela padrão do contato (2b).
   const [formaMexida, setFormaMexida] = useState(!!sug);
+  const [reembolsoId, setReembolsoId] = useState(inicial?.reembolsoContraparteId ?? "");
   const [linhaDig, setLinhaDig] = useState(inicial?.linhaDigitavel ?? sug?.linhaDigitavel ?? "");
   const [valorTxt, setValorTxt] = useState(inicial ? reaisTxt(inicial.valorCentavos) : sug?.valorCentavos ? reaisTxt(sug.valorCentavos) : "");
   const [competencia, setCompetencia] = useState(inicial?.competencia ?? sug?.competencia ?? hoje().slice(0, 7));
@@ -440,6 +448,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
       id: inicial?.id,
       descricao,
       contraparteId: contraparteId || null,
+      reembolsoContraparteId: reembolsoId || null,
       documentoNumero: doc || null,
       dataEmissao: emissao,
       vencimento,
@@ -540,6 +549,26 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
             ))}
           </select>
         </Rotulo>
+        {(dados.reembolsaveis.length > 0 || reembolsoId) && (
+          <Rotulo texto="Paga por (reembolsar a)">
+            <select
+              value={reembolsoId}
+              onChange={(e) => {
+                setReembolsoId(e.target.value);
+                // Reembolso costuma voltar por PIX ao sócio ou funcionário.
+                if (e.target.value && !formaMexida) setForma("PIX");
+              }}
+              className={campo}
+            >
+              <option value="">— a empresa paga</option>
+              {dados.reembolsaveis.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </select>
+          </Rotulo>
+        )}
         {forma === "BOLETO" && (
           <Rotulo texto="Linha digitável (opcional)" className="sm:col-span-4">
             <input value={linhaDig} onChange={(e) => setLinhaDig(e.target.value)} inputMode="numeric" className={campo} />
