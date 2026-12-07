@@ -7,7 +7,7 @@ import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import type { FinPermission } from "@/lib/fin/fin-permissions";
 import { recordAudit } from "@/lib/audit-server";
 import { consumeSecondFactor } from "@/lib/second-factor";
-import { arvoreCentros, padraoDoContato, ROTULO_TIPO_CONTRAPARTE, type TipoCentro, type TipoContraparte } from "@/lib/fin/cadastros";
+import { arvoreCentros, ehFormaPagamento, padraoDoContato, ROTULO_TIPO_CONTRAPARTE, type TipoCentro, type TipoContraparte } from "@/lib/fin/cadastros";
 import { grade, type LinhaRateio } from "@/lib/fin/rateio";
 import { lerBoleto } from "@/lib/fin/boleto";
 import { acoesPossiveis, ALCADA_PADRAO, aoEnviar, precisa2fa, transicao, ETAPAS_PAGAR, type Alcada, type EtapaPagar, type EventoPagar } from "@/lib/fin/workflow";
@@ -30,7 +30,6 @@ const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const DIA = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const hojeBahia = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
-const FORMAS = ["PIX", "BOLETO", "CARTAO_CREDITO", "CARTAO_DEBITO", "DINHEIRO", "TRANSFERENCIA", "DEBITO_AUTOMATICO"] as const;
 
 function revalidar() {
   revalidatePath("/clinic/financeiro", "layout");
@@ -74,7 +73,7 @@ export async function getContasPagar(entidadeId?: string) {
         orderBy: { codigo: "asc" },
       }),
       prisma.finCentroCusto.findMany({ where: { entidadeId: ctx.entidadeId }, select: { id: true, entidadeId: true, paiId: true, nome: true, tipo: true, ativo: true } }),
-      prisma.finContraparte.findMany({ where: { entidadeId: ctx.entidadeId, ativo: true }, select: { id: true, nome: true, tipo: true, contaPadraoId: true, centroPadraoId: true }, orderBy: { nome: "asc" }, take: 2000 }),
+      prisma.finContraparte.findMany({ where: { entidadeId: ctx.entidadeId, ativo: true }, select: { id: true, nome: true, tipo: true, contaPadraoId: true, centroPadraoId: true, formaPadrao: true }, orderBy: { nome: "asc" }, take: 2000 }),
       prisma.finRateioModelo.findMany({ where: { entidadeId: ctx.entidadeId, ativo: true, contaId: { not: null } }, select: { contaId: true, linhas: true } }),
       alcadaDe(ctx.entidadeId),
       prisma.finTitulo.findMany({
@@ -108,7 +107,7 @@ export async function getContasPagar(entidadeId?: string) {
       alcada,
       contas,
       centros: arvore.filter((c) => c.ativo).map((c) => ({ id: c.id, caminho: c.caminho })),
-      contrapartes: contrapartes.map((c) => ({ id: c.id, nome: c.nome, tipo: ROTULO_TIPO_CONTRAPARTE[c.tipo as TipoContraparte] ?? c.tipo, padrao: padraoDoContato(c, contasAtivas, centrosAtivos) })),
+      contrapartes: contrapartes.map((c) => ({ id: c.id, nome: c.nome, tipo: ROTULO_TIPO_CONTRAPARTE[c.tipo as TipoContraparte] ?? c.tipo, padrao: padraoDoContato(c, contasAtivas, centrosAtivos), formaPadrao: c.formaPadrao })),
       modelos: Object.fromEntries(modelos.map((m) => [m.contaId!, m.linhas as unknown as LinhaModelo[]])),
       titulos: titulos.map((t) => {
         const etapa = t.etapa as EtapaPagar;
@@ -258,7 +257,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
   if (!MES.test(input.competenciaInicio ?? "")) return { ok: false, error: "Mês de competência inválido." };
   if (!Number.isSafeInteger(input.valorCentavos) || input.valorCentavos <= 0) return { ok: false, error: "Informe o valor da conta." };
   if (!Number.isInteger(input.meses) || input.meses < 1 || input.meses > 60) return { ok: false, error: "Dividir a competência em 1 a 60 meses." };
-  const forma = input.forma && (FORMAS as readonly string[]).includes(input.forma) ? input.forma : null;
+  const forma = ehFormaPagamento(input.forma) ? input.forma : null;
   const linhaDigitavel = (input.linhaDigitavel ?? "").replace(/\D/g, "") || null;
   if (linhaDigitavel) {
     const b = lerBoleto(linhaDigitavel);

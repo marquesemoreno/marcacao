@@ -18,6 +18,7 @@ import {
 import {
   ROTULO_TIPO_CENTRO,
   ROTULO_TIPO_CONTA,
+  FORMAS_PAGAMENTO,
   ROTULO_TIPO_CONTRAPARTE,
   TIPOS_CENTRO,
   TIPOS_CONTA,
@@ -400,9 +401,10 @@ type CpForm = {
   telefone: string;
   contaPadraoId: string;
   centroPadraoId: string;
+  formaPadrao: string;
   temCpf?: boolean;
 };
-const cpVazia = (): CpForm => ({ tipo: "FORNECEDOR", nome: "", documento: "", registroAns: "", prazo: "", email: "", telefone: "", contaPadraoId: "", centroPadraoId: "" });
+const cpVazia = (): CpForm => ({ tipo: "FORNECEDOR", nome: "", documento: "", registroAns: "", prazo: "", email: "", telefone: "", contaPadraoId: "", centroPadraoId: "", formaPadrao: "" });
 
 function Contrapartes({ dados, entidadeId }: { dados: Dados; entidadeId?: string }) {
   const { pending, rodar } = useAcao();
@@ -441,6 +443,7 @@ function Contrapartes({ dados, entidadeId }: { dados: Dados; entidadeId?: string
                     telefone: f.telefone || null,
                     contaPadraoId: f.contaPadraoId || null,
                     centroPadraoId: f.centroPadraoId || null,
+                    formaPadrao: f.formaPadrao || null,
                   },
                   entidadeId,
                 ),
@@ -488,6 +491,16 @@ function Contrapartes({ dados, entidadeId }: { dados: Dados; entidadeId?: string
               {dados.contasLancamento.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.rotulo}
+                </option>
+              ))}
+            </select>
+          </Rotulo>
+          <Rotulo texto="Forma de pagamento padrão (opcional)">
+            <select value={f.formaPadrao} onChange={(e) => setF({ ...f, formaPadrao: e.target.value })} className={campo}>
+              <option value="">Nenhuma</option>
+              {Object.entries(FORMAS_PAGAMENTO).map(([v, r]) => (
+                <option key={v} value={v}>
+                  {r}
                 </option>
               ))}
             </select>
@@ -560,6 +573,7 @@ function Contrapartes({ dados, entidadeId }: { dados: Dados; entidadeId?: string
                       // Padrão desativado não volta para o formulário: salvar limpa.
                       contaPadraoId: dados.contasLancamento.some((x) => x.id === c.contaPadraoId) ? c.contaPadraoId! : "",
                       centroPadraoId: centrosAtivos.some((x) => x.id === c.centroPadraoId) ? c.centroPadraoId! : "",
+                      formaPadrao: c.formaPadrao ?? "",
                       temCpf: !!c.cpfFinal,
                     })
                   }

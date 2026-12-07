@@ -17,6 +17,7 @@ import {
   lerRegime,
   padraoDoContato,
   papeisDoPlano,
+  ehFormaPagamento,
   TIPOS_CONTRAPARTE,
   type Centro,
   type TipoCentro,
@@ -90,7 +91,7 @@ export async function getCadastros(entidadeId?: string) {
         where: { entidadeId: ctx.entidadeId },
         orderBy: [{ ativo: "desc" }, { nome: "asc" }],
         take: 1000,
-        select: { id: true, tipo: true, nome: true, documento: true, cpfFinal: true, registroAns: true, prazoRecebimentoDias: true, email: true, telefone: true, ativo: true, contaPadraoId: true, centroPadraoId: true },
+        select: { id: true, tipo: true, nome: true, documento: true, cpfFinal: true, registroAns: true, prazoRecebimentoDias: true, email: true, telefone: true, ativo: true, contaPadraoId: true, centroPadraoId: true, formaPadrao: true },
       }),
       prisma.finPlanoConta.findMany({ where: { entidadeId: await planoDe(ctx.entidadeId) }, select: { id: true, entidadeId: true, codigo: true, nome: true, papelSistema: true, aceitaLancamento: true, ativo: true } }),
     ]);
@@ -281,6 +282,7 @@ export async function saveContraparte(
     telefone: string | null;
     contaPadraoId?: string | null;
     centroPadraoId?: string | null;
+    formaPadrao?: string | null;
   },
   entidadeId?: string,
 ): Promise<Res> {
@@ -303,6 +305,8 @@ export async function saveContraparte(
     return { ok: false, error: "Conta padrão: escolha uma conta ativa do plano." };
   if (centroPadraoId && !(await prisma.finCentroCusto.findFirst({ where: { id: centroPadraoId, entidadeId: ctx.entidadeId, ativo: true }, select: { id: true } })))
     return { ok: false, error: "Centro padrão: escolha um centro de custo ativo desta empresa." };
+  const formaPadrao = input.formaPadrao || null;
+  if (formaPadrao && !ehFormaPagamento(formaPadrao)) return { ok: false, error: "Forma de pagamento padrão inválida." };
 
   // CNPJ fica em claro; CPF só cifrado (com os 2 últimos dígitos para a tela). Em branco na
   // edição de quem já tem CPF: mantém o que está gravado.
@@ -314,7 +318,7 @@ export async function saveContraparte(
     doc = d.tipo === "CNPJ" ? { documento: d.valor, cpfCifrado: null, cpfFinal: null } : { documento: null, cpfCifrado: encryptToken(d.valor), cpfFinal: d.valor.slice(-2) };
   } else if (!input.id) doc = { documento: null, cpfCifrado: null, cpfFinal: null };
 
-  const dados = { tipo: input.tipo, nome, registroAns: opcional(input.registroAns, 20), prazoRecebimentoDias: prazo, email, telefone: opcional(input.telefone, 30), contaPadraoId, centroPadraoId, ...doc };
+  const dados = { tipo: input.tipo, nome, registroAns: opcional(input.registroAns, 20), prazoRecebimentoDias: prazo, email, telefone: opcional(input.telefone, 30), contaPadraoId, centroPadraoId, formaPadrao, ...doc };
   try {
     const r = input.id
       ? await prisma.finContraparte.update({ where: { id: input.id }, data: dados, select: { id: true } })

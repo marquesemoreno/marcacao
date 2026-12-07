@@ -204,6 +204,18 @@ export const ROTULO_TIPO_CONTRAPARTE: Record<TipoContraparte, string> = {
   OUTRO: "Outro",
 };
 
+/** Formas de pagamento da conta a pagar, na ordem da tela (CONVENIO é só de recebimento). */
+export const FORMAS_PAGAMENTO = {
+  BOLETO: "Boleto",
+  PIX: "Pix",
+  TRANSFERENCIA: "Transferência",
+  DEBITO_AUTOMATICO: "Débito automático",
+  CARTAO_CREDITO: "Cartão de crédito",
+  CARTAO_DEBITO: "Cartão de débito",
+  DINHEIRO: "Dinheiro",
+} as const;
+export const ehFormaPagamento = (v: unknown): v is keyof typeof FORMAS_PAGAMENTO => typeof v === "string" && Object.hasOwn(FORMAS_PAGAMENTO, v);
+
 /** Padrões do contato para a conta a pagar (1f). Conta ou centro fora dos ativos: quebrado, e nada
  * é aplicado (meio padrão confundiria mais que nenhum). */
 export function padraoDoContato(c: { contaPadraoId: string | null; centroPadraoId: string | null }, contasAtivas: Set<string>, centrosAtivos: Set<string>) {

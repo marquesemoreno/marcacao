@@ -54,13 +54,13 @@ describe("getContasPagar · padrões do contato (1f)", () => {
       { id: "k2", entidadeId: "filial", paiId: null, nome: "Velho", tipo: "ADMINISTRATIVO", ativo: false },
     ]);
     m.prisma.finContraparte.findMany.mockResolvedValue([
-      { id: "ana", nome: "Dra. Ana", tipo: "SOCIO", contaPadraoId: "a", centroPadraoId: "k1" },
+      { id: "ana", nome: "Dra. Ana", tipo: "SOCIO", contaPadraoId: "a", centroPadraoId: "k1", formaPadrao: "PIX" },
       { id: "joao", nome: "João", tipo: "FUNCIONARIO", contaPadraoId: "a", centroPadraoId: "k2" },
     ]);
     const r = await getContasPagar();
     expect(r).toMatchObject({
       contrapartes: [
-        { id: "ana", nome: "Dra. Ana", tipo: "Sócio", padrao: { contaId: "a", centroId: "k1", quebrado: false } },
+        { id: "ana", nome: "Dra. Ana", tipo: "Sócio", padrao: { contaId: "a", centroId: "k1", quebrado: false }, formaPadrao: "PIX" },
         { id: "joao", nome: "João", tipo: "Funcionário", padrao: { contaId: null, centroId: null, quebrado: true } },
       ],
     });

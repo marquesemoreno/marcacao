@@ -2445,6 +2445,8 @@ model FinContraparte {
   /// Padrões ao escolher o contato numa conta a pagar (1f): conta do plano que vale e centro da empresa.
   contaPadraoId        String?  @map("conta_padrao_id")
   centroPadraoId       String?  @map("centro_padrao_id")
+  /// Forma de pagamento padrão na conta a pagar (2b): mesma lista de FinParcela.forma, sem CONVENIO.
+  formaPadrao          String?  @map("forma_padrao")
   email                String?
   telefone             String?
   origem               String   @default("CONECTA")

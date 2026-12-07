@@ -133,6 +133,16 @@ describe("saveContraparte · sócio, funcionário e padrões (1f)", () => {
     expect(m.prisma.finContraparte.update.mock.calls[0][0].data).toMatchObject({ tipo: "FUNCIONARIO", contaPadraoId: null, centroPadraoId: null });
   });
 
+  it("forma de pagamento padrão (2b): grava a da lista, vazio limpa, fora da lista recusa sem gravar", async () => {
+    expect(await saveContraparte({ ...CP, contaPadraoId: null, centroPadraoId: null, formaPadrao: "DEBITO_AUTOMATICO" })).toEqual({ ok: true, id: "cp-novo" });
+    expect(m.prisma.finContraparte.create.mock.calls[0][0].data).toMatchObject({ formaPadrao: "DEBITO_AUTOMATICO" });
+    expect(await saveContraparte({ ...CP, id: "cp-1", contaPadraoId: null, centroPadraoId: null, formaPadrao: null })).toEqual({ ok: true, id: "cp-1" });
+    expect(m.prisma.finContraparte.update.mock.calls[0][0].data).toMatchObject({ formaPadrao: null });
+    expect(await saveContraparte({ ...CP, contaPadraoId: null, centroPadraoId: null, formaPadrao: "CONVENIO" })).toEqual({ ok: false, error: "Forma de pagamento padrão inválida." });
+    expect(await saveContraparte({ ...CP, contaPadraoId: null, centroPadraoId: null, formaPadrao: "toString" })).toEqual({ ok: false, error: "Forma de pagamento padrão inválida." });
+    expect(m.prisma.finContraparte.create).toHaveBeenCalledTimes(1);
+  });
+
   it("conta fora do plano que vale (outra empresa, desativada, grupo) ou centro de outra empresa: recusa sem gravar", async () => {
     m.prisma.finPlanoConta.findFirst.mockResolvedValueOnce(null);
     expect(await saveContraparte({ ...CP, contaPadraoId: "dela", centroPadraoId: null })).toEqual({ ok: false, error: "Conta padrão: escolha uma conta ativa do plano." });

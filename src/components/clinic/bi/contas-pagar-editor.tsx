@@ -16,6 +16,7 @@ import { estornarBaixa } from "@/actions/fin-conciliacao";
 import { Recorrentes } from "./recorrentes";
 import { datasRecorrencia, type Serie } from "@/lib/fin/recorrencia";
 import { suggestChartCode } from "@/lib/fin/account-suggest";
+import { FORMAS_PAGAMENTO } from "@/lib/fin/cadastros";
 
 type Dados = Extract<ContasPagarData, { ok: true }>;
 type Titulo = Dados["titulos"][number];
@@ -36,15 +37,7 @@ const TOM: Record<EtapaPagar, string> = {
   CONCILIADO: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100",
   CANCELADO: "bg-slate-100 text-slate-400 line-through dark:bg-slate-800",
 };
-const FORMAS: [string, string][] = [
-  ["BOLETO", "Boleto"],
-  ["PIX", "Pix"],
-  ["TRANSFERENCIA", "Transferência"],
-  ["DEBITO_AUTOMATICO", "Débito automático"],
-  ["CARTAO_CREDITO", "Cartão de crédito"],
-  ["CARTAO_DEBITO", "Cartão de débito"],
-  ["DINHEIRO", "Dinheiro"],
-];
+const FORMAS = Object.entries(FORMAS_PAGAMENTO);
 
 function lerReais(s: string): number | null {
   try {
@@ -362,6 +355,8 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
   const [emissao, setEmissao] = useState(inicial?.dataEmissao ?? sug?.emissao ?? hoje());
   const [vencimento, setVencimento] = useState(inicial?.vencimento ?? sug?.vencimento ?? hoje());
   const [forma, setForma] = useState(inicial?.forma ?? (sug ? (sug.forma ?? "PIX") : "BOLETO"));
+  // Forma escolhida à mão (ou lida do documento) não é trocada pela padrão do contato (2b).
+  const [formaMexida, setFormaMexida] = useState(!!sug);
   const [linhaDig, setLinhaDig] = useState(inicial?.linhaDigitavel ?? sug?.linhaDigitavel ?? "");
   const [valorTxt, setValorTxt] = useState(inicial ? reaisTxt(inicial.valorCentavos) : sug?.valorCentavos ? reaisTxt(sug.valorCentavos) : "");
   const [competencia, setCompetencia] = useState(inicial?.competencia ?? sug?.competencia ?? hoje().slice(0, 7));
@@ -425,7 +420,9 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
   /** Contato com padrão (1f): só na conta nova com a 1ª linha ainda sem conta; nada que você escolheu é trocado. */
   const escolherContato = (id: string) => {
     setContraparteId(id);
-    const p = dados.contrapartes.find((c) => c.id === id)?.padrao;
+    const contato = dados.contrapartes.find((c) => c.id === id);
+    if (!inicial && !formaMexida && contato?.formaPadrao) setForma(contato.formaPadrao);
+    const p = contato?.padrao;
     if (inicial || !p || linhas.length !== 1 || linhas[0].contaId) return;
     if (p.quebrado) return void toast.warning("A conta ou o centro padrão deste contato foi desativado: ajuste em Cadastros › Contrapartes.");
     if (p.contaId && dados.modelos[p.contaId]?.length) return escolherConta(0, p.contaId);
@@ -528,7 +525,14 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
           <input type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} className={campo} />
         </Rotulo>
         <Rotulo texto="Forma de pagamento">
-          <select value={forma} onChange={(e) => setForma(e.target.value)} className={campo}>
+          <select
+            value={forma}
+            onChange={(e) => {
+              setForma(e.target.value);
+              setFormaMexida(true);
+            }}
+            className={campo}
+          >
             {FORMAS.map(([v, r]) => (
               <option key={v} value={v}>
                 {r}
