@@ -4,7 +4,7 @@ import { AJUDA_FIN } from "./ajuda";
 /** Ajuda "Como funciona" do Financeiro: toda página escrita vem completa. */
 
 // shortcut: só as páginas já escritas; na fatia C vira SECOES_FIN + "aprovar" (toda aba nova exige ajuda).
-const ESCRITAS = ["inicio", "caixa", "pagar", "receber"] as const;
+const ESCRITAS = ["inicio", "caixa", "pagar", "receber", "aprovar", "conciliacao", "fluxo", "dre", "cruzamento"] as const;
 
 describe("ajuda do Financeiro", () => {
   it.each(ESCRITAS)("%s tem resumo, botões explicados e regras", (pagina) => {

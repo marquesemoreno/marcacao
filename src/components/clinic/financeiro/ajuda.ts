@@ -100,4 +100,98 @@ export const AJUDA_FIN: Partial<Record<SecaoFin | "aprovar", AjudaPagina>> = {
       "A entrada no extrato do banco pode virar o recebimento direto na Conciliação.",
     ],
   },
+
+  aprovar: {
+    resumo:
+      "Contas que o escritório lançou e esperam a gestão aprovar. Confira quem recebe, quanto, quando vence, a competência e o rateio antes de aprovar. Funciona bem no celular.",
+    itens: [
+      { nome: "Aprovar", texto: "Aprova a conta, que segue para pagamento. Acima do limite de segurança, pede o código do app de verificação." },
+      { nome: "Rejeitar", texto: "Pede o motivo e devolve a conta ao escritório para corrigir." },
+      { nome: "Aprovar todos", texto: "Aprova todas as contas da lista de uma vez, depois de confirmar a quantidade e o total." },
+    ],
+    regras: [
+      "Abaixo da alçada (Contas a pagar › Alçada de aprovação), o sistema aprova sozinho e a conta nem chega aqui.",
+      "Sem escritório de BPO, a gestão lança e já aprova; esta página fica vazia.",
+    ],
+  },
+
+  conciliacao: {
+    resumo:
+      "Confere o extrato do banco com o que foi lançado no Conecta, linha a linha, até a diferença dar zero. Cada linha do extrato vira (ou se liga a) um pagamento, um recebimento, uma tarifa ou um ajuste.",
+    itens: [
+      { nome: "Conta bancária", texto: "Escolhe de qual conta é o extrato." },
+      { nome: "Importar extrato (OFX)", texto: "Envia o arquivo OFX baixado do internet banking (até 3 MB). Reimportar um período que já entrou só traz as linhas novas." },
+      { nome: "Saldo no banco, Saldo no Conecta e Diferença", texto: "A prova da conciliação: com diferença zero, o Conecta bate com o banco." },
+      { nome: "Confirmar (sugestão)", texto: "Cada linha pode vir com uma sugestão: pagamento ou recebimento já lançado, conta a pagar ou a receber em aberto, ou uma regra. “forte” é quase certo; “confira” pede um olhar. Confirmar liga a linha e já registra o pagamento ou recebimento se faltava." },
+      { nome: "Confirmar sugestões fortes", texto: "Confirma de uma vez todas as sugestões fortes da lista." },
+      { nome: "Casar com… e Casar", texto: "Liga a linha à mão a um lançamento de mesmo valor ou a uma conta em aberto: saída só com conta a pagar, entrada só com conta a receber." },
+      { nome: "Despesa…", texto: "Saída sem conta lançada: lança a despesa (conta do plano, centro, fornecedor) e já concilia. Dá para marcar “Criar regra” para as próximas iguais." },
+      { nome: "Tarifa, Saída avulsa e Entrada avulsa", texto: "Lança a linha como tarifa do banco ou ajuste, com uma descrição, e já concilia." },
+      { nome: "Banco a identificar", texto: "Não sabe de quem é? A linha vai para uma conta à parte e a conciliação segue. Lá, depois, ela vira o pagamento ou o recebimento de uma conta, ou um ajuste." },
+      { nome: "Ignorar", texto: "Deixa a linha de fora, com o motivo (ex.: lançada duas vezes pelo banco)." },
+      { nome: "Bloquear saldo", texto: "Depois da diferença zero, trava a conta até a data escolhida: nada entra, sai ou é desconciliado até lá." },
+      { nome: "Liberar por algumas horas e Desbloquear", texto: "Abre a conta bloqueada por 1 a 24 horas, com motivo no histórico, ou tira o bloqueio." },
+      { nome: "Regras automáticas", texto: "Regras do tipo “quando a descrição contém…” (ou valor, ou CNPJ/CPF) que viram despesa, tarifa ou linha ignorada. Nova regra, editar, Ligar/Desligar, mudar a ordem (Subir/Descer) e Apagar. A primeira regra que bate vira a sugestão." },
+      { nome: "Conciliadas e ignoradas", texto: "O que já foi resolvido. Desfazer devolve a linha à fila (o pagamento continua lançado); Voltar para a fila desfaz o Ignorar." },
+    ],
+    regras: [
+      "A sugestão nunca concilia sozinha: alguém confirma.",
+      "Entrada no banco não paga conta a pagar; saída não recebe conta a receber; o valor nunca passa do que falta.",
+      "Conta bloqueada não aceita lançamento nem desconciliação até a data do bloqueio.",
+    ],
+  },
+
+  fluxo: {
+    resumo:
+      "O dinheiro do mês: quanto foi lançado, recebido e pago no sistema da clínica, o caixa em margem de contribuição, as próximas 13 semanas e os vencidos por idade.",
+    itens: [
+      { nome: "Mês e Ver", texto: "Escolhe o mês da tela." },
+      { nome: "A receber e A pagar", texto: "Lançado no mês (títulos emitidos no mês), recebido ou pago no mês (baixas do mês, de títulos de qualquer mês) e o vencido em aberto. Lançado e recebido não precisam bater." },
+      { nome: "Caixa do mês em margem de contribuição", texto: "O dinheiro que de fato entrou e saiu, pela conta do plano: recebimentos, gastos variáveis, margem, gastos fixos, financeiro e impostos, e o resultado de caixa. Clique num degrau para ver os lançamentos." },
+      { nome: "Próximas 13 semanas", texto: "O que vence a receber e a pagar, semana a semana, com o acumulado e o pior momento." },
+      { nome: "Vencidos por idade", texto: "Títulos em aberto que já venceram, em faixas de 1–30 até mais de 180 dias." },
+      { nome: "Por plano de contas", texto: "Receitas e despesas do mês agrupadas pelo plano de contas." },
+    ],
+    regras: [
+      "Os números vêm do sistema da clínica (ERP); a data da última baixa e do último movimento aparece no topo.",
+      "Transferência entre contas não entra no caixa do mês.",
+      "As 13 semanas não incluem o saldo do banco nem o que já venceu; título parcelado entra no vencimento da próxima parcela em aberto.",
+    ],
+  },
+
+  dre: {
+    resumo:
+      "O resultado do mês (receitas, custos, despesas e lucro) pelo plano de contas padrão, somando o sistema da clínica e as contas lançadas no Conecta pela competência.",
+    itens: [
+      { nome: "Um mês e Comparar meses", texto: "Um mês mostra a DRE do mês escolhido; Comparar meses põe 3, 6 ou 12 meses lado a lado, com a variação do último mês." },
+      { nome: "Mês e Ver", texto: "Escolhe o mês da tela." },
+      { nome: "Classificar agora", texto: "Aparece quando alguma conta do sistema da clínica ainda não foi ligada ao plano padrão; o valor dela fica fora do resultado até classificar." },
+      { nome: "Ver DRE arbitrada e Ver só o lançado", texto: "A arbitrada soma, pelo valor médio, as contas obrigatórias que ainda não foram lançadas no mês; só o lançado mostra apenas o que existe." },
+      { nome: "Palavra do analista", texto: "Resumo do mês em texto (lucro, ponto de equilíbrio), escrito a partir dos números da tela. Confira antes de mandar ao cliente." },
+      { nome: "Duas leituras do mesmo mês", texto: "Gerencial (variável × fixo, para decidir) e Contábil (como o contador e o banco leem: lucro bruto, EBITDA, LAIR)." },
+      { nome: "Definir metas e Mudar metas", texto: "Metas de faturamento, resultado e teto de gastos, padrão (todo mês) ou só deste mês. Mostra o ponto de equilíbrio e a folga." },
+      { nome: "IRPJ e CSLL pelo Lucro Presumido", texto: "Simulação do trimestre pela atividade escolhida. Quem fecha o valor da guia é o contador." },
+      { nome: "Classificar contas e Salvar", texto: "Liga cada conta do plano do sistema da clínica a uma conta do plano padrão. Feito uma vez, vale para todos os meses." },
+    ],
+    regras: [
+      "O mês das contas do sistema da clínica vem da emissão do título, que pode não ser a competência exata.",
+      "Investimentos, empréstimos, lucros, aportes e transferências ficam fora do resultado.",
+    ],
+  },
+
+  cruzamento: {
+    resumo:
+      "Confere, no mesmo mês, o que foi faturado no sistema da clínica (guias por convênio), as notas fiscais emitidas e o dinheiro que entrou no banco.",
+    itens: [
+      { nome: "Mês e Ver", texto: "Escolhe o mês da tela." },
+      { nome: "Faturado, Notas emitidas e Entrou no banco", texto: "Os três totais do mês, lado a lado." },
+      { nome: "O que conferir", texto: "Lista o que não fecha: atendimentos sem nota e faturamento de convênio sem nota emitida. Os atalhos levam a Notas fiscais e à Conciliação." },
+      { nome: "Tabela por convênio", texto: "Faturado, nota emitida, sem nota, entrou no banco e não entrou, convênio a convênio." },
+    ],
+    regras: [
+      "Convênio costuma pagar no mês seguinte: “não entrou” ainda não é calote.",
+      "A nota de convênio é ligada pelo nome do tomador; a entrada no banco, pelo nome do convênio na descrição do extrato.",
+      "No particular, a nota de pessoa física não guarda o paciente: só o total fecha.",
+    ],
+  },
 };
