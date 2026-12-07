@@ -10,6 +10,7 @@ import { buildDre, parseBridgeDreLines } from "@/lib/fin/dre";
 import { accountsToClassify, validateMappingCode } from "@/lib/fin/account-mapping";
 import { compareDre, monthsEnding } from "@/lib/fin/dre-compare";
 import { linhasDosTitulos } from "@/lib/fin/dre-titulos";
+import { pagamentosPorMes } from "@/lib/fin/dre-pagamentos-server";
 import { linhasArbitradas } from "@/lib/fin/obrigatorias";
 import { faltantesDaEntidade } from "@/lib/fin/obrigatorias-server";
 import { gastosDoMes, pontoEquilibrio, progressoMeta } from "@/lib/fin/metas";
@@ -59,12 +60,13 @@ async function titulosPorMes(clinicId: string, meses: string[]) {
       where: { entidadeId: ent.id, competencia: { in: meses.map((m) => new Date(`${m}-01T00:00:00Z`)) } },
       select: { competencia: true, valorCentavos: true, rateio: { select: { conta: { select: { codigo: true, nome: true } }, titulo: { select: { natureza: true, etapa: true } } } } },
     });
+    // Juros, multa e desconto entram no mês do pagamento, não na competência da conta (2a).
+    const pagamentos = await pagamentosPorMes(ent.id, meses);
     for (const m of meses) {
       const doMes = aps.filter((a) => a.competencia.toISOString().slice(0, 7) === m);
-      saida.set(
-        m,
-        linhasDosTitulos(doMes.map((a) => ({ etapa: a.rateio.titulo.etapa, natureza: a.rateio.titulo.natureza, codigo: a.rateio.conta.codigo, nome: a.rateio.conta.nome, centavos: Number(a.valorCentavos) }))),
-      );
+      const t = linhasDosTitulos(doMes.map((a) => ({ etapa: a.rateio.titulo.etapa, natureza: a.rateio.titulo.natureza, codigo: a.rateio.conta.codigo, nome: a.rateio.conta.nome, centavos: Number(a.valorCentavos) })));
+      const p = pagamentos.get(m)!;
+      saida.set(m, { ...t, linhas: [...t.linhas, ...p.linhas], mapa: { ...t.mapa, ...p.mapa } });
     }
     return saida;
   } catch (e) {

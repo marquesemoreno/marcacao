@@ -267,6 +267,7 @@ function LinhaTitulo({
       router.refresh();
     });
   const vencido = t.vencimento && t.vencimento < hoje() && !["PAGO", "CONCILIADO", "CANCELADO"].includes(t.etapa);
+  const diasAtraso = vencido ? Math.round((Date.parse(hoje()) - Date.parse(t.vencimento!)) / 86_400_000) : 0;
   const estornar = (movimentoId: string) =>
     start(async () => {
       const motivo = window.prompt("Motivo do estorno (o pagamento foi lançado errado?):")?.trim();
@@ -287,7 +288,10 @@ function LinhaTitulo({
           {t.podePagar && <input type="checkbox" aria-label={`Pagar ${t.descricao}`} className="h-4 w-4 accent-emerald-700" checked={marcado} onChange={alternar} />}
         </td>
       )}
-      <td className={`py-2 pr-3 tabular-nums ${vencido ? "font-semibold text-rose-700 dark:text-rose-400" : ""}`}>{brDate(t.vencimento)}</td>
+      <td className={`py-2 pr-3 tabular-nums ${vencido ? "font-semibold text-rose-700 dark:text-rose-400" : ""}`}>
+        {brDate(t.vencimento)}
+        {diasAtraso > 0 && <div className="text-xs font-normal">atrasada {diasAtraso === 1 ? "1 dia" : `${diasAtraso} dias`}</div>}
+      </td>
       <td className="py-2 pr-3">
         <div className="font-medium">
           {t.descricao}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { linhasDosTitulos } from "./dre-titulos";
+import { linhasDosPagamentos, linhasDosTitulos } from "./dre-titulos";
 import { buildDre } from "./dre";
 
 const ap = (etapa: string, codigo: string, centavos: number, natureza = "PAGAR") => ({ etapa, natureza, codigo, nome: `Conta ${codigo}`, centavos });
@@ -33,5 +33,25 @@ describe("contas lançadas no Conecta na DRE de competência", () => {
   it("título a receber soma como receita", () => {
     const r = linhasDosTitulos([ap("APROVADO", "1.1", 3000, "RECEBER")]);
     expect(r.linhas[0].tipo).toBe("R");
+  });
+});
+
+describe("juros, multa e desconto dos pagamentos na DRE (2a)", () => {
+  const pg = (juros: number, multa: number, desconto: number) => ({ jurosCentavos: juros, multaCentavos: multa, descontoCentavos: desconto });
+
+  it("juros + multa somam em 5.1 (despesa); desconto obtido vai para 5.6 como receita", () => {
+    const r = linhasDosPagamentos([pg(1000, 200, 0), pg(300, 0, 500)]);
+    expect(r.linhas).toEqual([
+      { contaId: "conecta-baixa:5.1", contaNome: "Juros e multas pagos", tipo: "P", centavos: 1500 },
+      { contaId: "conecta-baixa:5.6:r", contaNome: "Descontos obtidos", tipo: "R", centavos: 500 },
+    ]);
+    const dre = buildDre(r.linhas, r.mapa);
+    expect(dre.naoClassificado.contas).toHaveLength(0);
+    expect(dre.secoes.find((s) => s.codigo === "5")!.centavos).toBe(-1000);
+  });
+
+  it("pagamento sem juros, multa nem desconto não cria linha", () => {
+    expect(linhasDosPagamentos([pg(0, 0, 0)]).linhas).toEqual([]);
+    expect(linhasDosPagamentos([pg(0, 0, 700)]).linhas.map((l) => l.contaId)).toEqual(["conecta-baixa:5.6:r"]);
   });
 });

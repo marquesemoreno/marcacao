@@ -28,3 +28,14 @@ export function linhasDosTitulos(aps: ApropriacaoDre[]) {
   const mapa = Object.fromEntries(linhas.map((l) => [l.contaId, l.contaId.split(":")[1]]));
   return { linhas, mapa, lancadoCentavos, previstoCentavos };
 }
+
+/** Pagamentos do mês (2a): juros e multa são custo do atraso, no mês do pagamento, em 5.1;
+ * desconto obtido entra como receita em 5.6. Estornados ficam de fora (quem chama filtra). */
+export function linhasDosPagamentos(pagamentos: { jurosCentavos: number; multaCentavos: number; descontoCentavos: number }[]) {
+  const encargos = pagamentos.reduce((s, p) => s + p.jurosCentavos + p.multaCentavos, 0);
+  const descontos = pagamentos.reduce((s, p) => s + p.descontoCentavos, 0);
+  const linhas: SourceLine[] = [];
+  if (encargos) linhas.push({ contaId: "conecta-baixa:5.1", contaNome: "Juros e multas pagos", tipo: "P", centavos: encargos });
+  if (descontos) linhas.push({ contaId: "conecta-baixa:5.6:r", contaNome: "Descontos obtidos", tipo: "R", centavos: descontos });
+  return { linhas, mapa: Object.fromEntries(linhas.map((l) => [l.contaId, l.contaId.split(":")[1]])) };
+}
