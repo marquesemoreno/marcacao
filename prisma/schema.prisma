@@ -3095,3 +3095,32 @@ model PreviewSite {
 
   @@map("preview_sites")
 }
+
+/// Funil clínico (09/12/2026): indicação de exame/procedimento/cirurgia anotada pela recepção na
+/// saída do paciente; realização detectada pela agenda (src/lib/clinical-indication.ts).
+/// `description` é dado de saúde: entra na exportação e na exclusão do titular.
+model ClinicalIndication {
+  id            String    @id @default(cuid())
+  clinicId      String    @map("clinic_id")
+  /// Marcação de origem na Agenda ("BRIDGE:123" ou "LOCAL:abc").
+  sourceKey     String    @map("source_key")
+  /// Dia da consulta de origem (AAAA-MM-DD, Brasília).
+  day           String
+  patientName   String    @map("patient_name")
+  phone         String?
+  doctorName    String?   @map("doctor_name")
+  kind          String
+  description   String?
+  valueCentavos Int?      @map("value_centavos")
+  status        String    @default("ABERTA")
+  resolvedBy    String?   @map("resolved_by")
+  lossReason    String?   @map("loss_reason")
+  resolvedAt    DateTime? @map("resolved_at")
+  createdById   String    @map("created_by_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([clinicId, status])
+  @@index([clinicId, day])
+  @@map("clinical_indications")
+}
