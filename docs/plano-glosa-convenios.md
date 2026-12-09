@@ -1,0 +1,67 @@
+# Plano — Glosa e atraso dos convênios
+
+09/12/2026 · status: **aprovado** (mostrar o "pago a menos": sim) · preenche "Glosa dos convênios" na etapa Financeiro do Caminho do dinheiro (`docs/plano-tela-funil.md`)
+
+## Problema
+
+Hoje a etapa Financeiro mostra só "Faturado que não entrou no banco". Esse número mistura três coisas:
+
+- o que o convênio **ainda vai pagar** dentro do prazo, que é normal;
+- o que está **atrasado** além do prazo do contrato;
+- o que o convênio **pagou a menos** (glosa), que provavelmente não volta.
+
+Sem separar, o gestor não sabe se tem que cobrar, recorrer ou só esperar.
+
+## O que já existe
+
+| Fonte | O que tem | Limite |
+|---|---|---|
+| **Financeiro do Conecta** | Contas a receber com o contato do tipo **Convênio**, parcelas com vencimento e baixa; o cadastro do convênio já tem **prazo de recebimento (dias)** | Só para quem usa o módulo; o aging de hoje (`src/lib/fin/aging.ts`) não separa por convênio |
+| **Ponte Santa Clara** (Firebird, banco FATURA) | `FECHAMENTO`: lote por convênio com `TOTAL`, `GLOSA`, `ARECEBER`, `RECEBIDO`, `NOTAFISCAL`; guias (`CPS1`/`INTER2`) com coluna de glosa | **A glosa está zerada desde julho/2026** (`docs/mapeamento-firebird-santa-clara.md`): a clínica não lança. Colunas de data do `FECHAMENTO` ainda não conferidas |
+| **Ponte Urolaser** | Não lê faturamento de convênio | Fica fora desta entrega |
+
+## Como funciona
+
+1. **A receber de convênio, por idade.** Para cada convênio: valor dentro do prazo, vencido há 1–30, 31–60, 61–90 e mais de 90 dias.
+   - "Vencido" conta a partir do **prazo do contrato** (cadastro do convênio), não de 30 dias fixos.
+   - Convênio sem prazo cadastrado usa o vencimento da parcela.
+2. **Glosa, em duas formas, sempre com o rótulo certo:**
+   - **Glosa informada:** a clínica lançou o valor glosado.
+   - **Pago a menos:** o lote foi quitado com menos do que foi apresentado. A diferença aparece como "pago a menos (provável glosa)", nunca como glosa confirmada.
+   - Lote ainda não pago não entra em nenhuma das duas.
+3. **Caminho do dinheiro, etapa Financeiro:**
+   - goteira **"Convênio atrasado além do prazo"**, em R$, com link para a lista por convênio;
+   - goteira **"Glosa / pago a menos no mês"**, em R$;
+   - sem dado de convênio, as duas ficam em "ainda não medido", nunca zero.
+4. **Tela por convênio** (Financeiro › Convênios, só gestão): uma linha por convênio com apresentado, recebido, glosa, pago a menos, a receber no prazo e atrasado, e a % de glosa. Clicar abre os títulos ou lotes.
+
+## Regras de negócio
+
+- **O que não foi informado não vira zero.** Glosa zerada no sistema da clínica com lotes quitados a menos = mostra o "pago a menos" e avisa que a glosa não é lançada.
+- **Competência:** a glosa conta no mês em que ficou conhecida, sem reescrever mês fechado (regra do `PLANO_MODULO_FINANCEIRO.md`).
+- **Quando há as duas fontes**, vale a do Financeiro do Conecta; a ponte só preenche a clínica que não usa o módulo.
+- **Só gestão** vê. Nada é dado de paciente: é tudo agregado por convênio e lote.
+
+## Achado (09/12)
+
+Nenhuma clínica tem conta a receber de convênio no Financeiro do Conecta (produção: só 9 contas a pagar). O faturamento de convênio mora no sistema da clínica e vem pela ponte. A fatia 2 (fonte Conecta) ficou suspensa: mostraria "ainda não medido" para todas. A fonte real é a ponte (fatias 0 e 3).
+
+## Fatias
+
+0. **Conferir o banco da Santa Clara (restaurado localmente):** colunas de data do `FECHAMENTO` e se `RECEBIDO`/`ARECEBER` estão preenchidos. Se não estiverem, a fatia 3 sai do plano e eu aviso antes.
+1. ✅ **Regra pura com TDD** (`src/lib/fin/convenios.ts`): idade por convênio com prazo do contrato; glosa informada × pago a menos; montagem das duas goteiras.
+2. ⏸ **Fonte Financeiro do Conecta** (suspensa, ver Achado) + tela Financeiro › Convênios + goteiras no Caminho do dinheiro. Conferir na demo.
+3. **Fonte ponte Santa Clara:** endpoint novo `/api/faturamento/lotes` no `CLIENTES/SANTA CLARA/index.js` (só leitura). **Você instala no PC da clínica**, como nas outras atualizações da ponte.
+4. **Revisão + memória + Obsidian.**
+
+## Fora desta entrega
+
+- **Recurso de glosa** (prazo, status, recuperado): é o passo seguinte natural, com tabela própria.
+- Glosa por guia e motivo TISS, e importação do XML de retorno do convênio.
+- Urolaser: depende de mapear o faturamento no banco dela.
+- Alerta no WhatsApp do gestor quando a glosa sobe.
+
+## Perguntas antes de começar
+
+1. ~~Mostrar o "pago a menos (provável glosa)"?~~ **Sim** (09/12).
+2. A Santa Clara lança glosa em algum lugar fora do sistema (planilha, por exemplo)? Se sim, dá para importar depois.
