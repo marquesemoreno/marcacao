@@ -6,6 +6,7 @@ import { isWithinReminderWindow } from "@/lib/automated-pacing";
 import { askJevChoice } from "@/lib/jev";
 import { NO_RESPONSE_TAG } from "@/lib/conversation-tags";
 import { isCronAuthorized } from "@/lib/request-auth";
+import { whatsappWindowOpen } from "@/lib/reopen-template";
 import {
   AUTO_CLOSE_CONCLUDED_REASON,
   AUTO_CLOSE_INFO_REASON,
@@ -53,13 +54,13 @@ export async function GET(request: Request) {
       tags: true,
       lastMessageAt: true,
       contact: { select: { phone: true, name: true } },
-      clinic: { select: { hospitalIntegration: { select: { remindersPausedUntil: true } } } },
+      clinic: { select: { hospitalIntegration: { select: { remindersPausedUntil: true } }, whatsappCloudAccount: { select: { active: true } } } },
       // Nota interna não conta — o que importa é a conversa com o paciente.
       messages: {
         where: { type: { not: "INTERNAL_NOTE" }, deletedAt: null },
         orderBy: { createdAt: "desc" },
         take: 8,
-        select: { direction: true, content: true },
+        select: { direction: true, content: true, createdAt: true },
       },
     },
   });
@@ -102,6 +103,11 @@ export async function GET(request: Request) {
       inWindow,
       paused: !!pausedUntil && pausedUntil > now,
       ending: endings.get(c.id) ?? "UNSURE",
+      // API oficial só aceita texto livre até 24 h depois da última mensagem do paciente
+      // (sem mensagem dele entre as 8 últimas = conta como fora da janela).
+      noticeBlocked:
+        !!c.clinic.whatsappCloudAccount?.active &&
+        !whatsappWindowOpen(c.messages.find((m) => m.direction === "INBOUND")?.createdAt ?? null, now),
     });
     if (decision === "skip") continue;
 

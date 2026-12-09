@@ -39,6 +39,10 @@ describe("decideAutoClose", () => {
   it("fora do horário espera pra poder avisar", () => {
     expect(decideAutoClose({ ...base, idleBusinessHours: 5, inWindow: false })).toBe("skip");
   });
+  it("API oficial fora da janela de 24 h: fecha sem avisar (a Meta recusaria o texto)", () => {
+    expect(decideAutoClose({ ...base, idleBusinessHours: 4, noticeBlocked: true })).toBe("close_inactive");
+    expect(decideAutoClose({ ...base, idleBusinessHours: 5, inWindow: false, noticeBlocked: true })).toBe("close_inactive");
+  });
   it("clínica pausada ou acumulado antigo (20h úteis+, ~2 dias) fecha sem avisar", () => {
     expect(decideAutoClose({ ...base, idleBusinessHours: 5, paused: true })).toBe("close_inactive");
     expect(decideAutoClose({ ...base, idleBusinessHours: 20 })).toBe("close_inactive");

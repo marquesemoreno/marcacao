@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { whatsappService, type QuotedMessageRef } from "@/lib/whatsapp";
 import { sendInstagramMessage } from "@/lib/instagram";
 import { messagingWindowState } from "@/lib/instagram-webhook";
+import { whatsappWindowOpen } from "@/lib/reopen-template";
 
 type DispatchConversation = {
   id: string;
@@ -31,13 +32,17 @@ export function requireWhatsAppPhone(conversation: { channel: ConversationChanne
   return conversation.contact.phone;
 }
 
-async function instagramWindow(conversationId: string) {
+async function lastInboundAt(conversationId: string) {
   const lastInbound = await prisma.message.findFirst({
     where: { conversationId, direction: "INBOUND" },
     orderBy: { createdAt: "desc" },
     select: { createdAt: true },
   });
-  return messagingWindowState(lastInbound?.createdAt ?? null);
+  return lastInbound?.createdAt ?? null;
+}
+
+async function instagramWindow(conversationId: string) {
+  return messagingWindowState(await lastInboundAt(conversationId));
 }
 
 /** Checagem antes de gravar a mensagem (ver sendMessage em inbox.ts/admin-inbox.ts). */
@@ -52,6 +57,12 @@ export async function assertCanSendText(conversation: DispatchConversation) {
     return;
   }
   if (!conversation.contact.phone) throw new ChannelUnavailableError("Este contato não tem telefone cadastrado.");
+  // API oficial: texto livre só até 24 h da última mensagem do paciente (senão a Meta
+  // recusa com 131047 e fica balão "falhou"). Fora disso: "Retomar conversa" no Chat.
+  const cloud = await prisma.whatsappCloudAccount.findFirst({ where: { clinicId: conversation.clinicId, active: true }, select: { id: true } });
+  if (cloud && !whatsappWindowOpen(await lastInboundAt(conversation.id))) {
+    throw new ChannelUnavailableError("O paciente não escreve há mais de 24 h. Use “Retomar conversa” ou o WhatsApp do celular.");
+  }
 }
 
 /** Despacha texto pelo gateway do canal da conversa. keyId = id da mensagem no canal

@@ -26,6 +26,20 @@ O nome da clínica não entra no texto: o paciente já vê o nome verificado do 
 
 Exemplo: Olá, Maria! 👋 Lembrando da sua consulta/exame em *10/11/2026* às *15:00* com Dr. Ademir Magalhães.
 
+## 1b. lembrete_consulta_botoes (Utilidade) — 09/12/2026, Urolaser e Santa Clara
+
+Mesmas variáveis do `lembrete_consulta`, com botões de resposta rápida no lugar do menu numerado.
+O texto do botão chega no webhook como resposta do paciente (whatsapp-cloud-webhook.ts) e já casa
+com CONFIRM/RESCHEDULE/CANCEL_REPLIES (appointment-reply.ts) — se renomear um botão, ajuste as listas.
+
+> Olá, {{1}}! 👋 Lembrando da sua consulta/exame em *{{2}}* às *{{3}}* com {{4}}.
+>
+> Toque em um dos botões abaixo para responder.
+>
+> Se este número não for do paciente, responda *NÚMERO ERRADO*.
+>
+> [Confirmar] [Remarcar] [Cancelar]
+
 ## 2. pos_consulta (Utilidade)
 
 > Olá, {{1}}! Como você está depois do seu atendimento de ontem? Se ficou qualquer dúvida sobre as orientações, é só responder por aqui.

@@ -93,6 +93,8 @@ export function decideAutoClose(input: {
   /** Clínica com envios automáticos pausados (ex: número restrito pela Meta). */
   paused: boolean;
   ending: ConversationEnding;
+  /** API oficial com o paciente calado há mais de 24 h: a Meta recusa texto livre (131047). */
+  noticeBlocked?: boolean;
 }): AutoCloseDecision {
   if (input.pinned || input.lastDirection !== "OUTBOUND") return "skip";
   const hours = input.idleBusinessHours;
@@ -100,7 +102,7 @@ export function decideAutoClose(input: {
   if (input.ending === "SCHEDULED") return "close_scheduled";
   if (input.ending === "CONCLUDED") return "close_concluded";
   if (input.ending === "INFO_GIVEN") return "close_info";
-  if (input.ending === "UNSURE" || hours >= AUTO_CLOSE_NOTIFY_MAX_HOURS || input.paused) return "close_inactive";
+  if (input.ending === "UNSURE" || hours >= AUTO_CLOSE_NOTIFY_MAX_HOURS || input.paused || input.noticeBlocked) return "close_inactive";
   return input.inWindow ? "notify_and_close" : "skip";
 }
 

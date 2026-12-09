@@ -146,6 +146,7 @@ import { BudgetFollowupPanel } from "./budget-followup-panel";
 import type { NewContactExtra } from "@/lib/new-contact-extra";
 import { NewContactDialog } from "./new-contact-dialog";
 import { getClinicDefaultTicket } from "@/actions/clinic";
+import { isOfficialWhatsappActive, sendReopenTemplate } from "@/actions/cloud-reopen";
 import type { Agent, Contact, FunnelStage, InboxFilter, Message, UpdatePatientData } from "@/types/chat-crm";
 
 type Scope = "clinic" | "admin";
@@ -321,6 +322,11 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
       alive = false;
       clearInterval(t);
     };
+  }, [scope]);
+  const [officialWhatsapp, setOfficialWhatsapp] = useState(false);
+  useEffect(() => {
+    if (scope === "admin") return;
+    isOfficialWhatsappActive().then(setOfficialWhatsapp).catch(() => {});
   }, [scope]);
   const [availableClinics, setAvailableClinics] = useState<{ id: string; tradeName: string }[]>([]);
   /** GLPI (help desk interno) só faz sentido pras conversas da própria TIVDC, não
@@ -922,6 +928,18 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
     }
   }
 
+  async function handleReopenConversation() {
+    if (!selectedContactId) return;
+    const r = await sendReopenTemplate(selectedContactId).catch(() => ({ success: false as const, error: "Erro ao enviar." }));
+    if (!r.success) {
+      toast.error(r.error);
+      return;
+    }
+    await refreshMessages();
+    refreshContacts();
+    toast.success("Mensagem de retomada enviada. Quando o paciente responder, a conversa volta ao normal.");
+  }
+
   async function handleShareContact(target?: { name: string; phone: string }) {
     if (!selectedContactId) return;
     try {
@@ -1320,6 +1338,8 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
           onLoadOlderMessages={handleLoadOlderMessages}
           attendantCapacity={attendantCapacity}
           whatsappDown={channelStatus === "down"}
+          officialWhatsapp={officialWhatsapp}
+          onReopenConversation={scope === "admin" ? undefined : handleReopenConversation}
           unassignedWaitMinutes={unassignedWaitMinutes}
           unassignedCount={unassignedCount}
           pendingCount={pendingCount}

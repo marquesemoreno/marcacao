@@ -12,6 +12,7 @@ import { PatientSuggestionBanner } from "./patient-suggestion-banner";
 import { AcquisitionBadge } from "@/components/chat/acquisition-badge";
 import { InstagramGlyph } from "@/components/chat/instagram-glyph";
 import { messagingWindowState } from "@/lib/messaging-window";
+import { whatsappWindowOpen } from "@/lib/reopen-template";
 import { displayName } from "@/lib/contact-display";
 import { useRouter } from "next/navigation";
 import { NewContactDialog } from "@/components/chat/new-contact-dialog";
@@ -174,6 +175,10 @@ interface InboxLayoutProps {
   /** WhatsApp da clínica desconectado (instância Evolution "close") — faixa no topo e
    * envio por WhatsApp bloqueado com explicação. */
   whatsappDown?: boolean;
+  /** Clínica na API oficial do WhatsApp: texto livre só até 24 h da última mensagem do
+   * paciente — fora disso trava o envio e oferece "Retomar conversa" (modelo aprovado). */
+  officialWhatsapp?: boolean;
+  onReopenConversation?: () => Promise<void>;
   /** Minutos desde a última mensagem da conversa mais antiga em "Não Atribuídas" — pisca a
    * aba quando passa do limiar, mesmo se o atendente estiver vendo outra aba no momento. */
   unassignedWaitMinutes?: number | null;
@@ -561,6 +566,8 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
   onLoadOlderMessages,
   attendantCapacity,
   whatsappDown = false,
+  officialWhatsapp = false,
+  onReopenConversation,
   unassignedWaitMinutes,
   pendingCount,
   unassignedCount,
@@ -670,10 +677,12 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
   const [isPatientRecordOpen, setIsPatientRecordOpen] = useState(false);
   // Janela de mensagens do Instagram (mesma regra do envio, ver outbound-dispatch.ts) —
   // a partir da última mensagem DO LEAD entre as carregadas.
-  const instagramWindow = useMemo(() => {
+  const lastInboundAt = useMemo(() => {
     const lastInbound = [...messages].reverse().find((m) => m.sender === 'contact' && m.sentAt);
-    return messagingWindowState(lastInbound?.sentAt ? new Date(lastInbound.sentAt) : null);
+    return lastInbound?.sentAt ? new Date(lastInbound.sentAt) : null;
   }, [messages]);
+  const instagramWindow = useMemo(() => messagingWindowState(lastInboundAt), [lastInboundAt]);
+  const [isReopening, setIsReopening] = useState(false);
   const [inputText, setInputText] = useState('');
   /** Mensagem fixada pelo botão "Responder" (ver MessageBubble.onReply) — mostra a
    * barra de preview acima do textarea e anexa o quotedMessageId no envio. */
@@ -1152,7 +1161,9 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [filteredContacts, handleSelectContactMobile, onClaimConversation]);
 
-  const whatsappBlocked = whatsappDown && composerMode === 'whatsapp' && selectedContact?.channel !== 'instagram';
+  const cloudWindowClosed =
+    officialWhatsapp && composerMode === 'whatsapp' && selectedContact?.channel !== 'instagram' && !whatsappWindowOpen(lastInboundAt);
+  const whatsappBlocked = (whatsappDown && composerMode === 'whatsapp' && selectedContact?.channel !== 'instagram') || cloudWindowClosed;
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputText.trim() || !selectedContact || whatsappBlocked) return;
@@ -2316,7 +2327,31 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
 
             {/* Barra de Envio Inferior: toggle integrado no topo do input */}
             <footer className="p-2.5 sm:p-3.5 bg-white/70 dark:bg-white/[0.03] backdrop-blur-xl border-t border-slate-900/[0.06] dark:border-white/[0.07] shrink-0">
-              {whatsappBlocked ? (
+              {cloudWindowClosed ? (
+                <div id="composer-notice" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+                  <span className="flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                    O paciente não escreve há mais de 24 h: pela API oficial só sai mensagem aprovada pela Meta.
+                  </span>
+                  {onReopenConversation && (
+                    <button
+                      type="button"
+                      disabled={isReopening}
+                      onClick={async () => {
+                        setIsReopening(true);
+                        try {
+                          await onReopenConversation();
+                        } finally {
+                          setIsReopening(false);
+                        }
+                      }}
+                      className="rounded-full bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                    >
+                      {isReopening ? 'Enviando…' : 'Retomar conversa'}
+                    </button>
+                  )}
+                </div>
+              ) : whatsappBlocked ? (
                 <p id="composer-notice" className="mb-2 flex items-center gap-1.5 text-xs font-medium text-rose-700 dark:text-rose-400">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden />
                   WhatsApp desconectado: a mensagem não sairia. Use “Nota Interna” ou reconecte o WhatsApp.
@@ -2688,7 +2723,7 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
                     <button
                       type="submit"
                       disabled={!inputText.trim() || whatsappBlocked}
-                      title={whatsappBlocked ? 'WhatsApp desconectado — a mensagem não sairia. Use uma nota interna ou reconecte o WhatsApp.' : undefined}
+                      title={cloudWindowClosed ? 'Paciente sem mensagem há mais de 24 h — use “Retomar conversa”.' : whatsappBlocked ? 'WhatsApp desconectado — a mensagem não sairia. Use uma nota interna ou reconecte o WhatsApp.' : undefined}
                       className={`flex shrink-0 items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold transition-all active:scale-95 motion-reduce:active:scale-100 ${
                         !inputText.trim() || whatsappBlocked
                           ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'
