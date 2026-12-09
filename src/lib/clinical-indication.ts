@@ -92,3 +92,43 @@ export function parseIndicationInput(input: { kinds: string[]; description: stri
   if (valueCentavos !== null && (valueCentavos <= 0 || valueCentavos > MAX_VALUE_CENTAVOS)) throw new Error("Valor estimado inválido.");
   return { kinds: kinds as IndicationKind[], description, valueCentavos };
 }
+
+const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** A agenda não tem "tipo" de atendimento: deriva do nome do procedimento. Sem nome conta como
+ * consulta — na dúvida, não fecha indicação sozinho. */
+export function visitKindFromProcedure(procedure: string | null): AgendaVisit["kind"] {
+  const p = plain(procedure ?? "").trim();
+  if (!p) return "CONSULTA";
+  if (p.includes("retorno")) return "RETORNO";
+  return p.includes("consulta") ? "CONSULTA" : "EXAME";
+}
+
+/** Marcação da Agenda → visita, com a mesma chave que a anotação guarda ("LOCAL:abc"). */
+export function toAgendaVisit(item: { source: string; externalId: string; phone: string | null; date: string; procedure: string | null; status: string }): AgendaVisit {
+  return { key: `${item.source}:${item.externalId}`, phone: item.phone, date: item.date, kind: visitKindFromProcedure(item.procedure), status: item.status };
+}
+
+/** Teto de dias que a Agenda lê de uma vez (loadAgenda). */
+const MAX_WINDOW_DAYS = 42;
+const ymd = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10);
+
+/** Período da agenda olhado na detecção: da indicação aberta mais antiga até hoje, no máximo
+ * 42 dias. Como roda a cada abertura da lista, uma volta antiga já foi vista antes. */
+export function detectionWindow(oldestOpenDay: string, today: string) {
+  const floor = ymd(dayNumber(today) - (MAX_WINDOW_DAYS - 1));
+  return { from: oldestOpenDay > floor ? oldestOpenDay : floor, to: today };
+}
+
+/** Anotação errada só sai no mesmo dia (data de Brasília); depois, só "Não vai fazer". */
+export function canDeleteIndication(createdAt: Date, today: string): boolean {
+  return new Date(createdAt.getTime() - 3 * 3600_000).toISOString().slice(0, 10) === today;
+}
+
+/** Mensagem pronta para a recepção revisar. Sem a descrição: o texto passa pelo WhatsApp. */
+export function indicationMessage(patientName: string, kind: IndicationKind): string {
+  const first = patientName.trim().split(/\s+/)[0] ?? "";
+  const nome = first ? first[0].toUpperCase() + first.slice(1).toLowerCase() : "";
+  const oque = { EXAME: "o exame", PROCEDIMENTO: "o procedimento", CIRURGIA: "a cirurgia" }[kind];
+  return `Olá${nome ? `, ${nome}` : ""}! Tudo bem? Passando para saber se já conseguiu agendar ${oque} que o médico indicou na sua consulta. Se quiser, a gente vê um horário para você por aqui.`;
+}

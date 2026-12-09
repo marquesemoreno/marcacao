@@ -1,5 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { matchRealizations, countClinicalFunnel, samePatientPhone, parseIndicationInput, type OpenIndication, type AgendaVisit } from "./clinical-indication";
+import {
+  matchRealizations,
+  countClinicalFunnel,
+  samePatientPhone,
+  parseIndicationInput,
+  visitKindFromProcedure,
+  toAgendaVisit,
+  detectionWindow,
+  canDeleteIndication,
+  indicationMessage,
+  type OpenIndication,
+  type AgendaVisit,
+} from "./clinical-indication";
 
 const ind = (o: Partial<OpenIndication> = {}): OpenIndication => ({
   id: "i1",
@@ -131,5 +143,51 @@ describe("parseIndicationInput", () => {
     expect(() => parseIndicationInput({ kinds: ["EXAME"], description: "x".repeat(201), value: "" })).toThrow(/200/);
     expect(() => parseIndicationInput({ kinds: ["EXAME"], description: "", value: "abc" })).toThrow();
     expect(() => parseIndicationInput({ kinds: ["EXAME"], description: "", value: "-5" })).toThrow();
+  });
+});
+
+describe("visitKindFromProcedure", () => {
+  it("consulta e retorno não fecham indicação; o resto é exame/procedimento", () => {
+    expect(visitKindFromProcedure("Consulta Ginecológica")).toBe("CONSULTA");
+    expect(visitKindFromProcedure("RETORNO DE CONSULTA")).toBe("RETORNO");
+    expect(visitKindFromProcedure("Ultrassom de Abdome Total")).toBe("EXAME");
+    expect(visitKindFromProcedure("Vasectomia")).toBe("EXAME");
+  });
+  it("sem procedimento conta como consulta (não fecha sozinho)", () => {
+    expect(visitKindFromProcedure(null)).toBe("CONSULTA");
+    expect(visitKindFromProcedure("  ")).toBe("CONSULTA");
+  });
+});
+
+describe("toAgendaVisit", () => {
+  it("usa a mesma chave da anotação (ORIGEM:id) para não fechar com a própria consulta", () => {
+    const v = toAgendaVisit({ source: "LOCAL", externalId: "abc", phone: "77 99999-8888", date: "2026-12-09", procedure: "Ressonância", status: "COMPLETED" });
+    expect(v).toEqual({ key: "LOCAL:abc", phone: "77 99999-8888", date: "2026-12-09", kind: "EXAME", status: "COMPLETED" });
+  });
+});
+
+describe("detectionWindow", () => {
+  it("começa na indicação aberta mais antiga", () => {
+    expect(detectionWindow("2026-12-01", "2026-12-09")).toEqual({ from: "2026-12-01", to: "2026-12-09" });
+  });
+  it("não passa de 42 dias para trás (teto da agenda)", () => {
+    expect(detectionWindow("2026-08-01", "2026-12-09")).toEqual({ from: "2026-10-29", to: "2026-12-09" });
+  });
+});
+
+describe("canDeleteIndication", () => {
+  it("só no mesmo dia da anotação, por data de Brasília", () => {
+    // 09/12 23:30 em Brasília = 10/12 02:30 UTC
+    expect(canDeleteIndication(new Date("2026-12-10T02:30:00Z"), "2026-12-09")).toBe(true);
+    expect(canDeleteIndication(new Date("2026-12-10T02:30:00Z"), "2026-12-10")).toBe(false);
+  });
+});
+
+describe("indicationMessage", () => {
+  it("chama pelo primeiro nome e fala do tipo, sem a descrição (dado de saúde)", () => {
+    const m = indicationMessage("camila ribeiro", "EXAME");
+    expect(m).toContain("Camila");
+    expect(m).toContain("exame");
+    expect(m).not.toContain("ribeiro");
   });
 });

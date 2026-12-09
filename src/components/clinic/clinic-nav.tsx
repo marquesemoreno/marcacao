@@ -13,7 +13,7 @@ import {
   Megaphone,
   Sparkles,
   Wallet,
-  type LucideIcon, ListTodo, Ticket, Hourglass, Target } from "lucide-react";
+  type LucideIcon, ListTodo, Ticket, Hourglass, Target, ClipboardList } from "lucide-react";
 import { isSettingsRoute } from "@/components/clinic/settings-sections";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useTaskCount, useUnreadCount } from "@/lib/use-unread-count";
@@ -33,6 +33,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/clinic/esperando", label: "Esperando", icon: Hourglass },
       { href: "/clinic/crm", label: "CRM", icon: KanbanSquare },
       { href: "/clinic/agenda", label: "Agenda", icon: CalendarDays },
+      { href: "/clinic/indicacoes", label: "Indicações", icon: ClipboardList, perm: "ficha.ver" },
       { href: "/clinic/tarefas", label: "Tarefas", icon: ListTodo, badge: "tasks" },
       { href: "/clinic/senhas", label: "Senhas", icon: Ticket, perm: "chamar" },
       // "Agendamentos" (lista do marketplace) saiu do menu em dez/2026: a Agenda mostra os
