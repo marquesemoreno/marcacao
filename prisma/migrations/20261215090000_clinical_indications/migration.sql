@@ -26,3 +26,6 @@ CREATE INDEX "clinical_indications_clinic_id_status_idx" ON "clinical_indication
 
 -- CreateIndex
 CREATE INDEX "clinical_indications_clinic_id_day_idx" ON "clinical_indications"("clinic_id", "day");
+
+-- RLS (trava de segurança: o app conecta como dono do banco e não é afetado)
+ALTER TABLE "clinical_indications" ENABLE ROW LEVEL SECURITY;
