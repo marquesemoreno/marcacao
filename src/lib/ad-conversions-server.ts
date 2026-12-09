@@ -2,12 +2,16 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { buildMetaEvent } from "@/lib/ad-tracking";
 import { computeOutcomes } from "@/lib/lead-outcomes-server";
+import { decryptToken } from "@/lib/token-crypto";
+import { AdsApiError } from "@/lib/ads/ads-http";
+import { sendMetaEvents } from "@/lib/ads/meta-ads";
+import { uploadGoogleClickConversions } from "@/lib/ads/google-ads";
+import { errorText, googleApiAuthFor, googleAppConfig, logAdSync, noteConnectionError } from "@/lib/ads/ad-accounts-server";
 
 /** Cliques valem 90 dias (janela máxima de importação do Google Ads; depois são apagados). */
 export const CLICK_WINDOW_DAYS = 90;
 /** A Meta só aceita eventos de até 7 dias atrás. */
 const META_MAX_AGE_DAYS = 7;
-const META_API_VERSION = "v21.0";
 
 export type ConversionKind = "SCHEDULED" | "ATTENDED";
 
@@ -87,57 +91,201 @@ export async function syncAdConversions(now = new Date()) {
   return { clicks: clicks.length, created };
 }
 
-/** Manda à Meta (Conversions API) as conversões de cliques com fbclid ainda não enviadas. */
-export async function sendMetaConversions(now = new Date(), fetchImpl: typeof fetch = fetch) {
-  const pixel = process.env.META_CAPI_PIXEL_ID;
-  const token = process.env.META_CAPI_ACCESS_TOKEN;
-  if (!pixel || !token) return { sent: 0, skipped: "sem META_CAPI_PIXEL_ID/META_CAPI_ACCESS_TOKEN" };
+/** Clínica da conversão + consentimento de marketing do contato nela (para onlyWithConsent). */
+const PENDING_SELECT = {
+  id: true,
+  kind: true,
+  occurredAt: true,
+  adClick: {
+    select: {
+      fbclid: true,
+      gclid: true,
+      createdAt: true,
+      conversationId: true,
+      conversation: {
+        select: {
+          clinicId: true,
+          contact: { select: { clinicProfiles: { where: { marketingConsentAt: { not: null } }, select: { clinicId: true, marketingConsentAt: true } } } },
+        },
+      },
+    },
+  },
+} as const;
 
-  const pending = await prisma.adConversion.findMany({
+type Pending = {
+  id: string;
+  kind: string;
+  occurredAt: Date;
+  adClick: {
+    fbclid: string | null;
+    gclid: string | null;
+    createdAt: Date;
+    conversationId: string | null;
+    conversation: { clinicId: string; contact: { clinicProfiles: { clinicId: string; marketingConsentAt: Date | null }[] } } | null;
+  };
+};
+
+const clinicOf = (p: Pending) => p.adClick.conversation?.clinicId ?? null;
+const hasConsent = (p: Pending, clinicId: string) =>
+  !!p.adClick.conversation?.contact.clinicProfiles.some((c) => c.clinicId === clinicId && c.marketingConsentAt);
+
+function groupByClinic(list: Pending[]) {
+  const m = new Map<string, Pending[]>();
+  for (const p of list) {
+    const c = clinicOf(p);
+    if (c) m.set(c, [...(m.get(c) ?? []), p]);
+  }
+  return m;
+}
+
+/** Manda à Meta (Conversions API) as conversões de cliques com fbclid ainda não enviadas.
+ * Cada clínica usa o pixel e o token da conta conectada (Marketing › Contas de anúncio);
+ * sem conexão, vale a conta do ambiente (META_CAPI_*, a da Urolaser antes desta tela).
+ * Só vão evento, hora, id e fbc — nada do paciente. */
+export async function sendMetaConversions(now = new Date(), fetchImpl: typeof fetch = fetch) {
+  const pending = (await prisma.adConversion.findMany({
     where: {
       metaSentAt: null,
       metaError: null,
       occurredAt: { gte: new Date(now.getTime() - META_MAX_AGE_DAYS * 86_400_000) },
       adClick: { fbclid: { not: null } },
     },
-    select: { id: true, kind: true, occurredAt: true, adClick: { select: { fbclid: true, createdAt: true, conversationId: true } } },
+    select: PENDING_SELECT,
     take: 500,
-  });
-  const events = pending
-    .map((p) => {
-      const name = metaEventName(p.kind as ConversionKind);
-      return name
-        ? {
-            id: p.id,
-            event: buildMetaEvent({
-              eventName: name,
-              eventId: `${p.adClick.conversationId}:${p.kind}`,
-              occurredAt: p.occurredAt,
-              fbclid: p.adClick.fbclid!,
-              clickedAt: p.adClick.createdAt,
-            }),
-          }
-        : null;
-    })
-    .filter((e): e is NonNullable<typeof e> => !!e);
-  if (events.length === 0) return { sent: 0 };
+  })) as Pending[];
+  if (pending.length === 0) return { sent: 0 };
 
-  const body: Record<string, unknown> = { data: events.map((e) => e.event) };
-  if (process.env.META_CAPI_TEST_EVENT_CODE) body.test_event_code = process.env.META_CAPI_TEST_EVENT_CODE;
-  const res = await fetchImpl(`https://graph.facebook.com/${META_API_VERSION}/${pixel}/events?access_token=${encodeURIComponent(token)}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
+  const byClinic = groupByClinic(pending);
+  const conns = await prisma.adAccountConnection.findMany({
+    where: { provider: "META_ADS", status: "ACTIVE", clinicId: { in: [...byClinic.keys()] } },
+    select: { id: true, clinicId: true, pixelId: true, accessToken: true, onlyWithConsent: true },
   });
-  const ids = events.map((e) => e.id);
-  if (res.ok) {
-    await prisma.adConversion.updateMany({ where: { id: { in: ids } }, data: { metaSentAt: now } });
-    return { sent: ids.length };
+  const connOf = new Map(conns.map((c) => [c.clinicId, c]));
+  const envPixel = process.env.META_CAPI_PIXEL_ID?.trim();
+  const envToken = process.env.META_CAPI_ACCESS_TOKEN?.trim();
+
+  let sent = 0;
+  const errors: string[] = [];
+  for (const [clinicId, list] of byClinic) {
+    const conn = connOf.get(clinicId);
+    const pixelId = conn?.pixelId ?? envPixel;
+    const token = conn?.accessToken ? decryptToken(conn.accessToken) : envToken;
+    if (!pixelId || !token) continue;
+    const events = list
+      .filter((p) => !conn?.onlyWithConsent || hasConsent(p, clinicId))
+      .map((p) => {
+        const name = metaEventName(p.kind as ConversionKind);
+        return name
+          ? {
+              id: p.id,
+              event: buildMetaEvent({
+                eventName: name,
+                eventId: `${p.adClick.conversationId}:${p.kind}`,
+                occurredAt: p.occurredAt,
+                fbclid: p.adClick.fbclid!,
+                clickedAt: p.adClick.createdAt,
+              }),
+            }
+          : null;
+      })
+      .filter((e): e is NonNullable<typeof e> => !!e);
+    if (events.length === 0) continue;
+    const ids = events.map((e) => e.id);
+    try {
+      await sendMetaEvents({ pixelId, token, events: events.map((e) => e.event), testEventCode: process.env.META_CAPI_TEST_EVENT_CODE }, { fetchImpl });
+      await prisma.adConversion.updateMany({ where: { id: { in: ids } }, data: { metaSentAt: now } });
+      sent += ids.length;
+      if (conn) await logAdSync({ clinicId, provider: "META_ADS", kind: "CONVERSIONS", ok: true, count: ids.length });
+    } catch (e) {
+      const detail = errorText(e);
+      console.error("Meta Conversions API recusou:", detail);
+      errors.push(detail);
+      if (conn) {
+        await noteConnectionError(conn, e);
+        await logAdSync({ clinicId, provider: "META_ADS", kind: "CONVERSIONS", ok: false, count: ids.length, detail });
+      }
+      // Evento recusado (4xx que não é token nem limite): não adianta repetir. Token, limite
+      // e 5xx: tenta de novo na próxima hora.
+      if (e instanceof AdsApiError && !e.retryable && !e.authError) {
+        await prisma.adConversion.updateMany({ where: { id: { in: ids } }, data: { metaError: `${e.status}: ${detail}` } });
+      }
+    }
   }
-  const detail = (await res.text()).slice(0, 300);
-  console.error("Meta Conversions API recusou:", res.status, detail);
-  // 4xx = evento recusado (não adianta repetir); 5xx = tenta de novo na próxima hora.
-  if (res.status < 500) await prisma.adConversion.updateMany({ where: { id: { in: ids } }, data: { metaError: `${res.status}: ${detail}` } });
-  return { sent: 0, error: res.status };
+  return { sent, ...(errors.length ? { errors: errors.length } : {}) };
+}
+
+/** Google Ads pela API (clínicas com conta Google conectada e ações de conversão
+ * escolhidas). Quem não conectou continua na planilha /api/conversions/google-ads. */
+export async function sendGoogleConversions(now = new Date(), fetchImpl: typeof fetch = fetch) {
+  if (!googleAppConfig()) return { sent: 0, skipped: "Google Ads não configurado" };
+  const conns = await prisma.adAccountConnection.findMany({
+    where: { provider: "GOOGLE_ADS", status: "ACTIVE", accountId: { not: "" } },
+    select: {
+      id: true,
+      clinicId: true,
+      provider: true,
+      status: true,
+      accountId: true,
+      accessToken: true,
+      refreshToken: true,
+      loginCustomerId: true,
+      conversionActionScheduled: true,
+      conversionActionAttended: true,
+      onlyWithConsent: true,
+    },
+  });
+  const ready = conns.filter((c) => c.conversionActionScheduled || c.conversionActionAttended);
+  if (ready.length === 0) return { sent: 0 };
+
+  const pending = (await prisma.adConversion.findMany({
+    where: {
+      googleSentAt: null,
+      googleError: null,
+      occurredAt: { gte: new Date(now.getTime() - CLICK_WINDOW_DAYS * 86_400_000) },
+      adClick: { gclid: { not: null }, conversation: { clinicId: { in: ready.map((c) => c.clinicId) } } },
+    },
+    select: PENDING_SELECT,
+    take: 1000,
+  })) as Pending[];
+  const byClinic = groupByClinic(pending);
+
+  let sent = 0;
+  let failed = 0;
+  for (const conn of ready) {
+    const actionFor = (kind: string) => (kind === "SCHEDULED" ? conn.conversionActionScheduled : conn.conversionActionAttended);
+    const list = (byClinic.get(conn.clinicId) ?? []).filter((p) => actionFor(p.kind) && (!conn.onlyWithConsent || hasConsent(p, conn.clinicId)));
+    if (list.length === 0) continue;
+    try {
+      const auth = await googleApiAuthFor(conn, fetchImpl);
+      const results = await uploadGoogleClickConversions(
+        {
+          ...auth,
+          customerId: conn.accountId,
+          rows: list.map((p) => ({ gclid: p.adClick.gclid!, conversionActionId: actionFor(p.kind)!, occurredAt: p.occurredAt, orderId: p.id })),
+        },
+        { fetchImpl },
+      );
+      const okIds = list.filter((_, i) => results[i]?.ok).map((p) => p.id);
+      if (okIds.length) await prisma.adConversion.updateMany({ where: { id: { in: okIds } }, data: { googleSentAt: now } });
+      for (const [i, r] of results.entries()) {
+        if (!r.ok) await prisma.adConversion.update({ where: { id: list[i].id }, data: { googleError: r.error ?? "recusada" } });
+      }
+      const bad = results.length - okIds.length;
+      sent += okIds.length;
+      failed += bad;
+      await logAdSync({
+        clinicId: conn.clinicId,
+        provider: "GOOGLE_ADS",
+        kind: "CONVERSIONS",
+        ok: bad === 0,
+        count: okIds.length,
+        detail: bad ? `${bad} recusada(s): ${results.find((r) => !r.ok)?.error ?? ""}` : null,
+      });
+    } catch (e) {
+      console.error("Google Ads recusou o envio:", errorText(e));
+      await noteConnectionError(conn, e);
+      await logAdSync({ clinicId: conn.clinicId, provider: "GOOGLE_ADS", kind: "CONVERSIONS", ok: false, count: list.length, detail: errorText(e) });
+    }
+  }
+  return { sent, failed };
 }

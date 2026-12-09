@@ -37,7 +37,8 @@ export async function GET(request: Request) {
   }
 
   const conversions = await prisma.adConversion.findMany({
-    where: { occurredAt: { gte: new Date(Date.now() - 60 * 86_400_000) }, adClick: { gclid: { not: null } } },
+    // As que já foram pela API (conta Google conectada na clínica) não entram de novo.
+    where: { occurredAt: { gte: new Date(Date.now() - 60 * 86_400_000) }, googleSentAt: null, adClick: { gclid: { not: null } } },
     select: { kind: true, occurredAt: true, adClick: { select: { gclid: true } } },
     orderBy: { occurredAt: "asc" },
   });

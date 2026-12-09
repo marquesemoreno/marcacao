@@ -260,6 +260,8 @@ model Clinic {
   broadcastCampaigns   BroadcastCampaign[]
   automationRules      AutomationRule[]
   tagAutomations       TagAutomation[]
+  adAccountConnections AdAccountConnection[]
+  adSyncLogs           AdSyncLog[]
   receptionTasks       ReceptionTask[]
   phoneCalls           PhoneCall[]
   insuranceSettings    ClinicInsuranceSettings?
@@ -1949,12 +1951,79 @@ model AdConversion {
   occurredAt DateTime  @map("occurred_at")
   metaSentAt DateTime? @map("meta_sent_at")
   metaError  String?   @map("meta_error")
+  /// Enviada ao Google Ads pela API (conta conectada da clínica). A planilha
+  /// /api/conversions/google-ads deixa de fora as que já foram por aqui.
+  googleSentAt DateTime? @map("google_sent_at")
+  googleError  String?   @map("google_error")
   createdAt  DateTime  @default(now()) @map("created_at")
 
   adClick AdClick @relation(fields: [adClickId], references: [id], onDelete: Cascade)
 
   @@unique([adClickId, kind])
   @@map("ad_conversions")
+}
+
+/// Conta de anúncios conectada pela clínica (src/lib/ads): META_ADS (token de usuário do
+/// sistema colado pela gestão; depois do App Review de ads_read, também pelo login do Facebook)
+/// ou GOOGLE_ADS (OAuth do Google; guarda o refresh token). Tokens SÓ no servidor, cifrados
+/// (src/lib/token-crypto.ts); a tela vê só `tokenHint`. Sem dado de paciente.
+model AdAccountConnection {
+  id                        String    @id @default(cuid())
+  clinicId                  String    @map("clinic_id")
+  /// "META_ADS" | "GOOGLE_ADS"
+  provider                  String
+  /// Meta: "act_<n>". Google: customer id de 10 dígitos. Vazio no Google até a gestão escolher.
+  accountId                 String    @default("") @map("account_id")
+  accountName               String?   @map("account_name")
+  currency                  String?
+  /// Meta: pixel / conjunto de dados que recebe a Conversions API.
+  pixelId                   String?   @map("pixel_id")
+  /// Google: conta administradora (MCC) usada no cabeçalho login-customer-id.
+  loginCustomerId           String?   @map("login_customer_id")
+  /// Google: ids das ações de conversão (importação por clique) de agendou e compareceu.
+  conversionActionScheduled String?   @map("conversion_action_scheduled")
+  conversionActionAttended  String?   @map("conversion_action_attended")
+  /// Cifrado. Meta: token de acesso. Google: vazio (access token dura 1 h, pedido na hora).
+  accessToken               String?   @map("access_token")
+  /// Cifrado. Google: refresh token do OAuth.
+  refreshToken              String?   @map("refresh_token")
+  /// Últimos 4 caracteres do token, para a gestão reconhecer qual está em uso.
+  tokenHint                 String?   @map("token_hint")
+  /// Só manda conversão de quem deu consentimento de marketing nesta clínica.
+  onlyWithConsent           Boolean   @default(false) @map("only_with_consent")
+  /// "ACTIVE" | "PENDING" (Google sem conta escolhida) | "ERROR" (token recusado)
+  status                    String    @default("ACTIVE")
+  lastError                 String?   @map("last_error")
+  /// Métricas por campanha dos últimos 30 dias (agregado da plataforma, sem pessoa).
+  metrics                   Json?
+  lastSyncAt                DateTime? @map("last_sync_at")
+  connectedByUserId         String?   @map("connected_by_user_id")
+  createdAt                 DateTime  @default(now()) @map("created_at")
+  updatedAt                 DateTime  @updatedAt @map("updated_at")
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, provider])
+  @@map("ad_account_connections")
+}
+
+/// Histórico das integrações de anúncio por clínica: sincronização de métricas e envios de
+/// conversão (quantos, ok ou erro). Sem identificador de clique nem de paciente. 90 dias.
+model AdSyncLog {
+  id        String   @id @default(cuid())
+  clinicId  String   @map("clinic_id")
+  provider  String
+  /// "CONNECT" | "METRICS" | "CONVERSIONS" | "DISCONNECT"
+  kind      String
+  ok        Boolean
+  count     Int      @default(0)
+  detail    String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, createdAt])
+  @@map("ad_sync_logs")
 }
 
 /// Ligação recebida pelo WhatsApp (evento CALL da Evolution) e o que fizemos com ela

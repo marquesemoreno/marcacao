@@ -1,12 +1,18 @@
 import { PageHeader } from "@/components/clinic/page-header";
 import { MarketingAssistant } from "@/components/clinic/marketing-assistant";
-import { requireClinicPermission } from "@/lib/session";
+import { Suspense } from "react";
+import { requireClinicManager, requireClinicPermission } from "@/lib/session";
+import { AdAccountsCard } from "@/components/clinic/ad-accounts-card";
+import { getAdAccountsView } from "@/actions/ad-accounts";
 
 export const metadata = { title: "Assistente de Marketing" };
 export const dynamic = "force-dynamic";
 
 export default async function MarketingPage() {
   const allowed = await requireClinicPermission("relatorios").then(() => true, () => false);
+  // Contas de anúncio: só a gestão conecta e vê (tokens e investimento).
+  const manager = allowed && (await requireClinicManager().then(() => true, () => false));
+  const adAccounts = manager ? await getAdAccountsView() : null;
   return (
     <div className="space-y-4">
       <PageHeader
@@ -14,7 +20,14 @@ export default async function MarketingPage() {
         subtitle="Campanhas de Google Ads e Meta Ads com os dados da clínica, dentro das regras de publicidade médica"
       />
       {allowed ? (
-        <MarketingAssistant />
+        <>
+          {adAccounts && (
+            <Suspense>
+              <AdAccountsCard view={adAccounts} />
+            </Suspense>
+          )}
+          <MarketingAssistant />
+        </>
       ) : (
         <p className="rounded-2xl bg-white p-6 text-sm text-slate-600 dark:bg-slate-900 dark:text-slate-400">
           Esta tela é da gestão e do marketing da clínica.
