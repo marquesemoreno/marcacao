@@ -109,7 +109,7 @@ export function AIAssistantWidget() {
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="group relative flex items-center gap-3 rounded-full bg-gradient-to-r from-teal-600 to-emerald-600 p-2.5 sm:p-3.5 text-white shadow-2xl transition-all duration-300 hover:scale-105 hover:shadow-teal-600/40 active:scale-95 cursor-pointer"
+          className="group relative flex items-center gap-3 rounded-full bg-emerald-600 p-2.5 sm:p-3.5 text-white shadow-2xl transition-all duration-300 hover:scale-105 hover:bg-emerald-700 hover:shadow-emerald-600/40 active:scale-95 cursor-pointer"
           aria-label="Abrir Atendimento Conecta Saúde"
         >
           <div className="relative flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-white/20 backdrop-blur-xs">

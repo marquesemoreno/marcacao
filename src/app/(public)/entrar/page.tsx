@@ -161,7 +161,7 @@ function LoginForm() {
         <Button
           type="submit"
           disabled={isSubmitting}
-          className="mt-2 h-12 rounded-2xl bg-gradient-to-r from-sky-600 to-teal-600 text-sm font-bold text-white shadow-sm transition-all hover:shadow-lg hover:brightness-105 active:scale-[0.99]"
+          className="mt-2 h-12 rounded-2xl bg-emerald-600 text-sm font-bold text-white shadow-sm transition-all hover:bg-emerald-700 hover:shadow-lg active:scale-[0.99]"
         >
           {isSubmitting ? "Entrando..." : "Entrar"}
         </Button>

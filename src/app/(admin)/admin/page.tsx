@@ -236,7 +236,7 @@ export default async function AdminDashboardPage() {
                       <div className="mt-2 flex items-center gap-3">
                         <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-700">
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 transition-all duration-500"
+                            className="h-full rounded-full bg-emerald-600 transition-all duration-500"
                             style={{ width: `${percentage}%` }}
                           />
                         </div>
