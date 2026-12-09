@@ -51,10 +51,10 @@ const config: Config = {
         // Visual verde-floresta (08/12/2026): fundo do painel e trilho lateral.
         canvas: "var(--canvas)",
         forest: {
-          DEFAULT: "#143D29",
-          700: "#18422E",
-          800: "#143D29",
-          900: "#0F2F20",
+          DEFAULT: "#0E2C1D",
+          700: "#12341F",
+          800: "#0E2C1D",
+          900: "#0A2015",
         },
         background: "var(--background)",
         foreground: "var(--foreground)",

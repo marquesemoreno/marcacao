@@ -28,7 +28,7 @@
     /* Visual verde-floresta (08/12/2026): fundo off-white levemente esverdeado do painel e
        borda de 1px dos cartões. */
     --canvas: #f6f7f5;
-    --surface-border: rgb(20 61 41 / 0.09);
+    --surface-border: rgb(14 44 29 / 0.09);
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -221,11 +221,11 @@ html[data-fin-privacidade="on"] .fin-area :is(.tabular-nums, [data-valor], .rech
   }
   /* Trilho lateral verde-floresta: o mesmo nos temas claro e escuro. */
   .forest-rail {
-    background: linear-gradient(180deg, #18422e 0%, #143d29 100%);
+    background: linear-gradient(180deg, #11321f 0%, #0b2417 100%);
     color: rgb(236 253 245 / 0.85);
   }
   .dark .forest-rail {
-    background: linear-gradient(180deg, #123a27 0%, #0f2f20 100%);
+    background: linear-gradient(180deg, #0c2618 0%, #081a10 100%);
   }
   .rail-item-active {
     background: rgb(255 255 255 / 0.13);
