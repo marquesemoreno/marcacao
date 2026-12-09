@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, Loader2, MessageCircle, Phone, UserRound } from "lucide-react";
+import { CalendarClock, ClipboardPlus, Loader2, MessageCircle, Phone, UserRound } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { getAgendaPatient, type AgendaPatient } from "@/actions/agenda";
 import type { AgendaItem, AgendaStatusChoice } from "@/lib/agenda";
@@ -27,11 +27,14 @@ export function PatientSheet({
   onClose,
   onSetStatus,
   onReschedule,
+  onIndicate,
 }: {
   item: AgendaItem | null;
   onClose: () => void;
   onSetStatus: (item: AgendaItem, status: AgendaStatusChoice) => Promise<void>;
   onReschedule: (item: AgendaItem) => void;
+  /** Paciente atendido: anotar a indicação de exame/procedimento/cirurgia. */
+  onIndicate?: (item: AgendaItem) => void;
 }) {
   const [patient, setPatient] = useState<AgendaPatient | null>(null);
   const [loading, setLoading] = useState(false);
@@ -121,6 +124,15 @@ export function PatientSheet({
                     }}
                   />
                 </div>
+                {item.status === "COMPLETED" && onIndicate && (
+                  <button
+                    type="button"
+                    onClick={() => onIndicate(item)}
+                    className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-600/40 px-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 dark:text-emerald-200 dark:hover:bg-emerald-950/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
+                  >
+                    <ClipboardPlus className="w-4 h-4" aria-hidden /> Anotar indicação
+                  </button>
+                )}
                 <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                   O status vem da resposta do paciente ao lembrete do WhatsApp; o que a recepção marca aqui tem prioridade. Fica salvo
                   só no Conecta — o sistema da clínica não é alterado.

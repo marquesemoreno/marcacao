@@ -40,6 +40,7 @@ import { SystemPendings } from "./system-pendings";
 import { BookingRequests } from "./booking-requests";
 import { PatientSheet } from "./patient-sheet";
 import { WaitlistDialog } from "./waitlist-dialog";
+import { IndicationDialog } from "./indication-dialog";
 import { QueuePanel } from "@/components/clinic/queue-panel";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { WeekLoadTable } from "./week-load";
@@ -127,6 +128,8 @@ export function AgendaApp({ initialDate, initialView }: { initialDate: string; i
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [openItem, setOpenItem] = useState<AgendaItem | null>(null);
+  /** Paciente atendido para anotar a indicação (funil clínico). */
+  const [indicationItem, setIndicationItem] = useState<AgendaItem | null>(null);
   const [schedule, setSchedule] = useState<{
     date: string;
     time?: string;
@@ -333,6 +336,13 @@ export function AgendaApp({ initialDate, initialView }: { initialDate: string; i
             });
           })
           .catch(() => {});
+      }
+      // Atendido: pergunta discreta, sem travar a recepção (funil clínico).
+      if (status === "COMPLETED") {
+        toast("Saiu com indicação de exame, procedimento ou cirurgia?", {
+          duration: 12000,
+          action: { label: "Anotar", onClick: () => setIndicationItem(item) },
+        });
       }
       const removesFromAgenda = item.source === "BRIDGE" && (status === "NO_SHOW" || status === "CANCELLED");
       toast.success(status === "AUTO" ? `${name}: voltou ao status do lembrete` : `${name} marcado como ${AGENDA_STATUS_META[status].label}`, {
@@ -815,7 +825,17 @@ export function AgendaApp({ initialDate, initialView }: { initialDate: string; i
           </div>
         </div>
       )}
-      <PatientSheet item={openItem} onClose={() => setOpenItem(null)} onSetStatus={handleSetStatus} onReschedule={handleReschedule} />
+      <PatientSheet
+        item={openItem}
+        onClose={() => setOpenItem(null)}
+        onSetStatus={handleSetStatus}
+        onReschedule={handleReschedule}
+        onIndicate={(i) => {
+          setOpenItem(null);
+          setIndicationItem(i);
+        }}
+      />
+      <IndicationDialog item={indicationItem} onClose={() => setIndicationItem(null)} />
 
       {schedule && (
         <ScheduleModal

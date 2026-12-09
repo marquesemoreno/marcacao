@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { matchRealizations, countClinicalFunnel, samePatientPhone, type OpenIndication, type AgendaVisit } from "./clinical-indication";
+import { matchRealizations, countClinicalFunnel, samePatientPhone, parseIndicationInput, type OpenIndication, type AgendaVisit } from "./clinical-indication";
 
 const ind = (o: Partial<OpenIndication> = {}): OpenIndication => ({
   id: "i1",
@@ -111,5 +111,25 @@ describe("countClinicalFunnel", () => {
   it("sem valor informado em nenhuma: valor null", () => {
     const r = countClinicalFunnel({ consultasAtendidas: 1, today, indications: [row({ createdDay: "2026-10-01" })] });
     expect(r.abertas30).toEqual({ quantidade: 1, valorCentavos: null, comValor: 0 });
+  });
+});
+
+describe("parseIndicationInput", () => {
+  it("aceita tipos válidos sem repetir, descrição aparada e valor em reais", () => {
+    expect(parseIndicationInput({ kinds: ["EXAME", "CIRURGIA", "EXAME"], description: "  Ressonância  ", value: "1.250,50" })).toEqual({
+      kinds: ["EXAME", "CIRURGIA"],
+      description: "Ressonância",
+      valueCentavos: 125_050,
+    });
+  });
+  it("descrição e valor vazios viram null", () => {
+    expect(parseIndicationInput({ kinds: ["PROCEDIMENTO"], description: " ", value: "" })).toEqual({ kinds: ["PROCEDIMENTO"], description: null, valueCentavos: null });
+  });
+  it("recusa sem tipo, tipo inventado, descrição longa e valor inválido", () => {
+    expect(() => parseIndicationInput({ kinds: [], description: "", value: "" })).toThrow(/Escolha/);
+    expect(() => parseIndicationInput({ kinds: ["CONSULTA"], description: "", value: "" })).toThrow();
+    expect(() => parseIndicationInput({ kinds: ["EXAME"], description: "x".repeat(201), value: "" })).toThrow(/200/);
+    expect(() => parseIndicationInput({ kinds: ["EXAME"], description: "", value: "abc" })).toThrow();
+    expect(() => parseIndicationInput({ kinds: ["EXAME"], description: "", value: "-5" })).toThrow();
   });
 });

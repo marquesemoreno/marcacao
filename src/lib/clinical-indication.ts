@@ -3,6 +3,7 @@
  * que não é consulta nem retorno). Puro — testado em clinical-indication.test.ts. Plano em
  * docs/plano-funil-clinico.md. */
 import { phoneKey } from "./campaign-report";
+import { toCentavos } from "./fin/money";
 
 export const INDICATION_KINDS = ["EXAME", "PROCEDIMENTO", "CIRURGIA"] as const;
 export type IndicationKind = (typeof INDICATION_KINDS)[number];
@@ -74,4 +75,20 @@ export function countClinicalFunnel(input: {
       comValor: comValor.length,
     },
   };
+}
+
+/** Teto do valor estimado (R$ 1 milhão) — só para barrar erro de digitação. */
+const MAX_VALUE_CENTAVOS = 100_000_000;
+
+/** Valida o que a recepção preencheu. Valor em reais no formato brasileiro ("1.250,50"). */
+export function parseIndicationInput(input: { kinds: string[]; description: string; value: string }) {
+  const kinds = [...new Set(input.kinds)];
+  if (kinds.length === 0) throw new Error("Escolha exame, procedimento ou cirurgia.");
+  if (!kinds.every((k): k is IndicationKind => (INDICATION_KINDS as readonly string[]).includes(k))) throw new Error("Tipo de indicação inválido.");
+  const description = input.description.trim() || null;
+  if (description && description.length > 200) throw new Error("Descrição com no máximo 200 caracteres.");
+  const valueText = input.value.trim();
+  const valueCentavos = valueText ? toCentavos(valueText) : null;
+  if (valueCentavos !== null && (valueCentavos <= 0 || valueCentavos > MAX_VALUE_CENTAVOS)) throw new Error("Valor estimado inválido.");
+  return { kinds: kinds as IndicationKind[], description, valueCentavos };
 }
