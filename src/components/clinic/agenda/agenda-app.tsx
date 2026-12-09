@@ -712,7 +712,7 @@ export function AgendaApp({ initialDate, initialView }: { initialDate: string; i
                     aria-pressed={weekMode === m}
                     onClick={() => setWeekMode(m)}
                     className={`h-8 rounded-full px-3 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 ${
-                      weekMode === m ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+                      weekMode === m ? "bg-forest text-white dark:bg-emerald-500 dark:text-forest-900" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
                     }`}
                   >
                     {m === "carga" ? "Carga por médico" : "Pacientes"}

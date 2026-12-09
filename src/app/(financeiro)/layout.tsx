@@ -9,7 +9,7 @@ import { isLive, twoFactorGate } from "@/lib/session";
 import { getClinicInfo } from "@/actions/clinic";
 import { getResumoFinanceiro } from "@/actions/fin-resumo";
 import { currentUserCan } from "@/components/clinic/manager-only";
-import { PanelDarkDefault } from "@/components/panel-dark-default";
+import { PanelThemeDefault } from "@/components/panel-theme-default";
 import { Logo } from "@/components/brand/logo";
 import { UserMenu } from "@/components/clinic/user-menu";
 import { FinanceiroSidebar } from "@/components/clinic/financeiro/financeiro-sidebar";
@@ -42,8 +42,8 @@ export default async function FinanceiroLayout({ children }: Readonly<{ children
   const contadores = resumo?.ok ? { caixa: resumo.caixa.paraLancar + resumo.caixa.aguardandoInfo, aprovar: resumo.aprovacao.quantidade } : undefined;
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <PanelDarkDefault />
+    <div className="panel-canvas flex h-screen w-screen overflow-hidden text-slate-900 dark:text-slate-100">
+      <PanelThemeDefault />
       <FinanceiroSidebar tradeName={clinic.tradeName} userName={session.user.name} contadores={contadores} />
 
       {/* Celular: barra de cima com a volta ao painel e as seções numa faixa. */}
@@ -59,7 +59,7 @@ export default async function FinanceiroLayout({ children }: Readonly<{ children
       </header>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden pt-14 md:pt-0">
-        <div className="border-b border-slate-800 bg-slate-900 md:hidden">
+        <div className="forest-rail md:hidden">
           <Suspense>
             <FinanceiroNav contadores={contadores} orientation="horizontal" />
           </Suspense>

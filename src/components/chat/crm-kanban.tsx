@@ -317,7 +317,7 @@ export const CRMKanban: React.FC<CRMKanbanProps> = ({
                 aria-checked={groupBy === g}
                 onClick={() => setGroupBy(g)}
                 className={`h-10 sm:h-8 px-3 rounded-full text-sm font-medium ${
-                  groupBy === g ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  groupBy === g ? 'bg-forest text-white dark:bg-emerald-500 dark:text-forest-900' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
                 {g === 'etapa' ? 'Por etapa' : 'Por campanha'}
@@ -357,7 +357,7 @@ export const CRMKanban: React.FC<CRMKanbanProps> = ({
               onClick={() => setQuick(f.id)}
               className={`h-10 sm:h-8 shrink-0 whitespace-nowrap px-3.5 rounded-full text-sm font-medium border focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 ${
                 quick === f.id
-                  ? 'border-transparent bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                  ? 'border-transparent bg-forest text-white dark:bg-emerald-500 dark:text-forest-900'
                   : 'border-transparent bg-white/80 ring-1 ring-slate-900/5 shadow-xs dark:bg-white/[0.08] dark:ring-white/10 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/[0.14]'
               }`}
             >

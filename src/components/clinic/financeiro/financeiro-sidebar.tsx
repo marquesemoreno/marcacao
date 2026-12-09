@@ -32,7 +32,7 @@ export function FinanceiroSidebar({ tradeName, userName, contadores }: { tradeNa
       href="/clinic"
       prefetch={false}
       aria-label={recolhido ? "Voltar ao painel da clínica" : undefined}
-      className={`flex items-center gap-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white ${recolhido ? "justify-center py-2" : "px-3 py-2"}`}
+      className={`flex items-center gap-2 rounded-lg text-sm font-medium text-emerald-50/85 hover:bg-white/10 hover:text-white ${recolhido ? "justify-center py-2" : "px-3 py-2"}`}
     >
       <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
       {!recolhido && <span>Voltar ao painel</span>}
@@ -41,9 +41,9 @@ export function FinanceiroSidebar({ tradeName, userName, contadores }: { tradeNa
 
   return (
     <aside
-      className={`hidden shrink-0 flex-col overflow-hidden border-r border-slate-800 bg-slate-900 transition-all duration-300 ease-in-out md:flex ${recolhido ? "w-16" : "w-64"} ${pronto ? "" : "invisible"}`}
+      className={`forest-rail hidden shrink-0 flex-col overflow-hidden rounded-[1.5rem] shadow-lg shadow-forest/15 transition-[width] duration-200 ease-out motion-reduce:transition-none md:my-3 md:ml-3 md:flex ${recolhido ? "w-16" : "w-64"} ${pronto ? "" : "invisible"}`}
     >
-      <div className={`flex items-center gap-2 border-b border-slate-800 pb-4 pt-5 ${recolhido ? "justify-center px-2" : "px-4"}`}>
+      <div className={`flex items-center gap-2 border-b border-white/10 pb-4 pt-5 ${recolhido ? "justify-center px-2" : "px-4"}`}>
         <Logo variant={recolhido ? "icon-only" : "white"} size="sm" />
       </div>
 
@@ -60,7 +60,7 @@ export function FinanceiroSidebar({ tradeName, userName, contadores }: { tradeNa
             <span className="flex items-center gap-2 text-sm font-extrabold text-white">
               <Wallet className="h-4 w-4 text-emerald-400" aria-hidden /> Financeiro
             </span>
-            <span className="mt-0.5 block truncate text-xs text-slate-400">{tradeName}</span>
+            <span className="mt-0.5 block truncate text-xs text-emerald-100/65">{tradeName}</span>
           </>
         )}
       </div>
@@ -76,20 +76,20 @@ export function FinanceiroSidebar({ tradeName, userName, contadores }: { tradeNa
         )}
       </div>
 
-      <div className="mt-1 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-color:#3a3a3c_transparent] [scrollbar-width:thin]">
+      <div className="mt-1 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-color:rgb(255_255_255/0.2)_transparent] [scrollbar-width:thin]">
         <Suspense>
           <FinanceiroNav contadores={contadores} collapsed={recolhido} />
         </Suspense>
       </div>
 
-      <div className="space-y-2 border-t border-slate-800 px-3 py-3">
+      <div className="space-y-2 border-t border-white/10 px-3 py-3">
         <UserMenu userName={userName} subtitle={`Equipe · ${tradeName}`} compact={recolhido} />
         <button
           type="button"
           onClick={alternar}
           aria-label={recolhido ? "Expandir menu" : "Recolher menu"}
           title={recolhido ? "Expandir menu" : "Recolher menu"}
-          className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-slate-400 transition-colors hover:bg-slate-800/80 hover:text-white ${recolhido ? "justify-center" : "justify-start"}`}
+          className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-emerald-100/65 transition-colors hover:bg-white/10 hover:text-white ${recolhido ? "justify-center" : "justify-start"}`}
         >
           {recolhido ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
           {!recolhido && <span className="text-xs font-semibold">Recolher menu</span>}

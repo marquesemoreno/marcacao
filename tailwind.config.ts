@@ -48,6 +48,14 @@ const config: Config = {
         emerald: {
           600: "#04865e",
         },
+        // Visual verde-floresta (08/12/2026): fundo do painel e trilho lateral.
+        canvas: "var(--canvas)",
+        forest: {
+          DEFAULT: "#143D29",
+          700: "#18422E",
+          800: "#143D29",
+          900: "#0F2F20",
+        },
         background: "var(--background)",
         foreground: "var(--foreground)",
         card: {

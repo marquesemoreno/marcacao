@@ -1,5 +1,5 @@
 import { getServerSession } from "next-auth";
-import { PanelDarkDefault } from "@/components/panel-dark-default";
+import { PanelThemeDefault } from "@/components/panel-theme-default";
 import { authOptions } from "@/lib/auth";
 import { isLive, twoFactorGate } from "@/lib/session";
 import { redirect } from "next/navigation";
@@ -24,7 +24,7 @@ export default async function AdminLayout({
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      <PanelDarkDefault />
+      <PanelThemeDefault />
       {/* Trilho de navegação — sempre escuro, independente do tema claro/escuro do
           conteúdo (mesma lógica de identidade fixa usada no dashboard do MSP). */}
       <AdminSidebar userName={session?.user.name ?? null} />

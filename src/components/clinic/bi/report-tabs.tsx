@@ -20,10 +20,10 @@ export function ReportTabs({ active, isManager }: { active: string; isManager: b
           key={t.key}
           href={t.href}
           aria-current={t.key === active ? "page" : undefined}
-          className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+          className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-colors duration-200 ease-out motion-reduce:transition-none ${
             t.key === active
-              ? "bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900"
-              : "text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+              ? "bg-forest text-white shadow-sm dark:bg-emerald-500 dark:text-forest-900"
+              : "text-slate-600 hover:bg-slate-900/5 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
           }`}
         >
           {t.label}

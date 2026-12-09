@@ -94,9 +94,9 @@ export function FinanceiroNav({ contadores, collapsed = false, orientation = "ve
         aria-label={n > 0 ? `${it.label} (${n} pendentes)` : collapsed ? it.label : undefined}
         className={`group relative flex shrink-0 items-center gap-2.5 rounded-lg text-sm font-semibold transition-colors duration-150 ${
           collapsed ? "justify-center px-2 py-2" : horizontal ? "min-h-11 whitespace-nowrap px-3.5 py-2" : "px-3 py-2.5"
-        } ${atual ? "bg-emerald-600 text-white shadow-sm shadow-emerald-950/40" : "text-slate-300 hover:bg-slate-800/80 hover:text-white"}`}
+        } ${atual ? "rail-item-active" : "text-emerald-50/85 hover:bg-white/10 hover:text-white"}`}
       >
-        <Icon className={`h-4 w-4 shrink-0 ${atual ? "text-white" : "text-slate-400 group-hover:text-slate-200"}`} aria-hidden />
+        <Icon className={`h-4 w-4 shrink-0 ${atual ? "text-white" : "text-emerald-100/65 group-hover:text-white"}`} aria-hidden />
         {!collapsed && <span className={horizontal ? "" : "flex-1 truncate"}>{it.label}</span>}
         {n > 0 &&
           (collapsed ? (
@@ -120,7 +120,7 @@ export function FinanceiroNav({ contadores, collapsed = false, orientation = "ve
 
   if (horizontal)
     return (
-      <nav className="no-scrollbar flex items-center gap-1 overflow-x-auto px-2 py-2" aria-label="Seções do financeiro">
+      <nav className="rail-h no-scrollbar flex items-center gap-1 overflow-x-auto px-2 py-2" aria-label="Seções do financeiro">
         {gs.flatMap((g) => g.itens).map(item)}
       </nav>
     );
@@ -129,7 +129,7 @@ export function FinanceiroNav({ contadores, collapsed = false, orientation = "ve
     <nav className={`flex flex-col px-2.5 ${collapsed ? "gap-1.5 py-2" : "gap-3 py-3"}`} aria-label="Seções do financeiro">
       {gs.map((g, i) => (
         <div key={g.label} role="group" aria-label={g.label} className="flex flex-col gap-0.5">
-          {collapsed ? i > 0 && <div className="mx-2 mb-1 border-t border-slate-800" aria-hidden="true" /> : <p className="px-3 pb-1 text-xs font-medium text-slate-400">{g.label}</p>}
+          {collapsed ? i > 0 && <div className="mx-2 mb-1 border-t border-white/10" aria-hidden="true" /> : <p className="px-3 pb-1 text-xs font-medium text-emerald-100/65">{g.label}</p>}
           {g.itens.map(item)}
         </div>
       ))}

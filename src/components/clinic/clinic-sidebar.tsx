@@ -53,11 +53,11 @@ export function ClinicSidebar({
 
   return (
     <aside
-      className={`hidden md:flex shrink-0 flex-col bg-slate-900 border-r border-slate-800 transition-all duration-300 ease-in-out overflow-hidden ${
+      className={`forest-rail hidden md:flex shrink-0 flex-col md:my-3 md:ml-3 rounded-[1.5rem] shadow-lg shadow-forest/15 transition-[width] duration-200 ease-out motion-reduce:transition-none overflow-hidden ${
         isCollapsed ? "w-16" : "w-60"
       } ${hydrated ? "" : "invisible"}`}
     >
-      <div className={`flex items-center gap-2 pt-5 pb-4 border-b border-slate-800 ${isCollapsed ? "justify-center px-2" : "px-4"}`}>
+      <div className={`flex items-center gap-2 pt-5 pb-4 border-b border-white/10 ${isCollapsed ? "justify-center px-2" : "px-4"}`}>
         <Logo variant={isCollapsed ? "icon-only" : "white"} size="sm" />
       </div>
 
@@ -70,7 +70,7 @@ export function ClinicSidebar({
         </Tooltip>
       ) : (
         <div className="mx-4 mt-3">
-          <span className="truncate block text-xs font-extrabold text-slate-200">{tradeName}</span>
+          <span className="truncate block text-xs font-extrabold text-emerald-50">{tradeName}</span>
         </div>
       )}
 
@@ -81,7 +81,7 @@ export function ClinicSidebar({
           onClick={openGlobalSearch}
           aria-label="Buscar paciente, telefone ou conversa (atalho /)"
           title="Buscar (atalho /)"
-          className={`flex w-full items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 text-sm text-slate-300 hover:bg-slate-800 hover:text-white ${
+          className={`flex w-full items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] text-sm text-emerald-50/85 hover:bg-white/10 hover:text-white ${
             isCollapsed ? "justify-center h-9" : "h-9 px-3"
           }`}
         >
@@ -89,7 +89,7 @@ export function ClinicSidebar({
           {!isCollapsed && (
             <>
               <span className="flex-1 text-left">Buscar</span>
-              <kbd className="rounded border border-slate-600 px-1.5 text-xs text-slate-400">/</kbd>
+              <kbd className="rounded border border-white/20 px-1.5 text-xs text-emerald-100/65">/</kbd>
             </>
           )}
         </button>
@@ -97,11 +97,11 @@ export function ClinicSidebar({
 
       {/* Em tela baixa o menu ainda rola: barra fina e discreta, em vez da barra padrão do
           navegador ocupando um quarto dos 64 px do menu recolhido. */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden mt-1 [scrollbar-width:thin] [scrollbar-color:#3a3a3c_transparent]">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden mt-1 [scrollbar-width:thin] [scrollbar-color:rgb(255_255_255/0.2)_transparent]">
         <ClinicNav exclusiveWhatsapp={isExclusive} collapsed={isCollapsed} role={role} />
       </div>
 
-      <div className="border-t border-slate-800 px-3 py-3 space-y-2">
+      <div className="border-t border-white/10 px-3 py-3 space-y-2">
         {/* P2: tema, sugestão/bug e Sair (com confirmação) ficam no menu do usuário. */}
         <UserMenu userName={userName} subtitle={`Equipe · ${tradeName}`} compact={isCollapsed} />
         <button
@@ -109,7 +109,7 @@ export function ClinicSidebar({
           onClick={toggleCollapsed}
           aria-label={isCollapsed ? "Expandir menu" : "Recolher menu"}
           title={isCollapsed ? "Expandir menu" : "Recolher menu"}
-          className={`flex items-center gap-2 w-full rounded-lg px-2 py-1.5 text-slate-400 hover:bg-slate-800/80 hover:text-white transition-colors ${
+          className={`flex items-center gap-2 w-full rounded-lg px-2 py-1.5 text-emerald-100/65 hover:bg-white/10 hover:text-white transition-colors ${
             isCollapsed ? "justify-center" : "justify-start"
           }`}
         >

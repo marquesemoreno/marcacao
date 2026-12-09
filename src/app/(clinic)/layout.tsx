@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getServerSession } from "next-auth";
-import { PanelDarkDefault } from "@/components/panel-dark-default";
+import { PanelThemeDefault } from "@/components/panel-theme-default";
 import { authOptions } from "@/lib/auth";
 import { UserMenu } from "@/components/clinic/user-menu";
 import { GlobalSearch } from "@/components/clinic/global-search";
@@ -42,8 +42,8 @@ export default async function ClinicLayout({
   const role = session?.user.id ? await getClinicRole(session.user.id) : "RECEPCAO";
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      <PanelDarkDefault />
+    <div className="panel-canvas flex h-screen w-screen overflow-hidden text-slate-900 dark:text-slate-100">
+      <PanelThemeDefault />
       <ClinicSidebar tradeName={clinic.tradeName} userName={session?.user.name} isExclusive={isExclusive} role={role} />
 
       {/* Barra superior compacta — só no mobile, onde o trilho fica escondido. */}
@@ -56,7 +56,7 @@ export default async function ClinicLayout({
       </header>
 
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden md:pt-0 pt-14">
-        <div className="md:hidden border-b border-slate-800 bg-slate-900">
+        <div className="forest-rail md:hidden">
           <ClinicNav exclusiveWhatsapp={isExclusive} orientation="horizontal" role={role} />
         </div>
         {/* Conteúdo Principal em Tela Cheia */}

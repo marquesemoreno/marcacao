@@ -35,7 +35,7 @@ export function AgendaSummary({
           onClick={onToggleLate}
           className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 ${
             lateActive
-              ? "border-transparent bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+              ? "border-transparent bg-forest text-white dark:bg-emerald-500 dark:text-forest-900"
               : "border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
           }`}
         >
@@ -59,7 +59,7 @@ export function AgendaSummary({
             aria-disabled={n === 0 && !active}
             className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium tabular-nums transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 aria-disabled:opacity-45 aria-disabled:cursor-default ${
               active
-                ? "border-transparent bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                ? "border-transparent bg-forest text-white dark:bg-emerald-500 dark:text-forest-900"
                 : urgent
                   ? "border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950/50 dark:text-violet-300"
                   : "border-transparent bg-white/80 text-slate-700 ring-1 ring-slate-900/5 shadow-xs hover:bg-white dark:bg-white/[0.08] dark:text-slate-300 dark:ring-white/10 dark:hover:bg-white/[0.14]"

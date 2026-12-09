@@ -3,6 +3,7 @@
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { Sun, Moon } from "lucide-react";
+import { switchTheme } from "@/lib/theme-switch";
 
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
@@ -23,7 +24,7 @@ export function ThemeToggle() {
   return (
     <button
       type="button"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      onClick={(e) => switchTheme(isDark ? "light" : "dark", setTheme, { x: e.clientX, y: e.clientY })}
       className="relative flex size-8 items-center justify-center rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all duration-200 active:scale-95 shadow-2xs"
       title={isDark ? "Mudar para Modo Claro" : "Mudar para Modo Escuro"}
       aria-label="Alternar Modo Claro e Escuro"

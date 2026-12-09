@@ -326,7 +326,7 @@ export function TasksApp({ conversationId }: { conversationId: string | null }) 
                 aria-checked={scope === value}
                 onClick={() => setScope(value)}
                 className={`h-9 rounded-full px-3.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 ${
-                  scope === value ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-700 dark:text-slate-200"
+                  scope === value ? "bg-forest text-white dark:bg-emerald-500 dark:text-forest-900" : "text-slate-700 dark:text-slate-200"
                 }`}
               >
                 {label}

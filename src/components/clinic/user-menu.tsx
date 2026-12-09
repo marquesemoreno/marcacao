@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
 import { useTheme } from "next-themes";
+import { switchTheme } from "@/lib/theme-switch";
 import Link from "next/link";
 import { LogOut, MessageSquarePlus, Moon, Sun, UserCog } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -58,7 +59,7 @@ export function UserMenu({
         <PopoverTrigger
           aria-label={`Menu do usuário ${name}`}
           title={name}
-          className={`flex items-center gap-2 rounded-lg text-left hover:bg-slate-800/80 transition-colors ${
+          className={`flex items-center gap-2 rounded-lg text-left hover:bg-white/10 transition-colors ${
             compact ? "justify-center p-1" : "w-full px-2 py-1.5"
           }`}
         >
@@ -67,8 +68,8 @@ export function UserMenu({
           </span>
           {!compact && (
             <span className="min-w-0 flex flex-col">
-              <span className="truncate text-sm font-medium text-slate-200">{name}</span>
-              {subtitle && <span className="truncate text-xs text-slate-400">{subtitle}</span>}
+              <span className="truncate text-sm font-medium text-emerald-50">{name}</span>
+              {subtitle && <span className="truncate text-xs text-emerald-100/65">{subtitle}</span>}
             </span>
           )}
         </PopoverTrigger>
@@ -81,7 +82,7 @@ export function UserMenu({
             <UserCog className="h-4 w-4" />
             Minha conta
           </Link>
-          <button type="button" className={itemClass} onClick={() => setTheme(isDark ? "light" : "dark")}>
+          <button type="button" className={itemClass} onClick={(e) => switchTheme(isDark ? "light" : "dark", setTheme, { x: e.clientX, y: e.clientY })}>
             {isDark ? <Sun className="h-4 w-4 text-amber-500" /> : <Moon className="h-4 w-4 text-sky-500" />}
             {isDark ? "Usar tema claro" : "Usar tema escuro"}
           </button>

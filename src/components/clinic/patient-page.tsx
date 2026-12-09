@@ -245,7 +245,7 @@ export function PatientPage({ profile, autoSchedule = false }: { profile: Patien
             <section id="ficha-abas" aria-label="Histórico do paciente" className="glass-surface scroll-mt-6 p-4 sm:p-5">
               <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="gap-4">
                 <div className="-mx-1 overflow-x-auto overflow-y-hidden px-1 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  <TabsList className="!h-auto w-max gap-1 !rounded-full bg-slate-900/5 !p-1 dark:bg-white/5 [&>*]:whitespace-nowrap">
+                  <TabsList indicatorClassName="!rounded-full !bg-forest dark:!bg-white dark:!ring-0" className="!h-auto w-max gap-1 !rounded-full bg-slate-900/5 !p-1 dark:bg-white/5 [&>*]:whitespace-nowrap">
                     {[
                       ["timeline", `Linha do tempo (${p.timeline.length})`],
                       ["conversa", `Conversa (${p.messageCount})`],
@@ -255,7 +255,7 @@ export function PatientPage({ profile, autoSchedule = false }: { profile: Patien
                       <TabsTrigger
                         key={v}
                         value={v}
-                        className="!rounded-full !border-0 !px-4 !py-1.5 after:!hidden data-[active]:!bg-slate-900 data-[active]:!text-white data-[active]:!shadow-sm dark:data-[active]:!bg-white dark:data-[active]:!text-slate-900"
+                        className="!rounded-full !border-0 !px-4 !py-1.5 after:!hidden transition-colors duration-200 data-[active]:!text-white dark:data-[active]:!text-slate-900"
                       >
                         {l}
                       </TabsTrigger>

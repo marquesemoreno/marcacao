@@ -112,7 +112,7 @@ export function AgendaToolbar({
             title={`${v.label} (${v.key})`}
             className={`shrink-0 px-2.5 sm:px-3 h-8 text-sm font-medium rounded-full ${focusRing} ${
               view === v.id
-                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                ? "bg-forest text-white dark:bg-emerald-500 dark:text-forest-900"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
             }`}
           >
