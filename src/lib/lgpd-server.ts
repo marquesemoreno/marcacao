@@ -48,6 +48,8 @@ export async function deletePatientRelatedData(tx: Prisma.TransactionClient, t: 
     nps = (await tx.npsResponse.deleteMany({ where: byPhone })).count;
     tickets = (await tx.queueTicket.deleteMany({ where: byPhone })).count;
     waitlist = (await tx.waitlistEntry.deleteMany({ where: byPhone })).count;
+    // Indicação do médico (funil clínico) é dado de saúde do titular: sai inteira.
+    await tx.clinicalIndication.deleteMany({ where: byPhone });
     await tx.channelConsent.deleteMany({ where: { clinicId: t.clinicId, channel: "SMS", address: { in: phones }, revokedAt: null } });
 
     // Ligações (missed-call.ts) entram aqui também: a contagem fica, o número sai.

@@ -5,17 +5,13 @@ import { requireClinicPermission } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-server";
 import {
   parseIndicationInput,
-  matchRealizations,
-  toAgendaVisit,
-  detectionWindow,
   canDeleteIndication,
   indicationMessage,
   type IndicationKind,
 } from "@/lib/clinical-indication";
-import { loadAgenda } from "@/lib/agenda-server";
+import { autoCloseRealizedIndications } from "@/lib/clinical-indication-server";
 import { todayInBahia } from "@/lib/agenda-ui";
 import { resolveLossReasons } from "@/lib/loss-reasons";
-import { errorSummary } from "@/lib/safe-error";
 
 /** Recepção anota, na saída do paciente, o que o médico indicou (funil clínico, 09/12/2026).
  * Dado de saúde: só quem vê a ficha ("ficha.ver"), sempre na clínica da sessão. */
@@ -44,7 +40,8 @@ export async function createClinicalIndications(input: {
     sourceKey,
     day: input.date,
     patientName: input.patientName.trim().slice(0, 160) || "Paciente",
-    phone: input.phone?.trim().slice(0, 40) || null,
+    // Só dígitos: a exclusão e a exportação do titular casam pelo phoneVariants.
+    phone: input.phone?.replace(/\D/g, "").slice(0, 20) || null,
     doctorName: input.doctor?.trim().slice(0, 120) || null,
     description: parsed.description,
     valueCentavos: parsed.valueCentavos,
@@ -86,37 +83,13 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.p
 export async function listOpenIndications(): Promise<{ items: OpenIndicationItem[]; autoClosed: number; lossReasons: { id: string; label: string }[] }> {
   const { clinicId, userId } = await requireClinicPermission("ficha.ver");
   const today = todayInBahia();
-  let open = await prisma.clinicalIndication.findMany({
+  const closed = await autoCloseRealizedIndications(clinicId, today);
+  const open = await prisma.clinicalIndication.findMany({
     where: { clinicId, status: "ABERTA" },
     orderBy: { day: "asc" },
     take: 500,
   });
-
-  let autoClosed = 0;
-  const detectable = open.filter((i) => i.kind !== "CIRURGIA" && i.phone);
-  if (detectable.length) {
-    try {
-      const { from, to } = detectionWindow(detectable[0].day, today);
-      const { items } = await loadAgenda(clinicId, from, to);
-      const ids = matchRealizations(
-        detectable.map((i) => ({ id: i.id, kind: i.kind as IndicationKind, phone: i.phone, createdDay: i.day, sourceKey: i.sourceKey })),
-        items.map(toAgendaVisit),
-        today,
-      );
-      if (ids.length) {
-        const r = await prisma.clinicalIndication.updateMany({
-          where: { id: { in: ids }, clinicId, status: "ABERTA" },
-          data: { status: "REALIZADA", resolvedBy: "AUTO", resolvedAt: new Date() },
-        });
-        autoClosed = r.count;
-        const closed = new Set(ids);
-        open = open.filter((i) => !closed.has(i.id));
-      }
-    } catch (error) {
-      // Agenda fora do ar (ponte desligada): a lista sai mesmo assim, sem fechar nada.
-      console.error("Falha na detecção de indicações realizadas:", errorSummary(error));
-    }
-  }
+  const autoClosed = closed.length;
 
   // Conversa de cada paciente pelos 8 últimos dígitos (mesmo critério da ficha da Agenda).
   const tails = [...new Set(open.map((i) => (i.phone ?? "").replace(/\D/g, "").slice(-8)).filter((t) => t.length === 8))];

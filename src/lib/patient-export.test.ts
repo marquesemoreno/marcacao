@@ -23,6 +23,7 @@ const input: PatientExportInput = {
   channelConsents: [{ channel: "SMS", address: "5577999887766", consentAt: new Date("2026-10-25T12:00:00Z"), revokedAt: null, source: "ficha" }],
   termAcceptances: [{ termTitle: "Termo de uso de dados", acceptedAt: new Date("2026-11-02T12:00:00Z") }],
   appointments: [{ date: new Date("2026-11-20T00:00:00Z"), timeSlot: "09:00", status: "CONFIRMED", procedure: "Consulta" }],
+  indications: [{ day: "2026-11-20", kind: "EXAME", description: "Ressonância", doctorName: "Dr. João", status: "ABERTA" }],
   messages: [
     { createdAt: new Date("2026-11-01T12:00:00Z"), direction: "INBOUND", type: "TEXT", content: "Oi, quero marcar" },
     { createdAt: new Date("2026-11-01T12:05:00Z"), direction: "OUTBOUND", type: "INTERNAL_NOTE", content: "Paciente difícil" },
@@ -43,6 +44,7 @@ describe("buildPatientExport", () => {
     expect(out.consentimentos.canais).toHaveLength(1);
     expect(out.consentimentos.termos[0].termo).toBe("Termo de uso de dados");
     expect(out.agendamentos[0]).toMatchObject({ data: "2026-11-20", horario: "09:00", situacao: "CONFIRMED", servico: "Consulta" });
+    expect(out.indicacoes).toEqual([{ data: "2026-11-20", tipo: "Exame", descricao: "Ressonância", medico: "Dr. João", situacao: "em aberto" }]);
     expect(out.clinica).toEqual({ nome: "Clínica Exemplo Ltda", cnpj: "12.345.678/0001-90" });
   });
 

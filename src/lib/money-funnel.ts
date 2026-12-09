@@ -10,7 +10,14 @@ export type MoneyFunnelInput = {
   marketing: { leads: number; investimentoCentavos: number | null } | null;
   atendimento: { conversas: number; atendidas: number; comDesfecho: number; agendaram: number; perdidos: number; semDesfecho: number } | null;
   agenda: { agendados: number; confirmados: number; presentes: number; faltas: number } | null;
-  consultorio: { consultas: number; retornos: number; exames: number } | null;
+  /** Funil clínico (clinical-indication.ts). null = a clínica ainda não anotou nenhuma indicação. */
+  consultorio: {
+    consultas: number;
+    comIndicacao: number;
+    comRealizada: number;
+    /** Todas as abertas há 30 dias ou mais (não só do mês): é o que está vazando agora. */
+    abertas30: { quantidade: number; valorCentavos: number | null; comValor: number };
+  } | null;
   /** notas/recebido null = não lançado no Financeiro (sem nota ou sem extrato no mês) — não é zero. */
   financeiro: { faturadoCentavos: number; notasCentavos: number | null; recebidoCentavos: number | null } | null;
   /** Da DRE do mês. */
@@ -58,7 +65,7 @@ const TITULOS: Record<EtapaKey, string> = {
 
 const NAO_MEDIDO: Partial<Record<EtapaKey, string[]>> = {
   marketing: ["Impressões, cliques e CTR dos anúncios"],
-  consultorio: ["Consulta que virou exame", "Exame que virou procedimento", "Indicação que virou cirurgia"],
+  consultorio: ["Indicações de exame, procedimento e cirurgia: a recepção ainda não anotou nenhuma na Agenda"],
   financeiro: ["Glosa dos convênios"],
 };
 
@@ -145,13 +152,40 @@ export function buildMoneyFunnel(i: MoneyFunnelInput) {
         acaoLabel: "Disparos › Automações (faltosos)",
       }),
     })),
-    etapa("consultorio", !!c, () => ({
-      passos: passos([
-        ["Consultas", c!.consultas],
-        ["Retornos", c!.retornos],
-        ["Exames", c!.exames],
-      ]).map((p) => ({ ...p, taxa: null })), // tipos de atendimento, não passos de um funil
-    })),
+    etapa("consultorio", !!c, () => {
+      // Menos consultas atendidas que consultas com indicação = a recepção não marcou Atendido
+      // em todas: a primeira linha não foi medida (e a taxa passaria de 100%).
+      const consultasMedidas = c!.consultas >= c!.comIndicacao;
+      const ab = c!.abertas30;
+      return {
+        passos: passos([
+          ...(consultasMedidas ? ([["Consultas atendidas", c!.consultas]] as [string, number][]) : []),
+          ["Saíram com indicação", c!.comIndicacao],
+          ["Fizeram o indicado", c!.comRealizada],
+        ]),
+        naoMedido: consultasMedidas ? [] : ["Consultas atendidas: a recepção não marcou Atendido na Agenda em todas"],
+        // Valor = o que a recepção informou; o ticket médio é de consulta e não serve para cirurgia.
+        goteiras:
+          ab.quantidade > 0
+            ? [
+                {
+                  key: "indicacao_aberta",
+                  etapa: "consultorio",
+                  label: "Indicações em aberto há 30 dias ou mais",
+                  quantidade: ab.quantidade,
+                  valorCentavos: ab.valorCentavos,
+                  estimativa: false, // valor informado pela recepção, não o ticket médio
+                  conta:
+                    ab.valorCentavos === null
+                      ? "Sem valor informado"
+                      : `${ab.quantidade} indicaç${ab.quantidade === 1 ? "ão" : "ões"} · valor informado em ${ab.comValor}`,
+                  acaoHref: "/clinic/indicacoes",
+                  acaoLabel: "Abrir Indicações em aberto",
+                },
+              ]
+            : [],
+      };
+    }),
     etapa("financeiro", !!f, () => {
       const rec = f!.recebidoCentavos;
       const naoRecebido = rec === null ? 0 : f!.faturadoCentavos - rec;

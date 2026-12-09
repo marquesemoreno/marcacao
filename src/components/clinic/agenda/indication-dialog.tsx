@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { createClinicalIndications } from "@/actions/clinical-indication";
-import { INDICATION_KINDS, INDICATION_LABELS, type IndicationKind } from "@/lib/clinical-indication";
+import { INDICATION_KINDS, INDICATION_LABELS, parseIndicationInput, type IndicationKind } from "@/lib/clinical-indication";
 import type { AgendaItem } from "@/lib/agenda";
 import { toTitleCase } from "@/lib/agenda-ui";
 
@@ -32,6 +32,12 @@ export function IndicationDialog({ item, onClose }: { item: AgendaItem | null; o
 
   async function save() {
     if (!item) return;
+    // Mesma regra do servidor, aqui: em produção o Next esconde a mensagem do erro lançado lá.
+    try {
+      parseIndicationInput({ kinds, description, value });
+    } catch (e) {
+      return void toast.error(e instanceof Error ? e.message : "Confira o que foi preenchido.");
+    }
     setSaving(true);
     try {
       const { count } = await createClinicalIndications({

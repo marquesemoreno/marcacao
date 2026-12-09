@@ -26,7 +26,12 @@ export type PatientExportInput = {
   termAcceptances: { termTitle: string; acceptedAt: Date }[];
   appointments: { date: Date; timeSlot: string | null; status: string; procedure: string | null }[];
   messages: { createdAt: Date; direction: string; type: string; content: string | null }[];
+  /** Funil clínico: o que o médico indicou, anotado pela recepção. */
+  indications?: { day: string; kind: string; description: string | null; doctorName: string | null; status: string }[];
 };
+
+const INDICATION_KIND: Record<string, string> = { EXAME: "Exame", PROCEDIMENTO: "Procedimento", CIRURGIA: "Cirurgia" };
+const INDICATION_STATUS: Record<string, string> = { ABERTA: "em aberto", REALIZADA: "realizada", DESISTIU: "não vai fazer" };
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
@@ -74,6 +79,13 @@ export function buildPatientExport(input: PatientExportInput) {
       termos: input.termAcceptances.map((t) => ({ termo: t.termTitle, aceitoEm: t.acceptedAt.toISOString() })),
     },
     agendamentos: input.appointments.map((a) => ({ data: day(a.date), horario: a.timeSlot, situacao: a.status, servico: a.procedure })),
+    indicacoes: (input.indications ?? []).map((i) => ({
+      data: i.day,
+      tipo: INDICATION_KIND[i.kind] ?? i.kind,
+      descricao: i.description,
+      medico: i.doctorName,
+      situacao: INDICATION_STATUS[i.status] ?? i.status,
+    })),
     mensagens: input.messages
       .filter((m) => m.type !== "INTERNAL_NOTE")
       .map((m) => ({

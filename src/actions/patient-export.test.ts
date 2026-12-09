@@ -6,6 +6,7 @@ const db = vi.hoisted(() => ({
   consentAcceptance: { findMany: vi.fn() },
   appointment: { findMany: vi.fn() },
   message: { findMany: vi.fn() },
+  clinicalIndication: { findMany: vi.fn() },
 }));
 const mocks = vi.hoisted(() => ({ requireClinicPermission: vi.fn(), recordPatientAccess: vi.fn() }));
 
@@ -30,6 +31,7 @@ beforeEach(() => {
   db.channelConsent.findMany.mockResolvedValue([]);
   db.consentAcceptance.findMany.mockResolvedValue([]);
   db.appointment.findMany.mockResolvedValue([]);
+  db.clinicalIndication.findMany.mockResolvedValue([]);
   db.message.findMany.mockResolvedValue([
     { createdAt: new Date("2026-11-01T12:00:00Z"), direction: "INBOUND", type: "TEXT", content: "Oi" },
     { createdAt: new Date("2026-11-01T12:01:00Z"), direction: "OUTBOUND", type: "INTERNAL_NOTE", content: "nota" },
@@ -56,6 +58,7 @@ describe("exportPatientData", () => {
     expect(db.channelConsent.findMany.mock.calls[0][0].where.clinicId).toBe("clinic-a");
     expect(db.consentAcceptance.findMany.mock.calls[0][0].where.clinicId).toBe("clinic-a");
     expect(db.appointment.findMany.mock.calls[0][0].where.clinicProcedure).toEqual({ clinicId: "clinic-a" });
+    expect(db.clinicalIndication.findMany.mock.calls[0][0].where.clinicId).toBe("clinic-a");
     expect(mocks.recordPatientAccess).toHaveBeenCalledWith({ clinicId: "clinic-a", userId: "u1", conversationId: "conv-1", action: "EXPORTOU_DADOS" });
     if (!r.success) throw new Error(r.error);
     expect(r.fileName).toMatch(/^dados-do-titular-\d{4}-\d{2}-\d{2}\.json$/);

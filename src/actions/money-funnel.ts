@@ -8,22 +8,41 @@ import { todayInBahia } from "@/lib/agenda-ui";
 import { getCruzamento } from "@/actions/fin-cruzamento";
 import { getOwnerDre } from "@/actions/fin-dre";
 import { buildMoneyFunnel, countAgendaForFunnel, funnelMonthRange, type FunnelPeriod } from "@/lib/money-funnel";
+import { countClinicalFunnel, visitKindFromProcedure, type IndicationStatus } from "@/lib/clinical-indication";
+import { autoCloseRealizedIndications } from "@/lib/clinical-indication-server";
 
 /** Relatórios › Caminho do dinheiro. Só gestão. Cada fonte falha sozinha (vira "sem dado"
  * só naquela etapa). Financeiro e Resultado só para quem já usa o módulo Financeiro: o
  * Cruzamento criaria a entidade financeira de quem não usa. */
 export async function getMoneyFunnel(period: FunnelPeriod) {
   const { clinicId } = await requireClinicManager();
-  const range = funnelMonthRange(period, todayInBahia());
+  const today = todayInBahia();
+  const range = funnelMonthRange(period, today);
+
+  // Funil clínico: null enquanto a clínica não anotou nenhuma indicação até o fim do período
+  // ("ainda não medido", nunca zero). Antes de contar, fecha as que a agenda mostra realizadas.
+  const indicacoes = async () => {
+    await autoCloseRealizedIndications(clinicId, today);
+    const first = await prisma.clinicalIndication.findFirst({ where: { clinicId, day: { lte: range.to } }, select: { id: true } });
+    if (!first) return null;
+    const select = { sourceKey: true, status: true, day: true, valueCentavos: true } as const;
+    const [mes, abertas] = await Promise.all([
+      prisma.clinicalIndication.findMany({ where: { clinicId, day: { gte: range.from, lte: range.to } }, select }),
+      prisma.clinicalIndication.findMany({ where: { clinicId, status: "ABERTA" }, select }),
+    ]);
+    const map = (l: typeof mes) => l.map((i) => ({ sourceKey: i.sourceKey, status: i.status as IndicationStatus, createdDay: i.day, valueCentavos: i.valueCentavos }));
+    return { mes: map(mes), abertas: map(abertas) };
+  };
 
   const usaFinanceiro = !!(await prisma.finEntidade.findUnique({ where: { clinicId }, select: { id: true } }).catch(() => null));
-  const [clinic, chat, agenda, spends, cruz, dre] = await Promise.allSettled([
+  const [clinic, chat, agenda, spends, cruz, dre, ind] = await Promise.allSettled([
     prisma.clinic.findUnique({ where: { id: clinicId }, select: { defaultTicket: true } }),
     getClinicChatReport(period),
     loadAgenda(clinicId, range.from, range.to),
     prisma.campaignSpend.findMany({ where: { clinicId, month: range.month }, select: { amount: true } }),
     usaFinanceiro ? getCruzamento(range.month) : Promise.resolve(null),
     usaFinanceiro ? getOwnerDre(range.month) : Promise.resolve(null),
+    indicacoes(),
   ]);
   const ok = <T,>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : null);
   const sp = ok(spends);
@@ -35,6 +54,10 @@ export async function getMoneyFunnel(period: FunnelPeriod) {
   const ticket = clinic.status === "fulfilled" ? clinic.value?.defaultTicket : null;
   const c = chat.status === "fulfilled" ? chat.value : null;
   const ag = agenda.status === "fulfilled" ? agenda.value : null;
+  const ix = ok(ind);
+  // Consulta atendida = marcada Atendido na Agenda, que não é exame/procedimento.
+  const consultasAtendidas = (ag?.items ?? []).filter((i) => i.status === "COMPLETED" && visitKindFromProcedure(i.procedure) !== "EXAME").length;
+  const clinico = ix && countClinicalFunnel({ consultasAtendidas, today, indications: ix.mes });
 
   const funnel = buildMoneyFunnel({
     ticketCentavos: ticket == null ? null : Math.round(Number(ticket) * 100),
@@ -52,7 +75,12 @@ export async function getMoneyFunnel(period: FunnelPeriod) {
       semDesfecho: c.outcomes.noOutcome,
     },
     agenda: ag && countAgendaForFunnel(ag.items),
-    consultorio: null,
+    consultorio: clinico && {
+      consultas: clinico.consultas,
+      comIndicacao: clinico.comIndicacao,
+      comRealizada: clinico.comRealizada,
+      abertas30: countClinicalFunnel({ consultasAtendidas: 0, today, indications: ix!.abertas }).abertas30,
+    },
     financeiro: cz?.ok
       ? {
           faturadoCentavos: cz.totais.faturadoCentavos,

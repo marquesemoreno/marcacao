@@ -23,7 +23,7 @@ export async function exportPatientData(conversationId: string) {
   if (!conversation) return { success: false as const, error: "Paciente não encontrado." };
 
   const phones = phoneVariants(conversation.contact.phone);
-  const [channelConsents, acceptances, appointments, messages] = await Promise.all([
+  const [channelConsents, acceptances, appointments, messages, indications] = await Promise.all([
     phones.length
       ? prisma.channelConsent.findMany({ where: { clinicId, address: { in: phones } }, orderBy: { consentAt: "asc" } })
       : Promise.resolve([]),
@@ -44,6 +44,13 @@ export async function exportPatientData(conversationId: string) {
       orderBy: { createdAt: "asc" },
       select: { createdAt: true, direction: true, type: true, content: true },
     }),
+    phones.length
+      ? prisma.clinicalIndication.findMany({
+          where: { clinicId, phone: { in: phones } },
+          orderBy: { day: "asc" },
+          select: { day: true, kind: true, description: true, doctorName: true, status: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const profile = conversation.contact.clinicProfiles[0] ?? null;
@@ -57,6 +64,7 @@ export async function exportPatientData(conversationId: string) {
     termAcceptances: acceptances.map((a) => ({ termTitle: a.term.title, acceptedAt: a.acceptedAt })),
     appointments: appointments.map((a) => ({ date: a.date, timeSlot: a.timeSlot, status: a.status, procedure: a.clinicProcedure?.procedure?.name ?? null })),
     messages,
+    indications,
   });
   await recordPatientAccess({ clinicId, userId, conversationId: conversation.id, action: "EXPORTOU_DADOS" });
   return { success: true as const, fileName: exportFileName(now), json: JSON.stringify(data, null, 2) };

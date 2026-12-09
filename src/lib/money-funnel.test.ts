@@ -6,7 +6,7 @@ const full: MoneyFunnelInput = {
   marketing: { leads: 100, investimentoCentavos: 200_000 },
   atendimento: { conversas: 200, atendidas: 180, comDesfecho: 120, agendaram: 60, perdidos: 40, semDesfecho: 80 },
   agenda: { agendados: 150, confirmados: 120, presentes: 110, faltas: 12 },
-  consultorio: { consultas: 80, retornos: 20, exames: 10 },
+  consultorio: { consultas: 80, comIndicacao: 20, comRealizada: 12, abertas30: { quantidade: 5, valorCentavos: 300_000, comValor: 3 } },
   financeiro: { faturadoCentavos: 5_000_000, notasCentavos: 4_500_000, recebidoCentavos: 4_000_000 },
   resultado: { receitaCentavos: 4_000_000, resultadoCentavos: 1_500_000 },
 };
@@ -58,10 +58,47 @@ describe("buildMoneyFunnel", () => {
     expect(e.naoMedido).toContain("Impressões, cliques e CTR dos anúncios");
   });
 
-  it("consultório e glosa aparecem como ainda não medido", () => {
-    const f = buildMoneyFunnel(full);
-    expect(stage(f, "consultorio").naoMedido.length).toBeGreaterThan(0);
-    expect(stage(f, "financeiro").naoMedido).toContain("Glosa dos convênios");
+  it("glosa aparece como ainda não medido", () => {
+    expect(stage(buildMoneyFunnel(full), "financeiro").naoMedido).toContain("Glosa dos convênios");
+  });
+
+  it("consultório: consultas atendidas → com indicação → fizeram o indicado", () => {
+    const e = stage(buildMoneyFunnel(full), "consultorio");
+    expect(e.passos.map((p) => [p.label, p.valor, p.taxa])).toEqual([
+      ["Consultas atendidas", 80, null],
+      ["Saíram com indicação", 20, 25],
+      ["Fizeram o indicado", 12, 60],
+    ]);
+    expect(e.naoMedido).toEqual([]);
+  });
+
+  it("consultório: goteira das abertas há 30+ dias usa só o valor informado (não o ticket de consulta)", () => {
+    const g = stage(buildMoneyFunnel(full), "consultorio").goteiras[0];
+    expect(g).toMatchObject({ key: "indicacao_aberta", quantidade: 5, valorCentavos: 300_000, estimativa: false, acaoHref: "/clinic/indicacoes" });
+    expect(g.conta).toBe("5 indicações · valor informado em 3");
+  });
+
+  it("consultório: sem valor informado a goteira fica só na quantidade e fora do Onde agir", () => {
+    const f = buildMoneyFunnel({ ...full, consultorio: { ...full.consultorio!, abertas30: { quantidade: 4, valorCentavos: null, comValor: 0 } } });
+    expect(stage(f, "consultorio").goteiras[0]).toMatchObject({ quantidade: 4, valorCentavos: null, conta: "Sem valor informado" });
+    expect(f.ondeAgir.some((g) => g.key === "indicacao_aberta")).toBe(false);
+  });
+
+  it("consultório: nenhuma aberta há 30 dias = sem goteira", () => {
+    const f = buildMoneyFunnel({ ...full, consultorio: { ...full.consultorio!, abertas30: { quantidade: 0, valorCentavos: null, comValor: 0 } } });
+    expect(stage(f, "consultorio").goteiras).toEqual([]);
+  });
+
+  it("consultório: Atendido não marcado (menos consultas que indicações) vira ainda não medido, sem passar de 100%", () => {
+    const e = stage(buildMoneyFunnel({ ...full, consultorio: { ...full.consultorio!, consultas: 3 } }), "consultorio");
+    expect(e.passos.map((p) => p.label)).toEqual(["Saíram com indicação", "Fizeram o indicado"]);
+    expect(e.naoMedido).toContain("Consultas atendidas: a recepção não marcou Atendido na Agenda em todas");
+  });
+
+  it("consultório sem nenhuma indicação anotada: ainda não medido, nunca zero", () => {
+    const e = stage(buildMoneyFunnel({ ...full, consultorio: null }), "consultorio");
+    expect(e.estado).toBe("sem_dado");
+    expect(e.naoMedido[0]).toMatch(/Indicações/);
   });
 
   it("resultado: receita, gastos (receita − resultado) e resultado da DRE", () => {
@@ -84,7 +121,8 @@ describe("buildMoneyFunnel", () => {
   it("sem ticket: goteira só com contagem, sem R$, e fora do onde agir", () => {
     const f = buildMoneyFunnel({ ...full, ticketCentavos: null });
     expect(stage(f, "agenda").goteiras[0]).toMatchObject({ quantidade: 12, valorCentavos: null, conta: null });
-    expect(f.ondeAgir.map((g) => g.key)).toEqual(["nao_recebido"]);
+    // indicação aberta usa o valor informado pela recepção, não o ticket
+    expect(f.ondeAgir.map((g) => g.key)).toEqual(["nao_recebido", "indicacao_aberta"]);
     expect(f.semTicket).toBe(true);
   });
 
@@ -94,7 +132,7 @@ describe("buildMoneyFunnel", () => {
     expect(stage(f, "financeiro").estado).toBe("sem_dado");
     expect(stage(f, "resultado").estado).toBe("sem_dado");
     expect(stage(f, "atendimento").estado).toBe("ok");
-    expect(f.ondeAgir.map((g) => g.key)).toEqual(["conversa_sem_agenda"]);
+    expect(f.ondeAgir.map((g) => g.key)).toEqual(["conversa_sem_agenda", "indicacao_aberta"]);
   });
 
   it("divisão por zero vira null, nunca NaN", () => {

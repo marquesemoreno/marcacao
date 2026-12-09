@@ -25,6 +25,7 @@ const MODELS = [
   "slotOffer",
   "phoneCall",
   "broadcastRecipient",
+  "clinicalIndication",
 ] as const;
 
 function fakeTx() {
@@ -69,6 +70,11 @@ describe("deletePatientRelatedData", () => {
     for (const m of ["npsResponse", "queueTicket", "waitlistEntry"] as const) {
       expect(tx[m].deleteMany).toHaveBeenCalledWith({ where: { clinicId: "clinic-a", phone: { in: phones } } });
     }
+  });
+
+  it("apaga as indicações de exame/procedimento/cirurgia (dado de saúde) pelo telefone", async () => {
+    await deletePatientRelatedData(tx as never, target);
+    expect(tx.clinicalIndication.deleteMany).toHaveBeenCalledWith({ where: { clinicId: "clinic-a", phone: { in: phoneVariants(target.phone) } } });
   });
 
   it("tira o telefone do que alimenta relatório, sem apagar a linha", async () => {
