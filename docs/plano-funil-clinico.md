@@ -1,6 +1,6 @@
 # Plano — Funil clínico (indicação → realização)
 
-09/12/2026 · status: **aguardando aprovação** · preenche a etapa 4 do Caminho do dinheiro (`docs/plano-tela-funil.md`)
+09/12/2026 · status: **entregue** (fatias 1–4: 7c810db, af32f2d, c3d3d8e, d338e9e; RLS 604b476) · preenche a etapa 4 do Caminho do dinheiro (`docs/plano-tela-funil.md`)
 
 ## Problema
 
