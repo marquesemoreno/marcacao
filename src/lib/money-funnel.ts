@@ -11,8 +11,10 @@ export type MoneyFunnelInput = {
   atendimento: { conversas: number; atendidas: number; comDesfecho: number; agendaram: number; perdidos: number; semDesfecho: number } | null;
   agenda: { agendados: number; confirmados: number; presentes: number; faltas: number } | null;
   consultorio: { consultas: number; retornos: number; exames: number } | null;
-  financeiro: { faturadoCentavos: number; notasCentavos: number; recebidoCentavos: number } | null;
-  resultado: { receitaCentavos: number; custosCentavos: number; despesasCentavos: number } | null;
+  /** notas/recebido null = não lançado no Financeiro (sem nota ou sem extrato no mês) — não é zero. */
+  financeiro: { faturadoCentavos: number; notasCentavos: number | null; recebidoCentavos: number | null } | null;
+  /** Da DRE do mês. */
+  resultado: { receitaCentavos: number; resultadoCentavos: number } | null;
 };
 
 export type EtapaKey = "marketing" | "atendimento" | "agenda" | "consultorio" | "financeiro" | "resultado";
@@ -151,18 +153,20 @@ export function buildMoneyFunnel(i: MoneyFunnelInput) {
       ]).map((p) => ({ ...p, taxa: null })), // tipos de atendimento, não passos de um funil
     })),
     etapa("financeiro", !!f, () => {
-      const naoRecebido = f!.faturadoCentavos - f!.recebidoCentavos;
+      const rec = f!.recebidoCentavos;
+      const naoRecebido = rec === null ? 0 : f!.faturadoCentavos - rec;
+      const itens: [string, number][] = [["Faturado", f!.faturadoCentavos]];
+      if (f!.notasCentavos !== null) itens.push(["Com nota", f!.notasCentavos]);
+      if (rec !== null) itens.push(["Entrou no banco", rec]);
       return {
-        passos: passos(
-          [
-            ["Faturado", f!.faturadoCentavos],
-            ["Com nota", f!.notasCentavos],
-            ["Entrou no banco", f!.recebidoCentavos],
-          ],
-          true,
-        ),
+        passos: passos(itens, true),
+        naoMedido: [
+          ...(f!.notasCentavos === null ? ["Notas fiscais do mês não lançadas"] : []),
+          ...(rec === null ? ["Entrada no banco: extrato do mês não importado"] : []),
+          ...(NAO_MEDIDO.financeiro ?? []),
+        ],
         goteiras:
-          naoRecebido > 0
+          rec !== null && naoRecebido > 0
             ? [
                 {
                   key: "nao_recebido",
@@ -171,7 +175,7 @@ export function buildMoneyFunnel(i: MoneyFunnelInput) {
                   quantidade: null,
                   valorCentavos: naoRecebido,
                   estimativa: false,
-                  conta: `${formatBRL(f!.faturadoCentavos)} − ${formatBRL(f!.recebidoCentavos)}`,
+                  conta: `${formatBRL(f!.faturadoCentavos)} − ${formatBRL(rec)}`,
                   acaoHref: "/clinic/financeiro?aba=cruzamento",
                   acaoLabel: "Abrir o Cruzamento",
                 },
@@ -182,9 +186,8 @@ export function buildMoneyFunnel(i: MoneyFunnelInput) {
     etapa("resultado", !!r, () => ({
       indicadores: [
         { label: "Receita", valorCentavos: r!.receitaCentavos },
-        { label: "Custos", valorCentavos: r!.custosCentavos },
-        { label: "Despesas", valorCentavos: r!.despesasCentavos },
-        { label: "Resultado", valorCentavos: r!.receitaCentavos - r!.custosCentavos - r!.despesasCentavos },
+        { label: "Custos e despesas", valorCentavos: r!.receitaCentavos - r!.resultadoCentavos },
+        { label: "Resultado", valorCentavos: r!.resultadoCentavos },
       ],
     })),
   ];

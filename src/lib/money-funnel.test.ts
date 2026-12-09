@@ -8,7 +8,7 @@ const full: MoneyFunnelInput = {
   agenda: { agendados: 150, confirmados: 120, presentes: 110, faltas: 12 },
   consultorio: { consultas: 80, retornos: 20, exames: 10 },
   financeiro: { faturadoCentavos: 5_000_000, notasCentavos: 4_500_000, recebidoCentavos: 4_000_000 },
-  resultado: { receitaCentavos: 4_000_000, custosCentavos: 1_500_000, despesasCentavos: 1_000_000 },
+  resultado: { receitaCentavos: 4_000_000, resultadoCentavos: 1_500_000 },
 };
 
 const stage = (f: ReturnType<typeof buildMoneyFunnel>, key: string) => f.etapas.find((e) => e.key === key)!;
@@ -64,9 +64,13 @@ describe("buildMoneyFunnel", () => {
     expect(stage(f, "financeiro").naoMedido).toContain("Glosa dos convênios");
   });
 
-  it("resultado = receita − custos − despesas", () => {
+  it("resultado: receita, gastos (receita − resultado) e resultado da DRE", () => {
     const e = stage(buildMoneyFunnel(full), "resultado");
-    expect(e.indicadores).toContainEqual({ label: "Resultado", valorCentavos: 1_500_000 });
+    expect(e.indicadores).toEqual([
+      { label: "Receita", valorCentavos: 4_000_000 },
+      { label: "Custos e despesas", valorCentavos: 2_500_000 },
+      { label: "Resultado", valorCentavos: 1_500_000 },
+    ]);
   });
 
   it("onde agir primeiro: até 3 goteiras com R$, da maior para a menor", () => {
@@ -139,5 +143,21 @@ describe("presença não marcada", () => {
     expect(e.passos.map((p) => p.label)).toEqual(["Agendados", "Confirmados"]);
     expect(e.naoMedido).toEqual(["Presença: a recepção não marcou chegada na Agenda neste período"]);
     expect(e.goteiras[0]).toMatchObject({ key: "faltas", quantidade: 4 });
+  });
+});
+
+describe("financeiro com dado faltando", () => {
+  it("sem extrato importado: não mostra 'entrou no banco' nem goteira, e diz o que falta", () => {
+    const f = buildMoneyFunnel({ ...full, financeiro: { faturadoCentavos: 5_000_000, notasCentavos: 4_500_000, recebidoCentavos: null } });
+    const e = f.etapas.find((x) => x.key === "financeiro")!;
+    expect(e.passos.map((p) => p.label)).toEqual(["Faturado", "Com nota"]);
+    expect(e.goteiras).toEqual([]);
+    expect(e.naoMedido).toContain("Entrada no banco: extrato do mês não importado");
+  });
+  it("sem notas lançadas: pula o passo 'Com nota' e a taxa do banco é sobre o faturado", () => {
+    const f = buildMoneyFunnel({ ...full, financeiro: { faturadoCentavos: 5_000_000, notasCentavos: null, recebidoCentavos: 4_000_000 } });
+    const e = f.etapas.find((x) => x.key === "financeiro")!;
+    expect(e.passos.map((p) => [p.label, p.taxa])).toEqual([["Faturado", null], ["Entrou no banco", 80]]);
+    expect(e.naoMedido).toContain("Notas fiscais do mês não lançadas");
   });
 });
