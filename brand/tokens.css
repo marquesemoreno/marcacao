@@ -1,0 +1,31 @@
+/* Conecta Saúde — tokens de marca (ver brand/GUIA-DE-MARCA.md) */
+:root {
+  /* marca */
+  --cs-floresta: #0B2417;      /* fundo escuro, títulos */
+  --cs-verde: #04865E;         /* primária: símbolo, botões, destaques gráficos */
+  --cs-verde-texto: #036B4B;   /* verde para texto pequeno e links (6,5:1 no branco) */
+  --cs-verde-claro: #3DDC97;   /* símbolo sobre fundo escuro */
+  --cs-coral: #E5553A;         /* os nós do símbolo; acento pontual, nunca texto pequeno */
+  --cs-menta: #DDF3E8;         /* fundos suaves, seleção, cartões de destaque */
+
+  /* neutros */
+  --cs-papel: #F6F7F5;         /* fundo da aplicação */
+  --cs-branco: #FFFFFF;        /* superfícies */
+  --cs-grafite: #1C2420;       /* texto principal */
+  --cs-cinza: #5E6A64;         /* texto secundário */
+  --cs-linha: #DDE3DF;         /* bordas e divisórias */
+
+  /* estados */
+  --cs-sucesso: #0F7A43;
+  --cs-alerta: #B45309;
+  --cs-erro: #B42318;
+  --cs-info: #1D5FD1;
+
+  /* tipografia */
+  --cs-fonte-titulo: "Geist", "Inter", system-ui, sans-serif;
+  --cs-fonte-texto: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --cs-fonte-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+
+/* números de relatório/BI alinhados em coluna */
+.cs-numeros { font-variant-numeric: tabular-nums; }

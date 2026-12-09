@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Conecta Saúde — Identidade visual</title>
+<style>
+  /* fontes locais do projeto (só para ver esta página no computador) */
+  @font-face{font-family:Geist;src:url(../node_modules/next/dist/esm/next-devtools/server/font/geist-latin.woff2) format("woff2");font-weight:100 900}
+  @font-face{font-family:"Geist Mono";src:url(../node_modules/next/dist/esm/next-devtools/server/font/geist-mono-latin.woff2) format("woff2");font-weight:100 900}
+  @font-face{font-family:Inter;src:url(../node_modules/prisma/build/public/assets/inter-latin-400-normal.27ae72da.woff2) format("woff2");font-weight:400}
+  @font-face{font-family:Inter;src:url(../node_modules/prisma/build/public/assets/inter-latin-600-normal.87d718a2.woff2) format("woff2");font-weight:500 700}
+  :root{--floresta:#0B2417;--verde:#04865E;--claro:#3DDC97;--coral:#E5553A;--menta:#DDF3E8;--papel:#F6F7F5;--grafite:#1C2420;--cinza:#5E6A64;--linha:#DDE3DF}
+  *{box-sizing:border-box;margin:0}
+  body{font-family:Inter,"Segoe UI",system-ui,sans-serif;background:var(--papel);color:var(--grafite);width:1400px;padding:56px}
+  h1{font-size:30px;font-weight:650;letter-spacing:-.01em}
+  .sub{color:var(--cinza);margin-top:6px;font-size:16px}
+  h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--cinza);margin:44px 0 14px;font-weight:600}
+  .grid{display:grid;gap:16px}
+  .g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+  .card{background:#fff;border:1px solid var(--linha);border-radius:14px;padding:28px;display:flex;align-items:center;justify-content:center;min-height:180px;position:relative}
+  .card.dark{background:var(--floresta);border-color:var(--floresta)}
+  .card.verde{background:var(--verde);border-color:var(--verde)}
+  .card .tag{position:absolute;left:14px;bottom:10px;font-size:12px;color:var(--cinza)}
+  .card.dark .tag,.card.verde .tag{color:#ffffffa0}
+  .hero img{width:100%;max-width:560px;height:auto}
+  .grid>*{min-width:0}
+  img.h{height:72px} img.s{height:96px} img.e{height:150px}
+  .sw{border-radius:12px;overflow:hidden;border:1px solid var(--linha);background:#fff}
+  .sw div:first-child{height:86px}
+  .sw p{padding:10px 12px;font-size:13px;line-height:1.45}
+  .sw b{display:block;font-size:14px}
+  .ladder{display:flex;align-items:flex-end;gap:22px}
+  .ladder span{display:block;font-size:11px;color:var(--cinza);text-align:center;margin-top:6px}
+  .wa{width:150px;height:150px;border-radius:50%;overflow:hidden}
+  .wa img{width:100%}
+  .ui{width:100%;border-radius:12px;overflow:hidden;border:1px solid var(--linha);display:grid;grid-template-columns:200px 1fr;min-height:200px}
+  .ui .side{background:var(--floresta);padding:18px}
+  .ui .main{background:var(--papel);padding:18px}
+  .ui .btn{display:inline-block;background:var(--verde);color:#fff;border-radius:8px;padding:9px 14px;font-size:14px;font-weight:500;margin-top:14px}
+  .ui .kpi{background:#fff;border:1px solid var(--linha);border-radius:10px;padding:12px;margin-top:12px;font-variant-numeric:tabular-nums}
+  .ui .kpi b{font-size:24px;font-family:Geist,Inter,sans-serif}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--coral);margin-right:6px}
+  .type p{margin:6px 0}
+</style>
+</head>
+<body>
+  <h1>Conecta Saúde — Identidade visual</h1>
+  <p class="sub">Pulso &amp; Elo · dois anéis que estendem um braço até o centro do outro: clínica e paciente sempre em contato.</p>
+
+  <h2>Logo</h2>
+  <div class="grid g2">
+    <div class="card hero" style="min-height:260px"><img src="logo/svg/conecta-saude-horizontal-cor.svg" alt=""><span class="tag">Horizontal · principal</span></div>
+    <div class="card hero dark" style="min-height:260px"><img src="logo/svg/conecta-saude-horizontal-escuro.svg" alt=""><span class="tag">Horizontal · fundo escuro</span></div>
+  </div>
+  <div class="grid g4" style="margin-top:16px">
+    <div class="card"><img class="e" src="logo/svg/conecta-saude-empilhado-cor.svg" alt=""><span class="tag">Empilhada</span></div>
+    <div class="card"><img class="s" src="logo/svg/conecta-saude-simbolo-cor.svg" alt=""><span class="tag">Símbolo</span></div>
+    <div class="card verde"><img class="s" src="logo/svg/conecta-saude-simbolo-branco.svg" alt=""><span class="tag">Uma cor · branco</span></div>
+    <div class="card"><img class="s" src="logo/svg/conecta-saude-simbolo-preto.svg" alt=""><span class="tag">Uma cor · preto</span></div>
+  </div>
+
+  <h2>Tamanho pequeno · ícones · WhatsApp</h2>
+  <div class="grid g3">
+    <div class="card"><div class="ladder">
+      <div><img src="web/favicon-16.png" width="16" height="16"><span>16</span></div>
+      <div><img src="web/favicon-32.png" width="32" height="32"><span>32</span></div>
+      <div><img src="logo/svg/conecta-saude-icone-pequeno-cor.svg" width="64" height="64"><span>64</span></div>
+      <div><img src="logo/svg/conecta-saude-simbolo-cor.svg" width="128"><span>128</span></div>
+    </div><span class="tag">Abaixo de 48 px: ícone pequeno</span></div>
+    <div class="card"><img src="web/icon-512.png" width="140" style="border-radius:30px"><span class="tag">Ícone de app (PWA)</span></div>
+    <div class="card"><div class="wa"><img src="logo/svg/conecta-saude-avatar.svg"></div><span class="tag">Avatar do WhatsApp</span></div>
+  </div>
+
+  <h2>Cores</h2>
+  <div class="grid" style="grid-template-columns:repeat(7,1fr)">
+    <div class="sw"><div style="background:#0B2417"></div><p><b>Floresta</b>#0B2417<br>11 36 23</p></div>
+    <div class="sw"><div style="background:#04865E"></div><p><b>Verde Conecta</b>#04865E<br>4 134 94</p></div>
+    <div class="sw"><div style="background:#E5553A"></div><p><b>Coral Pulso</b>#E5553A<br>229 85 58</p></div>
+    <div class="sw"><div style="background:#3DDC97"></div><p><b>Verde-claro</b>#3DDC97<br>no escuro</p></div>
+    <div class="sw"><div style="background:#DDF3E8"></div><p><b>Menta</b>#DDF3E8<br>fundos suaves</p></div>
+    <div class="sw"><div style="background:#F6F7F5"></div><p><b>Papel</b>#F6F7F5<br>fundo do app</p></div>
+    <div class="sw"><div style="background:#1C2420"></div><p><b>Grafite</b>#1C2420<br>texto</p></div>
+  </div>
+  <div class="grid g4" style="margin-top:12px">
+    <div class="sw"><div style="background:#0F7A43;height:36px"></div><p><b>Sucesso</b>#0F7A43 · 5,4:1</p></div>
+    <div class="sw"><div style="background:#B45309;height:36px"></div><p><b>Alerta</b>#B45309 · 5,0:1</p></div>
+    <div class="sw"><div style="background:#B42318;height:36px"></div><p><b>Erro</b>#B42318 · 6,6:1</p></div>
+    <div class="sw"><div style="background:#1D5FD1;height:36px"></div><p><b>Info</b>#1D5FD1 · 5,8:1</p></div>
+  </div>
+
+  <h2>Tipografia e aplicação no painel</h2>
+  <div class="grid g2">
+    <div class="card type" style="justify-content:flex-start;align-items:flex-start;flex-direction:column">
+      <p style="font-family:Geist,Inter,sans-serif;font-weight:600;font-size:34px;letter-spacing:-.01em">Agendamento confirmado</p>
+      <p style="font-size:16px;color:var(--cinza)">Inter 400 · Olá, Conceição! Sua consulta de avaliação está marcada para quinta-feira, às 14h.</p>
+      <p style="font-size:28px;font-weight:500;font-variant-numeric:tabular-nums">R$ 12.480,00 · 1.234 · 98,7%</p>
+      <p style="font-family:'Geist Mono',Consolas,monospace;font-size:14px;color:var(--cinza)">Geist Mono · ID 7c810db · ação, coração, saúde</p>
+    </div>
+    <div class="ui">
+      <div class="side"><img src="logo/svg/conecta-saude-horizontal-escuro.svg" style="width:160px"></div>
+      <div class="main">
+        <div style="font-weight:600;font-size:18px">Atendimento de hoje</div>
+        <div class="kpi"><span class="dot"></span><span style="color:var(--cinza);font-size:13px">Conversas abertas</span><br><b>27</b></div>
+        <span class="btn">Nova campanha</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

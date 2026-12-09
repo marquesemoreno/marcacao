@@ -1,5 +1,8 @@
 import { cn } from "@/lib/utils";
+import { LOCKUP_W, NOME, SIMBOLO, SIMBOLO_H, SIMBOLO_PEQUENO, SIMBOLO_W } from "./logo-paths";
 
+// Marca Conecta Saúde (brand/GUIA-DE-MARCA.md): anéis em Verde Conecta, nós em Coral Pulso,
+// nome em Floresta. No fundo escuro os anéis viram verde-claro e o nome fica branco.
 type LogoVariant = "full" | "icon-only" | "white";
 type LogoSize = "sm" | "md" | "lg";
 
@@ -9,13 +12,15 @@ const iconSizeClasses: Record<LogoSize, string> = {
   lg: "h-14 w-14",
 };
 
-const brandTextClasses: Record<LogoSize, string> = {
-  sm: "text-sm",
-  md: "text-lg",
-  lg: "text-2xl",
+const lockupHeightClasses: Record<LogoSize, string> = {
+  sm: "h-7",
+  md: "h-9",
+  lg: "h-12",
 };
 
-function LogoIcon({ size, white, className }: { size: LogoSize; white: boolean; className?: string }) {
+/** Ícone quadrado (app/aba): símbolo de tamanho pequeno sobre ladrilho Floresta. Funciona em fundo claro e escuro. */
+function LogoIcon({ size, className }: { size: LogoSize; className?: string }) {
+  const esc = 66 / SIMBOLO_W;
   return (
     <svg
       viewBox="0 0 100 100"
@@ -23,27 +28,15 @@ function LogoIcon({ size, white, className }: { size: LogoSize; white: boolean; 
       role="img"
       aria-label="Conecta Saúde"
     >
-      <rect
-        x="0"
-        y="0"
-        width="100"
-        height="100"
-        rx="28"
-        fill={white ? "rgba(255,255,255,0.12)" : "#0f766e"}
-        stroke={white ? "rgba(255,255,255,0.5)" : "none"}
-        strokeWidth={white ? 2 : 0}
-      />
-
-      {/* Linha de pulso vital terminando em um ponto de conexão — "Conecta" */}
-      <path
-        d="M14 50 L30 50 L38 30 L48 70 L56 50 L70 50"
-        fill="none"
-        stroke="#ffffff"
-        strokeWidth="6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="82" cy="50" r="6.5" fill="#ffffff" />
+      <rect width="100" height="100" rx="24" fill="#0B2417" />
+      <g transform={`translate(${(100 - SIMBOLO_W * esc) / 2} ${(100 - SIMBOLO_H * esc) / 2}) scale(${esc})`}>
+        {SIMBOLO_PEQUENO.aneis.map((d) => (
+          <path key={d} d={d} fill="#3DDC97" />
+        ))}
+        {SIMBOLO_PEQUENO.nos.map((d) => (
+          <path key={d} d={d} fill="#E5553A" />
+        ))}
+      </g>
     </svg>
   );
 }
@@ -57,23 +50,32 @@ export function Logo({
   className?: string;
   variant?: LogoVariant;
   size?: LogoSize;
-  /** Só para cabeçalhos do painel, que escurecem com o tema: o texto vira branco no escuro.
-   * Nas páginas públicas (fundo sempre claro) fica desligado, senão "Conecta" some. */
+  /** Só para cabeçalhos do painel, que escurecem com o tema: no escuro o nome fica branco e os anéis verde-claro.
+   * Nas páginas públicas (fundo sempre claro) fica desligado. */
   adaptive?: boolean;
 }) {
   if (variant === "icon-only") {
-    return <LogoIcon size={size} white={false} className={className} />;
+    return <LogoIcon size={size} className={className} />;
   }
 
   const isWhite = variant === "white";
+  const corAneis = isWhite ? "fill-[#3DDC97]" : adaptive ? "fill-[#04865E] dark:fill-[#3DDC97]" : "fill-[#04865E]";
+  const corNome = isWhite ? "fill-white" : adaptive ? "fill-[#0B2417] dark:fill-white" : "fill-[#0B2417]";
 
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <LogoIcon size={size} white={isWhite} />
-      <span className={cn("font-extrabold tracking-tight", brandTextClasses[size])}>
-        <span className={isWhite ? "text-white" : adaptive ? "text-slate-900 dark:text-white" : "text-slate-900"}>Conecta</span>{" "}
-        <span className={isWhite ? "text-white" : adaptive ? "text-teal-700 dark:text-teal-300" : "text-teal-700"}>Saúde</span>
-      </span>
-    </span>
+    <svg
+      viewBox={`0 0 ${LOCKUP_W} ${SIMBOLO_H}`}
+      className={cn(lockupHeightClasses[size], "w-auto shrink-0", className)}
+      role="img"
+      aria-label="Conecta Saúde"
+    >
+      {SIMBOLO.aneis.map((d) => (
+        <path key={d} d={d} className={corAneis} />
+      ))}
+      {SIMBOLO.nos.map((d) => (
+        <path key={d} d={d} fill="#E5553A" />
+      ))}
+      <path d={NOME} className={corNome} />
+    </svg>
   );
 }

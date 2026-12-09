@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Conecta Saúde CRM</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' width='256' height='256'><title>Conecta Saúde</title><g transform='translate(-5.76 -5.76) scale(0.836)'><title id='t'>Conecta Saúde</title><g id='simbolo' transform='translate(0 48)'><path fill='%2304865E' d='M96.76 101.34A842.85 842.85 0 0 0 130.54 56.36A97 97 0 1 1 208.31 208.99A17 17 0 0 1 208.9 174.99A63 63 0 1 0 158.39 75.86A876.85 876.85 0 0 1 123.24 122.66Z'/><path fill='%2304865E' d='M223.24 122.66A842.85 842.85 0 0 0 189.46 167.64A97 97 0 1 1 111.69 15.01A17 17 0 0 1 111.1 49.01A63 63 0 1 0 161.61 148.14A876.85 876.85 0 0 1 196.76 101.34Z'/><path fill='%23E5553A' d='M85 112A25 25 0 1 0 135 112A25 25 0 1 0 85 112Z'/><path fill='%23E5553A' d='M235 112A25 25 0 1 0 185 112A25 25 0 1 0 235 112Z'/></g></g></svg>">
 <meta name="description" content="WhatsApp, IA, agenda, recepção e retenção de pacientes em um só lugar. O CRM feito para clínicas.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -27,9 +28,7 @@ nav{position:sticky;top:0;z-index:50;background:rgba(251,251,253,.78);backdrop-f
   -webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(0,0,0,.06)}
 nav .wrap{display:flex;align-items:center;justify-content:space-between;height:52px}
 .brand{font-weight:700;font-size:16px;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
-.brand i{width:20px;height:20px;border-radius:6px;background:var(--accent);display:inline-block;position:relative}
-.brand i::after{content:"";position:absolute;inset:5px 8px;background:#fff;border-radius:2px}
-.brand i::before{content:"";position:absolute;inset:8px 5px;background:#fff;border-radius:2px}
+.brand svg{height:20px;width:auto;display:block}
 .navlinks{display:flex;gap:28px;font-size:13px;color:var(--mute)}
 .navlinks a:hover{color:var(--ink)}
 .pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;font-weight:600;font-size:14px;
@@ -220,7 +219,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 
 <nav>
   <div class="wrap">
-    <a class="brand" href="#"><i></i>Conecta Saúde CRM</a>
+    <a class="brand" href="#"><svg viewBox="0 0 320 224" aria-hidden="true"><path fill="#04865E" d="M96.76 101.34A842.85 842.85 0 0 0 130.54 56.36A97 97 0 1 1 208.31 208.99A17 17 0 0 1 208.9 174.99A63 63 0 1 0 158.39 75.86A876.85 876.85 0 0 1 123.24 122.66Z"/><path fill="#04865E" d="M223.24 122.66A842.85 842.85 0 0 0 189.46 167.64A97 97 0 1 1 111.69 15.01A17 17 0 0 1 111.1 49.01A63 63 0 1 0 161.61 148.14A876.85 876.85 0 0 1 196.76 101.34Z"/><path fill="#E5553A" d="M85 112A25 25 0 1 0 135 112A25 25 0 1 0 85 112Z"/><path fill="#E5553A" d="M235 112A25 25 0 1 0 185 112A25 25 0 1 0 235 112Z"/></svg>Conecta Saúde CRM</a>
     <div class="navlinks">
       <a href="#atendimento">Atendimento</a>
       <a href="#jornada">Jornada</a>
