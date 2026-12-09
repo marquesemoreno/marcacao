@@ -1,0 +1,199 @@
+/** Relatórios › Caminho do dinheiro: o funil do mês da campanha ao resultado, com as goteiras
+ * (perdas) em R$ e as 3 maiores no topo. Puro — testado em money-funnel.test.ts; as consultas
+ * ficam na action. `null` numa fonte = indisponível (sem ponte, sem Financeiro): só aquela
+ * etapa vira "sem dado". Plano em docs/plano-tela-funil.md. */
+import { formatBRL } from "@/lib/fin/money";
+
+export type MoneyFunnelInput = {
+  /** Ticket médio de consulta, em centavos. Sem ticket as goteiras estimadas ficam só na contagem. */
+  ticketCentavos: number | null;
+  marketing: { leads: number; investimentoCentavos: number | null } | null;
+  atendimento: { conversas: number; atendidas: number; comDesfecho: number; agendaram: number; perdidos: number; semDesfecho: number } | null;
+  agenda: { agendados: number; confirmados: number; presentes: number; faltas: number } | null;
+  consultorio: { consultas: number; retornos: number; exames: number } | null;
+  financeiro: { faturadoCentavos: number; notasCentavos: number; recebidoCentavos: number } | null;
+  resultado: { receitaCentavos: number; custosCentavos: number; despesasCentavos: number } | null;
+};
+
+export type EtapaKey = "marketing" | "atendimento" | "agenda" | "consultorio" | "financeiro" | "resultado";
+
+export type Goteira = {
+  key: string;
+  etapa: EtapaKey;
+  label: string;
+  quantidade: number | null;
+  valorCentavos: number | null;
+  /** true = contagem × ticket médio; false = valor real do período. */
+  estimativa: boolean;
+  /** A conta à vista ("12 × R$ 250,00"); null quando não há conta a mostrar. */
+  conta: string | null;
+  acaoHref: string;
+  acaoLabel: string;
+};
+
+export type Passo = { label: string; valor: number; /** % sobre o passo anterior; null no 1º ou se o anterior for 0. */ taxa: number | null; dinheiro?: boolean };
+export type Indicador = { label: string; valorCentavos: number | null };
+
+export type Etapa = {
+  key: EtapaKey;
+  titulo: string;
+  estado: "ok" | "sem_dado";
+  passos: Passo[];
+  indicadores: Indicador[];
+  goteiras: Goteira[];
+  /** O que esta etapa ainda não mede (cartão cinza, nunca zero). */
+  naoMedido: string[];
+};
+
+const TITULOS: Record<EtapaKey, string> = {
+  marketing: "Marketing",
+  atendimento: "Atendimento",
+  agenda: "Agenda e recepção",
+  consultorio: "Consultório",
+  financeiro: "Financeiro",
+  resultado: "Resultado",
+};
+
+const NAO_MEDIDO: Partial<Record<EtapaKey, string[]>> = {
+  marketing: ["Impressões, cliques e CTR dos anúncios"],
+  consultorio: ["Consulta que virou exame", "Exame que virou procedimento", "Indicação que virou cirurgia"],
+  financeiro: ["Glosa dos convênios"],
+};
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const taxa = (parte: number, total: number) => (total > 0 ? round1((parte / total) * 100) : null);
+
+function passos(itens: [string, number][], dinheiro = false): Passo[] {
+  return itens.map(([label, valor], i) => ({ label, valor, taxa: i === 0 ? null : taxa(valor, itens[i - 1][1]), ...(dinheiro ? { dinheiro } : {}) }));
+}
+
+function estimada(
+  ticket: number | null,
+  g: Omit<Goteira, "valorCentavos" | "estimativa" | "conta" | "quantidade"> & { quantidade: number },
+): Goteira[] {
+  if (g.quantidade <= 0) return [];
+  return [
+    {
+      ...g,
+      valorCentavos: ticket === null ? null : g.quantidade * ticket,
+      estimativa: true,
+      conta: ticket === null ? null : `${g.quantidade} × ${formatBRL(ticket)}`,
+    },
+  ];
+}
+
+export function buildMoneyFunnel(i: MoneyFunnelInput) {
+  const t = i.ticketCentavos;
+  const etapa = (key: EtapaKey, temDado: boolean, corpo: () => Partial<Pick<Etapa, "passos" | "indicadores" | "goteiras">>): Etapa => ({
+    key,
+    titulo: TITULOS[key],
+    estado: temDado ? "ok" : "sem_dado",
+    passos: [],
+    indicadores: [],
+    goteiras: [],
+    ...(temDado ? corpo() : {}),
+    naoMedido: NAO_MEDIDO[key] ?? [],
+  });
+
+  const m = i.marketing;
+  const a = i.atendimento;
+  const ag = i.agenda;
+  const c = i.consultorio;
+  const f = i.financeiro;
+  const r = i.resultado;
+
+  const etapas: Etapa[] = [
+    etapa("marketing", !!m, () => ({
+      passos: passos([["Leads", m!.leads]]),
+      indicadores: [
+        { label: "Investimento lançado", valorCentavos: m!.investimentoCentavos },
+        { label: "Custo por lead", valorCentavos: m!.investimentoCentavos !== null && m!.leads > 0 ? Math.round(m!.investimentoCentavos / m!.leads) : null },
+      ],
+    })),
+    etapa("atendimento", !!a, () => ({
+      passos: passos([
+        ["Conversas", a!.conversas],
+        ["Atendidas", a!.atendidas],
+        ["Com desfecho", a!.comDesfecho],
+        ["Agendaram", a!.agendaram],
+      ]),
+      goteiras: estimada(t, {
+        key: "conversa_sem_agenda",
+        etapa: "atendimento",
+        label: "Conversas que não viraram agendamento",
+        quantidade: a!.perdidos + a!.semDesfecho,
+        acaoHref: "/clinic/esperando",
+        acaoLabel: "Ver quem está esperando",
+      }),
+    })),
+    etapa("agenda", !!ag, () => ({
+      passos: passos([
+        ["Agendados", ag!.agendados],
+        ["Confirmados", ag!.confirmados],
+        ["Presentes", ag!.presentes],
+      ]),
+      goteiras: estimada(t, {
+        key: "faltas",
+        etapa: "agenda",
+        label: "Faltas",
+        quantidade: ag!.faltas,
+        acaoHref: "/clinic/disparos",
+        acaoLabel: "Disparos › Automações (faltosos)",
+      }),
+    })),
+    etapa("consultorio", !!c, () => ({
+      passos: passos([
+        ["Consultas", c!.consultas],
+        ["Retornos", c!.retornos],
+        ["Exames", c!.exames],
+      ]).map((p) => ({ ...p, taxa: null })), // tipos de atendimento, não passos de um funil
+    })),
+    etapa("financeiro", !!f, () => {
+      const naoRecebido = f!.faturadoCentavos - f!.recebidoCentavos;
+      return {
+        passos: passos(
+          [
+            ["Faturado", f!.faturadoCentavos],
+            ["Com nota", f!.notasCentavos],
+            ["Entrou no banco", f!.recebidoCentavos],
+          ],
+          true,
+        ),
+        goteiras:
+          naoRecebido > 0
+            ? [
+                {
+                  key: "nao_recebido",
+                  etapa: "financeiro",
+                  label: "Faturado que não entrou no banco",
+                  quantidade: null,
+                  valorCentavos: naoRecebido,
+                  estimativa: false,
+                  conta: `${formatBRL(f!.faturadoCentavos)} − ${formatBRL(f!.recebidoCentavos)}`,
+                  acaoHref: "/clinic/financeiro?aba=cruzamento",
+                  acaoLabel: "Abrir o Cruzamento",
+                },
+              ]
+            : [],
+      };
+    }),
+    etapa("resultado", !!r, () => ({
+      indicadores: [
+        { label: "Receita", valorCentavos: r!.receitaCentavos },
+        { label: "Custos", valorCentavos: r!.custosCentavos },
+        { label: "Despesas", valorCentavos: r!.despesasCentavos },
+        { label: "Resultado", valorCentavos: r!.receitaCentavos - r!.custosCentavos - r!.despesasCentavos },
+      ],
+    })),
+  ];
+
+  const ondeAgir = etapas
+    .flatMap((e) => e.goteiras)
+    .filter((g): g is Goteira & { valorCentavos: number } => g.valorCentavos !== null && g.valorCentavos > 0)
+    .sort((x, y) => y.valorCentavos - x.valorCentavos)
+    .slice(0, 3);
+
+  return { etapas, ondeAgir, semTicket: t === null };
+}
+
+export type MoneyFunnel = ReturnType<typeof buildMoneyFunnel>;
