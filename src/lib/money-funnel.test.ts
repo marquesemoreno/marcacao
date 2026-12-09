@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildMoneyFunnel, type MoneyFunnelInput } from "./money-funnel";
+import { buildMoneyFunnel, countAgendaForFunnel, funnelMonthRange, type MoneyFunnelInput } from "./money-funnel";
 
 const full: MoneyFunnelInput = {
   ticketCentavos: 25_000,
@@ -112,5 +112,32 @@ describe("buildMoneyFunnel", () => {
   it("recebido maior que faturado não gera goteira negativa", () => {
     const f = buildMoneyFunnel({ ...full, financeiro: { faturadoCentavos: 100, notasCentavos: 100, recebidoCentavos: 500 } });
     expect(stage(f, "financeiro").goteiras).toEqual([]);
+  });
+});
+
+describe("countAgendaForFunnel", () => {
+  it("presentes = chegou/em sala/atendido; confirmados inclui quem veio; faltas = NO_SHOW", () => {
+    const st = ["PENDING", "SENT", "CONFIRMED", "IN_SERVICE", "IN_ROOM", "COMPLETED", "COMPLETED", "NO_SHOW", "CANCELLED", "RESCHEDULE"];
+    expect(countAgendaForFunnel(st.map((status) => ({ status })))).toEqual({ agendados: 10, confirmados: 5, presentes: 4, faltas: 1 });
+  });
+});
+
+describe("funnelMonthRange", () => {
+  it("este mês: do dia 1 até hoje", () => {
+    expect(funnelMonthRange("mes", "2026-12-09")).toEqual({ month: "2026-12", from: "2026-12-01", to: "2026-12-09" });
+  });
+  it("mês passado: o mês inteiro, inclusive na virada do ano", () => {
+    expect(funnelMonthRange("mes-anterior", "2026-01-15")).toEqual({ month: "2025-12", from: "2025-12-01", to: "2025-12-31" });
+    expect(funnelMonthRange("mes-anterior", "2026-03-31")).toEqual({ month: "2026-02", from: "2026-02-01", to: "2026-02-28" });
+  });
+});
+
+describe("presença não marcada", () => {
+  it("presentes = 0 não vira 0%: some do funil e vai para ainda não medido", () => {
+    const f = buildMoneyFunnel({ ...full, agenda: { agendados: 266, confirmados: 246, presentes: 0, faltas: 4 } });
+    const e = f.etapas.find((x) => x.key === "agenda")!;
+    expect(e.passos.map((p) => p.label)).toEqual(["Agendados", "Confirmados"]);
+    expect(e.naoMedido).toEqual(["Presença: a recepção não marcou chegada na Agenda neste período"]);
+    expect(e.goteiras[0]).toMatchObject({ key: "faltas", quantidade: 4 });
   });
 });

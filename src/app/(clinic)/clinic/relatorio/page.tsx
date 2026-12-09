@@ -44,6 +44,7 @@ import { BillingTab } from "@/components/clinic/bi/billing-tab";
 import { StockTab } from "@/components/clinic/bi/stock-tab";
 import { MarcadoresTab } from "@/components/clinic/bi/marcadores-tab";
 import { OccupancyTab, parseOccupancyPeriod } from "@/components/clinic/bi/occupancy-tab";
+import { MoneyFunnelTab, parseFunnelPeriod } from "@/components/clinic/bi/money-funnel-tab";
 import { ReguaReturnCard } from "@/components/clinic/regua-return-card";
 import { getReguaReturnReport } from "@/actions/regua-return";
 import { SlotRecoveryCard } from "@/components/clinic/slot-recovery-card";
@@ -199,6 +200,19 @@ export default async function ClinicReportPage({
         <ReportTabs active="marcadores" isManager={isManager} />
         <Suspense key={`marcadores-${params.periodo ?? params.days ?? ""}`} fallback={<p className="text-sm text-slate-500">Carregando…</p>}>
           <MarcadoresTab periodo={params.periodo} days={params.days} />
+        </Suspense>
+      </ReportCanvas>
+    );
+  }
+  if (params.aba === "dinheiro") {
+    if (!isManager) return <ManagerOnly />;
+    const funnelPeriod = parseFunnelPeriod(params.periodo);
+    return (
+      <ReportCanvas gap="space-y-6">
+        <PageHeader title="Relatórios" subtitle="Da conversa ao dinheiro no banco: onde a clínica está perdendo. Só a gestão vê esta aba." />
+        <ReportTabs active="dinheiro" isManager />
+        <Suspense key={`dinheiro-${funnelPeriod}`} fallback={<p className="text-sm text-slate-500">Juntando os números do mês…</p>}>
+          <MoneyFunnelTab period={funnelPeriod} />
         </Suspense>
       </ReportCanvas>
     );

@@ -84,15 +84,15 @@ function estimada(
 
 export function buildMoneyFunnel(i: MoneyFunnelInput) {
   const t = i.ticketCentavos;
-  const etapa = (key: EtapaKey, temDado: boolean, corpo: () => Partial<Pick<Etapa, "passos" | "indicadores" | "goteiras">>): Etapa => ({
+  const etapa = (key: EtapaKey, temDado: boolean, corpo: () => Partial<Pick<Etapa, "passos" | "indicadores" | "goteiras" | "naoMedido">>): Etapa => ({
     key,
     titulo: TITULOS[key],
     estado: temDado ? "ok" : "sem_dado",
     passos: [],
     indicadores: [],
     goteiras: [],
-    ...(temDado ? corpo() : {}),
     naoMedido: NAO_MEDIDO[key] ?? [],
+    ...(temDado ? corpo() : {}),
   });
 
   const m = i.marketing;
@@ -130,8 +130,10 @@ export function buildMoneyFunnel(i: MoneyFunnelInput) {
       passos: passos([
         ["Agendados", ag!.agendados],
         ["Confirmados", ag!.confirmados],
-        ["Presentes", ag!.presentes],
+        // Sem nenhuma chegada marcada a presença não foi medida: 0% assustaria à toa.
+        ...(ag!.presentes > 0 ? ([["Presentes", ag!.presentes]] as [string, number][]) : []),
       ]),
+      ...(ag!.presentes === 0 && ag!.agendados > 0 ? { naoMedido: ["Presença: a recepção não marcou chegada na Agenda neste período"] } : {}),
       goteiras: estimada(t, {
         key: "faltas",
         etapa: "agenda",
@@ -197,3 +199,31 @@ export function buildMoneyFunnel(i: MoneyFunnelInput) {
 }
 
 export type MoneyFunnel = ReturnType<typeof buildMoneyFunnel>;
+
+const PRESENTE = new Set(["IN_SERVICE", "IN_ROOM", "COMPLETED"]);
+
+/** Agenda do período (ponte + Conecta, status já resolvido) → passos da etapa 3. Confirmados
+ * inclui quem veio sem confirmar, para o funil não passar de 100%. Faltas = marcadas pela recepção. */
+export function countAgendaForFunnel(items: { status: string }[]) {
+  let confirmados = 0;
+  let presentes = 0;
+  let faltas = 0;
+  for (const { status } of items) {
+    if (PRESENTE.has(status)) presentes++;
+    if (status === "CONFIRMED" || PRESENTE.has(status)) confirmados++;
+    if (status === "NO_SHOW") faltas++;
+  }
+  return { agendados: items.length, confirmados, presentes, faltas };
+}
+
+export type FunnelPeriod = "mes" | "mes-anterior";
+
+/** Este mês (dia 1 → hoje) ou o mês passado inteiro, em dias AAAA-MM-DD de Brasília. */
+export function funnelMonthRange(period: FunnelPeriod, today: string) {
+  const [y, m] = today.split("-").map(Number);
+  if (period === "mes") return { month: today.slice(0, 7), from: `${today.slice(0, 7)}-01`, to: today };
+  const prev = new Date(Date.UTC(y, m - 2, 1));
+  const month = prev.toISOString().slice(0, 7);
+  const lastDay = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
+  return { month, from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, "0")}` };
+}
