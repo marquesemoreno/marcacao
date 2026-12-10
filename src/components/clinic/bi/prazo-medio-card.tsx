@@ -11,7 +11,7 @@ const atrasoTexto = (n: number) => (n > 0 ? `${dias(n)} depois do vencimento` : 
 
 function LadoCard({ titulo, lado, vazio }: { titulo: string; lado: Lado; vazio: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+    <div className="min-w-0 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
       <h4 className="text-sm font-semibold">{titulo}</h4>
       {lado.quitacoes === 0 ? (
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{vazio}</p>
@@ -25,21 +25,22 @@ function LadoCard({ titulo, lado, vazio }: { titulo: string; lado: Lado; vazio: 
           <p className="text-xs text-slate-500 dark:text-slate-400">
             da emissão à quitação, em média · {atrasoTexto(lado.atrasoDias!)} · {lado.quitacoes} quitações, {brl(lado.centavos)}
           </p>
-          <table className="mt-3 w-full text-xs">
+          <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-xs">
             <thead>
               <tr className="text-slate-500">
                 <th scope="col" className="pb-1 text-left font-medium">Contato</th>
                 <th scope="col" className="pb-1 pl-2 text-right font-medium">Valor</th>
-                <th scope="col" className="pb-1 pl-2 text-right font-medium">Prazo</th>
-                <th scope="col" className="pb-1 pl-2 text-right font-medium">Sobre o vencimento</th>
+                <th scope="col" className="pb-1 pl-2 text-right font-medium">Prazo (dias)</th>
+                <th scope="col" className="pb-1 pl-2 text-right font-medium" title="Dias depois (+) ou antes (−) do vencimento">Atraso</th>
               </tr>
             </thead>
             <tbody>
               {lado.porContato.slice(0, 8).map((c) => (
                 <tr key={c.chave} className="border-t border-slate-100 dark:border-slate-800">
                   <th scope="row" className="max-w-[12rem] truncate py-1 text-left font-normal">{c.nome}</th>
-                  <td className="py-1 pl-2 text-right tabular-nums">{brl(c.centavos)}</td>
-                  <td className="py-1 pl-2 text-right tabular-nums">{dias(c.prazoDias!)}</td>
+                  <td className="whitespace-nowrap py-1 pl-2 text-right tabular-nums">{brl(c.centavos)}</td>
+                  <td className="py-1 pl-2 text-right tabular-nums">{c.prazoDias}</td>
                   <td className={`py-1 pl-2 text-right tabular-nums ${c.atrasoDias! > 0 ? "text-rose-700 dark:text-rose-400" : ""}`}>
                     {c.atrasoDias! > 0 ? `+${c.atrasoDias}` : c.atrasoDias}
                   </td>
@@ -47,6 +48,7 @@ function LadoCard({ titulo, lado, vazio }: { titulo: string; lado: Lado; vazio: 
               ))}
             </tbody>
           </table>
+          </div>
         </>
       )}
     </div>
