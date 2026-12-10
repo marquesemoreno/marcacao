@@ -54,3 +54,11 @@ Ordem: 4a → 4b → 4c.
 
 Depois destes três: meta por conta (37), caixa dia a dia (35), indicadores (38), relatório ao
 consultor (42) e precificação (43) — cada um com seu plano curto.
+
+## Entregue (10/12)
+
+- ✅ **4a** `64129c0` — DRE › Comparar › "Mesmo mês do ano anterior". Conferida na demo.
+- ✅ **4b** `33ef457` — DRE › Curva ABC (conta do plano + fornecedor do Conecta). Conferida na demo.
+- ✅ **4c** `bbb5435` + `4bb026c` (tabela) — Fluxo de caixa › Prazo médio real (90 dias), ciclo. Conferida na demo.
+- Decisões: Curva ABC dentro de DRE; particular fica "ainda não medido" no prazo médio.
+- Painel do BPO usa os mesmos componentes; não conferido com login de escritório.
