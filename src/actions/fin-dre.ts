@@ -9,7 +9,8 @@ import { fetchBridgeDreLines } from "@/lib/hospital-bridge";
 import { buildDre, parseBridgeDreLines } from "@/lib/fin/dre";
 import { accountsToClassify, validateMappingCode } from "@/lib/fin/account-mapping";
 import { compareDre, comparePeriodo, monthsEnding } from "@/lib/fin/dre-compare";
-import { linhasDosTitulos } from "@/lib/fin/dre-titulos";
+import { contaNaDre, linhasDosTitulos } from "@/lib/fin/dre-titulos";
+import { curvaAbc, gastosDaDre, type ItemAbc } from "@/lib/fin/curva-abc";
 import { pagamentosPorMes } from "@/lib/fin/dre-pagamentos-server";
 import { linhasArbitradas } from "@/lib/fin/obrigatorias";
 import { faltantesDaEntidade } from "@/lib/fin/obrigatorias-server";
@@ -268,4 +269,64 @@ export async function saveAccountMapping(entries: MappingInput[], entidadeId?: s
   revalidatePath("/clinic/financeiro", "layout");
   revalidatePath("/bpo", "layout");
   return { ok: true as const, saved: entries.length };
+}
+
+/** Relatórios › DRE › Curva ABC (4b): gastos de 1, 3 ou 12 meses até `month` por conta do plano
+ * (ponte + Conecta, as linhas da DRE, numa chamada à ponte só) e, à parte, por fornecedor — só
+ * o lançado no Conecta, porque a ponte manda o total por conta, sem fornecedor. */
+export async function getCurvaAbc(month: string, periodo: string | undefined, entidadeId?: string) {
+  const { clinicId, userId } = await resolveFinClinic(entidadeId, "fin.ver");
+  const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7);
+  const n = ["1", "3", "12"].includes(periodo ?? "") ? Number(periodo) : 3;
+  const lista = monthsEnding(safeMonth, n);
+
+  const raw = await fetchBridgeDreLines(clinicId, monthRange(lista[0]).inicio, monthRange(safeMonth).fim);
+  if (!raw.ok) return { month: safeMonth, periodo: n, ok: false as const, reason: raw.reason };
+  let salvos: Record<string, string>;
+  try {
+    salvos = await loadSavedMapping(clinicId);
+  } catch (e) {
+    if (isMissingTable(e)) return { month: safeMonth, periodo: n, ok: false as const, reason: "migration" as const };
+    throw e;
+  }
+  const { linhas, descartadas } = parseBridgeDreLines(raw.data.linhas ?? []);
+  const [porMes, chart, fornecedores] = await Promise.all([titulosPorMes(clinicId, lista), chartDaClinica(clinicId), gastosPorFornecedor(clinicId, lista)]);
+  const conecta = [...porMes.values()];
+  const dre = buildDre(
+    [...linhas, ...conecta.flatMap((c) => c.linhas)],
+    Object.assign({}, salvos, ...conecta.map((c) => c.mapa)),
+    chart,
+  );
+  await recordAudit({ clinicId, userId, action: "owner_panel.view", entity: "Clinic", entityId: clinicId, before: null, after: { month: safeMonth, aba: "dre", abc: n } }).catch(() => {});
+  return {
+    month: safeMonth,
+    periodo: n,
+    meses: lista,
+    ok: true as const,
+    descartadas,
+    contasSemClassificacao: dre.naoClassificado.contas.length,
+    contas: curvaAbc(gastosDaDre(dre.secoes)),
+    fornecedores: curvaAbc(fornecedores),
+  };
+}
+
+/** Contas a pagar do Conecta que estão na DRE (aprovadas em diante), por fornecedor. */
+async function gastosPorFornecedor(clinicId: string, meses: string[]): Promise<ItemAbc[]> {
+  try {
+    const ent = await prisma.finEntidade.findUnique({ where: { clinicId }, select: { id: true } });
+    if (!ent) return [];
+    const aps = await prisma.finTituloApropriacao.findMany({
+      where: { entidadeId: ent.id, competencia: { in: meses.map((m) => new Date(`${m}-01T00:00:00Z`)) }, rateio: { titulo: { natureza: "PAGAR" } } },
+      select: { valorCentavos: true, rateio: { select: { titulo: { select: { etapa: true, contraparte: { select: { id: true, nome: true } } } } } } },
+    });
+    return aps
+      .filter((a) => contaNaDre(a.rateio.titulo.etapa))
+      .map((a) => {
+        const c = a.rateio.titulo.contraparte;
+        return { chave: c?.id ?? "-", nome: c?.nome ?? "Sem fornecedor informado", centavos: Number(a.valorCentavos) };
+      });
+  } catch (e) {
+    if (isMissingTable(e)) return [];
+    throw e;
+  }
 }

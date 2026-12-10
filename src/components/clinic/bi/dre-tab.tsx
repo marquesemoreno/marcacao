@@ -9,6 +9,7 @@ import { LancarFaltantesDre } from "./contas-obrigatorias";
 import { MetasDre } from "./metas-dre";
 import { leituraContabil, leituraGerencial, type Degrau } from "@/lib/fin/dre-leituras";
 import { DreCompareView } from "./dre-compare-view";
+import { CurvaAbcView } from "./curva-abc-view";
 import { BridgeProblem, MonthPicker, basePathOf, biCard as card, monthLabel, type FinScope } from "./shared";
 
 const brl = (centavos: number) => formatCurrency(centavos / 100);
@@ -17,9 +18,10 @@ const tone = (centavos: number) => (centavos < 0 ? "text-rose-700 dark:text-rose
 
 /** Relatórios › DRE: resultado do mês pelo plano de contas padrão (modelo Sinergia), a partir
  * do plano de contas do sistema da clínica classificado pela gestão. Só leitura do ERP. */
-export async function DreTab({ month, meses, scope, arbitrado = false }: { month?: string; meses?: string; scope?: FinScope; arbitrado?: boolean }) {
+export async function DreTab({ month, meses, abc, scope, arbitrado = false }: { month?: string; meses?: string; abc?: string; scope?: FinScope; arbitrado?: boolean }) {
   const basePath = basePathOf(scope);
-  if (meses) return <DreCompareView month={month} meses={meses} scope={scope} modeSwitch={<ModeSwitch comparar month={month} basePath={basePath} />} />;
+  if (abc) return <CurvaAbcView month={month} periodo={abc} scope={scope} modeSwitch={<ModeSwitch modo="abc" month={month} basePath={basePath} />} />;
+  if (meses) return <DreCompareView month={month} meses={meses} scope={scope} modeSwitch={<ModeSwitch modo="comparar" month={month} basePath={basePath} />} />;
   const data = await getOwnerDre(month ?? "", scope?.entidadeId, arbitrado);
   const head = (
     <div className="flex flex-wrap items-end justify-between gap-3">
@@ -28,7 +30,7 @@ export async function DreTab({ month, meses, scope, arbitrado = false }: { month
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Resultado pelo plano de contas padrão. Fonte: plano de contas do sistema da clínica, títulos emitidos no mês.
         </p>
-        <ModeSwitch comparar={false} month={data.month} basePath={basePath} />
+        <ModeSwitch modo="mes" month={data.month} basePath={basePath} />
       </div>
       <MonthPicker aba="dre" month={data.month} basePath={basePath} />
     </div>
@@ -238,17 +240,20 @@ function DuasLeituras({ dre }: { dre: Dre }) {
 }
 
 /** Alterna entre a DRE de um mês e a comparação de vários meses (mantém o mês escolhido). */
-function ModeSwitch({ comparar, month, basePath }: { comparar: boolean; month?: string; basePath: string }) {
+function ModeSwitch({ modo, month, basePath }: { modo: "mes" | "comparar" | "abc"; month?: string; basePath: string }) {
   const mes = month ? `&mes=${month}` : "";
   const item = (ativo: boolean) =>
     `rounded-md px-3 py-1 text-xs font-medium ${ativo ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`;
   return (
     <nav aria-label="Modo da DRE" className="flex gap-1 pt-1">
-      <Link href={`${basePath}?aba=dre${mes}`} className={item(!comparar)} aria-current={!comparar ? "page" : undefined}>
+      <Link href={`${basePath}?aba=dre${mes}`} className={item(modo === "mes")} aria-current={modo === "mes" ? "page" : undefined}>
         Um mês
       </Link>
-      <Link href={`${basePath}?aba=dre${mes}&meses=6`} className={item(comparar)} aria-current={comparar ? "page" : undefined}>
+      <Link href={`${basePath}?aba=dre${mes}&meses=6`} className={item(modo === "comparar")} aria-current={modo === "comparar" ? "page" : undefined}>
         Comparar meses
+      </Link>
+      <Link href={`${basePath}?aba=dre${mes}&abc=3`} className={item(modo === "abc")} aria-current={modo === "abc" ? "page" : undefined}>
+        Curva ABC
       </Link>
     </nav>
   );

@@ -29,7 +29,7 @@ export default async function BpoClientPage({
   searchParams,
 }: {
   params: Promise<{ entidadeId: string }>;
-  searchParams: Promise<{ aba?: string; mes?: string; meses?: string; conta?: string; arbitrado?: string }>;
+  searchParams: Promise<{ aba?: string; mes?: string; meses?: string; abc?: string; conta?: string; arbitrado?: string }>;
 }) {
   const { entidadeId } = await params;
   const sp = await searchParams;
@@ -84,7 +84,7 @@ export default async function BpoClientPage({
         {tab("cadastros", "Cadastros")}
         {tab("tarefas", "Tarefas")}
       </nav>
-      <Suspense key={`${aba}-${sp.mes ?? ""}-${sp.meses ?? ""}-${sp.conta ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo…</p>}>
+      <Suspense key={`${aba}-${sp.mes ?? ""}-${sp.meses ?? ""}-${sp.abc ?? ""}-${sp.conta ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo…</p>}>
         {aba === "tarefas" ? (
           <TarefasTab entidadeId={scope.entidadeId} basePath={basePath} />
         ) : aba === "pagar" ? (
@@ -94,7 +94,7 @@ export default async function BpoClientPage({
         ) : aba === "cadastros" ? (
           <CadastrosTab entidadeId={scope.entidadeId} />
         ) : aba === "dre" ? (
-          <DreTab month={sp.mes} meses={sp.meses} arbitrado={sp.arbitrado === "1"} scope={scope} />
+          <DreTab month={sp.mes} meses={sp.meses} abc={sp.abc} arbitrado={sp.arbitrado === "1"} scope={scope} />
         ) : aba === "balanco" ? (
           <BalancoTab scope={scope} />
         ) : aba === "precificacao" ? (
