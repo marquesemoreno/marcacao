@@ -46,6 +46,27 @@ Sem separar, o gestor não sabe se tem que cobrar, recorrer ou só esperar.
 
 Nenhuma clínica tem conta a receber de convênio no Financeiro do Conecta (produção: só 9 contas a pagar). O faturamento de convênio mora no sistema da clínica e vem pela ponte. A fatia 2 (fonte Conecta) ficou suspensa: mostraria "ainda não medido" para todas. A fonte real é a ponte (fatias 0 e 3).
 
+## Fatia 0 — banco da Santa Clara conferido (10/12, backup de 09/12)
+
+Tabela `FECHAMENTO` (banco FATURA), um lote por convênio:
+
+| Coluna | Uso | Preenchida? |
+|---|---|---|
+| `TOTAL` | apresentado | sempre |
+| `VENCIMENTO` | quando o convênio deveria pagar | ~99% |
+| `RECEBIDO` | quanto pagou | ~80% dos lotes de 2023–2025 |
+| `DATA3` | **data do recebimento** | 100% dos lotes pagos |
+| `GLOSA` | glosa lançada no lote | ~25% dos lotes |
+| `ARECEBER`, `DATA2`, `FINANCEIRO`, `PARCIAL` | — | vazias, não usar |
+
+- **A glosa é lançada no lote** (a "glosa zerada desde julho" é nas guias `CPS1`/`INTER2`, não aqui). Em 96–99% dos lotes pagos, `TOTAL = RECEBIDO + GLOSA`; pago a menos além da glosa é raro (2–6 lotes por ano).
+- **Prazo do contrato não está cadastrado** (`CONVENIO.LIMITERECEBFATURA` e `DIASGLOSA` vazios): o atraso conta do `VENCIMENTO` do lote.
+- **Os convênios pagam em média 30 dias depois do `VENCIMENTO`** (2026: 60 dias). O "vencimento" do sistema é otimista.
+- **Há um volume grande de lotes vencidos sem pagamento lançado**, inclusive de 2025 em alguns convênios. Parte é o atraso normal de 2–3 meses; os mais antigos **precisam ser confirmados com a clínica** (dívida real ou recebimento não baixado no lote). Valores e convênios ficam fora do repositório (público): nota privada no Obsidian.
+- O `FECHAMENTO` não liga ao banco FINANCEIRO (`FINANCEIRO` vazio): não dá para cruzar com a baixa do contas a receber.
+
+**Consequência para o plano:** a fonte da ponte serve. A regra da fatia 1 usa `VENCIMENTO` (sem prazo de contrato), `RECEBIDO`, `GLOSA` e `DATA3` como `quitadoEm`.
+
 ## Fatias
 
 0. **Conferir o banco da Santa Clara (restaurado localmente):** colunas de data do `FECHAMENTO` e se `RECEBIDO`/`ARECEBER` estão preenchidos. Se não estiverem, a fatia 3 sai do plano e eu aviso antes.
