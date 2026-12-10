@@ -69,14 +69,14 @@ export async function refreshGoogleAccessToken(i: { refreshToken: string; client
 
 // ------------------------------------------------------------------ API
 
-export type GoogleApiAuth = { accessToken: string; developerToken: string; version: string; loginCustomerId: string | null };
+export type GoogleApiAuth = { accessToken: string; developerToken: string | null; version: string; loginCustomerId: string | null };
 
 function headers(auth: GoogleApiAuth): Record<string, string> {
   const h: Record<string, string> = {
     Authorization: `Bearer ${auth.accessToken}`,
-    "developer-token": auth.developerToken,
     "Content-Type": "application/json",
   };
+  if (auth.developerToken) h["developer-token"] = auth.developerToken;
   if (auth.loginCustomerId) h["login-customer-id"] = auth.loginCustomerId;
   return h;
 }

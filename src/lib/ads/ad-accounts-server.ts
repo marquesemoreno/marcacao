@@ -25,8 +25,10 @@ type Conn = {
 export function googleAppConfig() {
   const clientId = process.env.GOOGLE_ADS_CLIENT_ID?.trim() || "";
   const clientSecret = process.env.GOOGLE_ADS_CLIENT_SECRET?.trim() || "";
-  const developerToken = process.env.GOOGLE_ADS_DEVELOPER_TOKEN?.trim() || "";
-  return clientId && clientSecret && developerToken ? { clientId, clientSecret, developerToken } : null;
+  // Developer token aposentado pelo Google em 09/09/2026 (acesso agora é do projeto do Cloud):
+  // opcional, só para conta antiga que ainda o tenha.
+  const developerToken = process.env.GOOGLE_ADS_DEVELOPER_TOKEN?.trim() || null;
+  return clientId && clientSecret ? { clientId, clientSecret, developerToken } : null;
 }
 
 export const tokenHint = (token: string) => `••••${token.slice(-4)}`;

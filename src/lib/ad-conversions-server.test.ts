@@ -154,8 +154,8 @@ describe("Google Ads: conversões offline pela API", () => {
     expect(out).toMatchObject({ sent: 1, failed: 1 });
   });
 
-  it("sem developer token, não chama o Google", async () => {
-    vi.stubEnv("GOOGLE_ADS_DEVELOPER_TOKEN", "");
+  it("sem cliente OAuth, não chama o Google", async () => {
+    vi.stubEnv("GOOGLE_ADS_CLIENT_ID", "");
     const f = vi.fn();
     expect(await sendGoogleConversions(NOW, f)).toMatchObject({ sent: 0 });
     expect(f).not.toHaveBeenCalled();

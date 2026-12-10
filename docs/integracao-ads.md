@@ -44,14 +44,14 @@ O painel lê as métricas por campanha e devolve às plataformas quem **agendou*
 | `NEXTAUTH_SECRET` | já existe | assina o `state` do OAuth do Google |
 | `GOOGLE_ADS_CLIENT_ID` | sim (Google) | cliente OAuth "Aplicativo da Web" |
 | `GOOGLE_ADS_CLIENT_SECRET` | sim (Google) | idem |
-| `GOOGLE_ADS_DEVELOPER_TOKEN` | sim (Google) | Central de API da conta administradora (MCC) da TIVDC |
+| `GOOGLE_ADS_DEVELOPER_TOKEN` | não | aposentado pelo Google em 09/09/2026; o acesso agora é do projeto do Cloud |
 | `GOOGLE_ADS_API_VERSION` | não (padrão `v23`) | conferir a versão vigente na [página de desativação](https://developers.google.com/google-ads/api/docs/sunset-dates) |
 | `GOOGLE_ADS_REDIRECT_URI` | não | fixa a volta do OAuth (padrão `<origem>/api/ads/google/callback`) |
 | `META_GRAPH_VERSION` | não (padrão `v23.0`) | versão da Graph API (agora também na CAPI) |
 | `META_CAPI_PIXEL_ID` / `META_CAPI_ACCESS_TOKEN` | não | conta do ambiente para clínicas sem conexão |
 | `META_CAPI_TEST_EVENT_CODE` | não | aparece em "Testar eventos" no Gerenciador de Eventos |
 
-Sem as três do Google, o card mostra "não está ligada nesta instalação" e nada chama o Google.
+Sem as duas do Google (client id e secret), o card mostra "não está ligada nesta instalação" e nada chama o Google.
 
 ## Passos manuais
 
@@ -108,11 +108,11 @@ O objetivo é depois trocar o token colado por "Entrar com Facebook".
      redirecionamento autorizado `https://www.conectasaudevc.com.br/api/ads/google/callback`
      (com www).
    - O resultado vai em `GOOGLE_ADS_CLIENT_ID` e `GOOGLE_ADS_CLIENT_SECRET`.
-2. **Google Ads** › conta administradora (MCC) da TIVDC › Administrador › **Central de API**:
-   - pedir o developer token. Ele nasce em "Conta de teste" e só funciona em contas de teste;
-   - pedir **Acesso básico** com o formulário de uso: CRM de clínicas, relatórios de campanha e
-     importação de conversões offline;
-   - o token vai em `GOOGLE_ADS_DEVELOPER_TOKEN`.
+2. **Nível de acesso** (o Google aposentou o developer token em 09/09/2026; a Central de API do
+   Google Ads agora serve só à API App Conversion Tracking): no mesmo projeto do Cloud, na página
+   de visão geral da Google Ads API, pedir o acesso acima de Teste (Explorer e depois Básico).
+   Com Teste, só contas de teste funcionam. As credenciais OAuth têm que ser deste projeto, senão
+   o acesso volta a Teste.
 
 ### 4. Google: o que a clínica faz
 
