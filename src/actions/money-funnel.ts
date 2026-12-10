@@ -11,6 +11,8 @@ import { buildMoneyFunnel, countAgendaForFunnel, funnelMonthRange, type FunnelPe
 import { countClinicalFunnel, visitKindFromProcedure, type IndicationStatus } from "@/lib/clinical-indication";
 import { autoCloseRealizedIndications } from "@/lib/clinical-indication-server";
 import { loadConvenios } from "@/lib/fin/convenios-server";
+import { isDemoClinicCnpj } from "@/lib/demo-clinic";
+import type { CampaignMetric } from "@/lib/ads/ads-http";
 
 /** Relatórios › Caminho do dinheiro. Só gestão. Cada fonte falha sozinha (vira "sem dado"
  * só naquela etapa). Financeiro e Resultado só para quem já usa o módulo Financeiro: o
@@ -35,8 +37,27 @@ export async function getMoneyFunnel(period: FunnelPeriod) {
     return { mes: map(mes), abertas: map(abertas) };
   };
 
+  // Anúncios: a API guarda só os últimos 30 dias, então só entram no mês corrente. Conta sem
+  // sincronizar há 3 dias, ou em outra moeda, fica de fora (não mistura dado velho).
+  const anuncios = async () => {
+    if (period !== "mes") return null;
+    const clinicRow = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { cnpj: true } });
+    if (isDemoClinicCnpj(clinicRow?.cnpj)) return { impressoes: 48_200, cliques: 1_130, gastoCentavos: 186_000 };
+    const conns = await prisma.adAccountConnection.findMany({
+      where: { clinicId, status: "ACTIVE", lastSyncAt: { gte: new Date(Date.now() - 3 * 86_400_000) } },
+      select: { metrics: true, currency: true },
+    });
+    const rows = conns.filter((c) => !c.currency || c.currency === "BRL").flatMap((c) => (Array.isArray(c.metrics) ? (c.metrics as CampaignMetric[]) : []));
+    if (rows.length === 0) return null;
+    return {
+      impressoes: rows.reduce((t, r) => t + (r.impressions || 0), 0),
+      cliques: rows.reduce((t, r) => t + (r.clicks || 0), 0),
+      gastoCentavos: Math.round(rows.reduce((t, r) => t + (r.cost || 0), 0) * 100),
+    };
+  };
+
   const usaFinanceiro = !!(await prisma.finEntidade.findUnique({ where: { clinicId }, select: { id: true } }).catch(() => null));
-  const [clinic, chat, agenda, spends, cruz, dre, ind, conv] = await Promise.allSettled([
+  const [clinic, chat, agenda, spends, cruz, dre, ind, conv, ads] = await Promise.allSettled([
     prisma.clinic.findUnique({ where: { id: clinicId }, select: { defaultTicket: true } }),
     getClinicChatReport(period),
     loadAgenda(clinicId, range.from, range.to),
@@ -46,6 +67,7 @@ export async function getMoneyFunnel(period: FunnelPeriod) {
     indicacoes(),
     // Só leitura da ponte: não cria entidade financeira, então vale mesmo para quem não usa o módulo.
     loadConvenios(clinicId, today, { from: range.from, to: range.to }),
+    anuncios(),
   ]);
   const ok = <T,>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : null);
   const sp = ok(spends);
@@ -69,6 +91,7 @@ export async function getMoneyFunnel(period: FunnelPeriod) {
     marketing: c && {
       leads: c.totalConversations,
       investimentoCentavos: sp && sp.length > 0 ? Math.round(sp.reduce((t, s) => t + Number(s.amount), 0) * 100) : null,
+      anuncios: ok(ads),
     },
     atendimento: c && {
       conversas: c.totalConversations,

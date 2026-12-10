@@ -58,6 +58,22 @@ describe("buildMoneyFunnel", () => {
     expect(e.naoMedido).toContain("Impressões, cliques e CTR dos anúncios");
   });
 
+  it("marketing: com conta de anúncio, impressões → cliques (CTR) dos últimos 30 dias e o gasto", () => {
+    const e = stage(
+      buildMoneyFunnel({ ...full, marketing: { ...full.marketing!, anuncios: { impressoes: 20_000, cliques: 500, gastoCentavos: 150_000 } } }),
+      "marketing",
+    );
+    expect(e.passos.map((p) => [p.label, p.valor, p.taxa])).toEqual([
+      ["Impressões (últimos 30 dias)", 20_000, null],
+      ["Cliques (últimos 30 dias)", 500, 2.5],
+      // Leads é do mês, cliques de 30 dias: taxa entre janelas diferentes enganaria.
+      ["Leads", 100, null],
+    ]);
+    expect(e.indicadores).toContainEqual({ label: "Gasto nos anúncios (últimos 30 dias)", valorCentavos: 150_000 });
+    expect(e.indicadores).toContainEqual({ label: "Custo por clique", valorCentavos: 300 });
+    expect(e.naoMedido).toEqual([]);
+  });
+
   it("glosa aparece como ainda não medido", () => {
     expect(stage(buildMoneyFunnel(full), "financeiro").naoMedido).toContain("Glosa dos convênios");
   });

@@ -7,7 +7,8 @@ import { formatBRL } from "@/lib/fin/money";
 export type MoneyFunnelInput = {
   /** Ticket médio de consulta, em centavos. Sem ticket as goteiras estimadas ficam só na contagem. */
   ticketCentavos: number | null;
-  marketing: { leads: number; investimentoCentavos: number | null } | null;
+  /** anuncios = soma das contas de anúncio ligadas (últimos 30 dias, como a API guarda). */
+  marketing: { leads: number; investimentoCentavos: number | null; anuncios?: { impressoes: number; cliques: number; gastoCentavos: number } | null } | null;
   atendimento: { conversas: number; atendidas: number; comDesfecho: number; agendaram: number; perdidos: number; semDesfecho: number } | null;
   agenda: { agendados: number; confirmados: number; presentes: number; faltas: number } | null;
   /** Funil clínico (clinical-indication.ts). null = a clínica ainda não anotou nenhuma indicação. */
@@ -129,13 +130,29 @@ export function buildMoneyFunnel(i: MoneyFunnelInput) {
   const cv = i.convenios ?? null;
 
   const etapas: Etapa[] = [
-    etapa("marketing", !!m, () => ({
-      passos: passos([["Leads", m!.leads]]),
-      indicadores: [
-        { label: "Investimento lançado", valorCentavos: m!.investimentoCentavos },
-        { label: "Custo por lead", valorCentavos: m!.investimentoCentavos !== null && m!.leads > 0 ? Math.round(m!.investimentoCentavos / m!.leads) : null },
-      ],
-    })),
+    etapa("marketing", !!m, () => {
+      const ad = m!.anuncios;
+      return {
+        // Leads são do mês e os anúncios dos últimos 30 dias: sem taxa entre as duas janelas.
+        passos: ad
+          ? [
+              ...passos([["Impressões (últimos 30 dias)", ad.impressoes], ["Cliques (últimos 30 dias)", ad.cliques]]),
+              { label: "Leads", valor: m!.leads, taxa: null },
+            ]
+          : passos([["Leads", m!.leads]]),
+        indicadores: [
+          { label: "Investimento lançado", valorCentavos: m!.investimentoCentavos },
+          { label: "Custo por lead", valorCentavos: m!.investimentoCentavos !== null && m!.leads > 0 ? Math.round(m!.investimentoCentavos / m!.leads) : null },
+          ...(ad
+            ? [
+                { label: "Gasto nos anúncios (últimos 30 dias)", valorCentavos: ad.gastoCentavos },
+                { label: "Custo por clique", valorCentavos: ad.cliques > 0 ? Math.round(ad.gastoCentavos / ad.cliques) : null },
+              ]
+            : []),
+        ],
+        ...(ad ? { naoMedido: [] } : {}),
+      };
+    }),
     etapa("atendimento", !!a, () => ({
       passos: passos([
         ["Conversas", a!.conversas],
