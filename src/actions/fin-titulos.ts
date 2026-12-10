@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { mesDoAjuste, mudaDre } from "@/lib/fin/fechamento";
+import { linkWhatsapp, mensagemCobranca, passoDevido } from "@/lib/fin/cobranca";
 import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import type { FinPermission } from "@/lib/fin/fin-permissions";
 import { recordAudit } from "@/lib/audit-server";
@@ -93,7 +94,7 @@ export async function getContasPagar(entidadeId?: string, natureza: "PAGAR" | "R
         orderBy: [{ createdAt: "desc" }],
         take: 300,
         include: {
-          contraparte: { select: { nome: true } },
+          contraparte: { select: { nome: true, telefone: true, email: true } },
           reembolso: { select: { nome: true } },
           parcelas: { orderBy: { numero: "asc" }, select: { id: true, vencimento: true, forma: true, linhaDigitavel: true, valorCentavos: true, cartaoId: true } },
           rateios: { orderBy: { ordem: "asc" }, select: { contaId: true, centroCustoId: true, percentualBp: true, valorCentavos: true, conta: { select: { codigo: true, nome: true } } } },
@@ -112,6 +113,8 @@ export async function getContasPagar(entidadeId?: string, natureza: "PAGAR" | "R
     // grupoDre/palavrasChave: a tela sugere a conta pela descrição e pelo fornecedor (1c-2).
     const receber = natureza === "RECEBER";
     const erp = receber ? await codigosErp(ctx.entidadeId) : [];
+    const cobrancas = receber ? await cobrancasDe(ctx.entidadeId, titulos.map((t) => t.id)) : null;
+    const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
     const contas = plano
       .filter((c) => !receber || contaParaReceber(c, erp).ok)
       .map(({ id, codigo, nome, grupoDre, palavrasChave }) => ({ id, codigo, nome, grupoDre: grupoDre as DreGroup, palavrasChave, aceitaLancamento: true }));
@@ -127,6 +130,7 @@ export async function getContasPagar(entidadeId?: string, natureza: "PAGAR" | "R
       podeLancar: ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio),
       podeConfigurarAlcada: ctx.papel === "SOCIO" || ctx.papel === "GESTOR",
       pagamentoDisponivel: pagamentos.disponivel,
+      cobrancaDisponivel: !!cobrancas,
       contasBancarias: pagamentos.contas,
       alcada,
       contas,
@@ -140,6 +144,7 @@ export async function getContasPagar(entidadeId?: string, natureza: "PAGAR" | "R
         const valor = Number(t.valorCentavos);
         // Conta a receber com recebimento vivo (2e-2): não se corrige nem se cancela; estorna antes.
         const recebeu = !!pagamentos.porParcela.get(t.parcelas[0]?.id ?? "")?.length;
+        const pagamento = pagamentoDoTitulo(t.parcelas[0], pagamentos, etapa, ctx.papel, semEscritorio);
         return {
           id: t.id,
           descricao: t.descricao,
@@ -173,7 +178,8 @@ export async function getContasPagar(entidadeId?: string, natureza: "PAGAR" | "R
           acoes: acoesPossiveis(etapa, ctx.papel, { semEscritorio, socioAprova: alcada.socioAprova }).filter((a) => (receber ? a === "cancelar" && !recebeu : !(a === "cancelar" && recebeu))),
           editavel: (receber ? etapa === "APROVADO" && !recebeu : etapa === "RASCUNHO" || etapa === "REJEITADO") && (ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio)),
           precisa2fa: precisa2fa(valor, alcada),
-          ...pagamentoDoTitulo(t.parcelas[0], pagamentos, etapa, ctx.papel, semEscritorio),
+          ...pagamento,
+          cobranca: cobrancas && cobrancaDoTitulo(t, etapa, pagamento.faltaCentavos, cobrancas.porTitulo.get(t.id) ?? [], cobrancas.clinica, hoje),
         };
       }),
     };
@@ -181,6 +187,37 @@ export async function getContasPagar(entidadeId?: string, natureza: "PAGAR" | "R
     if (isMissingTable(e)) return { ok: false as const, reason: "migration" as const };
     throw e;
   }
+}
+
+/** Régua de cobrança: os passos já feitos de cada conta a receber; null sem a migration da régua. */
+async function cobrancasDe(entidadeId: string, tituloIds: string[]) {
+  try {
+    const [feitas, ent] = await Promise.all([
+      prisma.finCobranca.findMany({ where: { entidadeId, tituloId: { in: tituloIds } }, select: { tituloId: true, passo: true, canal: true, feitoEm: true } }),
+      prisma.finEntidade.findUnique({ where: { id: entidadeId }, select: { nome: true } }),
+    ]);
+    const porTitulo = new Map<string, { passo: number; canal: string; em: string }[]>();
+    for (const f of feitas) porTitulo.set(f.tituloId, [...(porTitulo.get(f.tituloId) ?? []), { passo: f.passo, canal: f.canal, em: ymd(f.feitoEm) }]);
+    return { porTitulo, clinica: ent?.nome ?? "clínica" };
+  } catch (e) {
+    if (isMissingTable(e)) return null;
+    throw e;
+  }
+}
+
+function cobrancaDoTitulo(
+  t: { descricao: string; contraparte: { telefone: string | null; email: string | null } | null; parcelas: { vencimento: Date }[] },
+  etapa: EtapaPagar,
+  faltaCentavos: number,
+  feitas: { passo: number; canal: string; em: string }[],
+  clinica: string,
+  hoje: string
+) {
+  const vencimento = t.parcelas[0] ? ymd(t.parcelas[0].vencimento) : null;
+  const d = etapa === "APROVADO" && faltaCentavos > 0 && vencimento ? passoDevido({ vencimento, hoje, feitos: feitas.map((f) => f.passo) }) : null;
+  if (!d || !vencimento) return { feitas, devido: null };
+  const mensagem = mensagemCobranca({ passo: d.passo, descricao: t.descricao, faltaCentavos, vencimento, clinica });
+  return { feitas, devido: { ...d, mensagem, whatsapp: linkWhatsapp(t.contraparte?.telefone ?? null, mensagem), email: t.contraparte?.email ?? null } };
 }
 
 type LinhaModelo = { contaId: string; centroCustoId: string | null; bp: number | null; valor: number | null };

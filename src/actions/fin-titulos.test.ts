@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Prisma } from "@prisma/client";
 
 /** Leitura de Contas a pagar: a lista de contas do plano para o rateio. */
 
@@ -17,6 +18,8 @@ const m = vi.hoisted(() => {
       finMovimento: { ...vazio(), count: vi.fn().mockResolvedValue(0) },
       finFechamentoMensal: vazio(),
       finTituloApropriacao: vazio(),
+      finCobranca: vazio(),
+      finEntidade: vazio(),
     },
     resolveFinEntidade: vi.fn(),
     planoDe: vi.fn(),
@@ -383,5 +386,54 @@ describe("mês fechado (fatia 2)", () => {
     m.resolveFinEntidade.mockResolvedValueOnce({ entidadeId: "filial", userId: "u1", clinicId: "c1", escritorioId: "x", viaBpo: true, papel: "SOCIO" });
     expect(await acaoTitulo("t9", "rejeitar", { motivo: "valor errado" })).toMatchObject({ ok: true });
     expect(m.prisma.finTituloApropriacao.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("régua de cobrança (fatia 1)", () => {
+  const T1 = { id: "t1", descricao: "Aluguel sala 3", contraparteId: "k1", contraparte: { nome: "Dr. Caio", telefone: "(71) 99999-1234", email: "caio@x.com" }, reembolsoContraparteId: null, reembolso: null, documentoNumero: null, dataEmissao: new Date("2026-11-20T00:00:00Z"), dataCompetencia: new Date("2026-11-01T00:00:00Z"), apropriacaoMeses: 1, valorCentavos: BigInt(5000), etapa: "APROVADO", origem: "CONECTA", origemId: null, parcelas: [{ id: "p1", vencimento: new Date("2026-12-01T00:00:00Z"), forma: "PIX", linhaDigitavel: null, valorCentavos: BigInt(5000), cartaoId: null }], rateios: [] };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-10T15:00:00Z"));
+    m.prisma.finTitulo.findMany.mockResolvedValue([T1]);
+    m.prisma.finEntidade.findUnique.mockResolvedValue({ nome: "Clínica Vida" });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    m.prisma.finCobranca.findMany.mockReset().mockResolvedValue([]);
+    m.prisma.finMovimento.findMany.mockReset().mockResolvedValue([]);
+  });
+
+  it("recebida em parte e 9 dias atrasada, já cobrada no +1: o passo de hoje é o +7, com o que falta", async () => {
+    m.prisma.finMovimento.findMany.mockResolvedValue([{ id: "m1", parcelaId: "p1", dataCaixa: new Date("2026-12-02T00:00:00Z"), valorCentavos: BigInt(4000), principalCentavos: BigInt(4000), conta: { apelido: "Itaú" }, conciliacoes: [], comprovante: null }]);
+    m.prisma.finCobranca.findMany.mockResolvedValue([{ tituloId: "t1", passo: 1, canal: "WHATSAPP", feitoEm: new Date("2026-12-02T13:00:00Z") }]);
+    const r = await getContasPagar(undefined, "RECEBER");
+    expect(m.prisma.finCobranca.findMany.mock.calls[0][0].where).toEqual({ entidadeId: "filial", tituloId: { in: ["t1"] } });
+    const texto = "Olá! Aqui é da Clínica Vida. Aluguel sala 3, de R$ 10,00, venceu em 01/12/2026 e segue em aberto. Pode nos dizer quando consegue pagar? Se já pagou, desconsidere esta mensagem.";
+    expect(r).toMatchObject({ cobrancaDisponivel: true, titulos: [{ cobranca: { feitas: [{ passo: 1, canal: "WHATSAPP", em: "2026-12-02" }], devido: { passo: 7, dias: 9, mensagem: texto, whatsapp: `https://wa.me/5571999991234?text=${encodeURIComponent(texto)}`, email: "caio@x.com" } } }] });
+  });
+
+  it("recebida toda: sai da fila (mas o histórico fica)", async () => {
+    m.prisma.finMovimento.findMany.mockResolvedValue([{ id: "m1", parcelaId: "p1", dataCaixa: new Date("2026-12-02T00:00:00Z"), valorCentavos: BigInt(5000), principalCentavos: BigInt(5000), conta: { apelido: "Itaú" }, conciliacoes: [], comprovante: null }]);
+    const r = await getContasPagar(undefined, "RECEBER");
+    expect(r).toMatchObject({ titulos: [{ cobranca: { feitas: [], devido: null } }] });
+  });
+
+  it("passo de hoje já feito, ou conta cancelada: fora da fila", async () => {
+    m.prisma.finCobranca.findMany.mockResolvedValue([{ tituloId: "t1", passo: 7, canal: "PULADO", feitoEm: new Date("2026-12-09T13:00:00Z") }]);
+    expect(await getContasPagar(undefined, "RECEBER")).toMatchObject({ titulos: [{ cobranca: { devido: null } }] });
+    m.prisma.finCobranca.findMany.mockResolvedValue([]);
+    m.prisma.finTitulo.findMany.mockResolvedValue([{ ...T1, etapa: "CANCELADO" }]);
+    expect(await getContasPagar(undefined, "RECEBER")).toMatchObject({ titulos: [{ cobranca: { devido: null } }] });
+  });
+
+  it("sem a migration da régua, a tela segue sem a fila", async () => {
+    m.prisma.finCobranca.findMany.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("x", { code: "P2021", clientVersion: "5" }));
+    const r = await getContasPagar(undefined, "RECEBER");
+    expect(r).toMatchObject({ cobrancaDisponivel: false, titulos: [{ cobranca: null }] });
+  });
+
+  it("contas a pagar não consultam a régua", async () => {
+    await getContasPagar();
+    expect(m.prisma.finCobranca.findMany).not.toHaveBeenCalled();
   });
 });

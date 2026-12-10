@@ -2622,6 +2622,7 @@ model FinTitulo {
   rateios     FinTituloRateio[]
   parcelas    FinParcela[]
   documentos  FinDocumento[]
+  cobrancas   FinCobranca[]
 
   @@unique([entidadeId, origem, origemId])
   @@index([entidadeId, natureza, etapa])
@@ -3213,4 +3214,22 @@ model ClinicalIndication {
   @@index([clinicId, status])
   @@index([clinicId, day])
   @@map("clinical_indications")
+}
+
+/// Régua de cobrança: cada passo (−3, 1, 7, 15 dias do vencimento) cobrado ou pulado de uma conta a receber.
+model FinCobranca {
+  id         String   @id @default(cuid())
+  entidadeId String   @map("entidade_id")
+  tituloId   String   @map("titulo_id")
+  passo      Int
+  /// WHATSAPP | EMAIL | PULADO
+  canal      String
+  feitoPor   String?  @map("feito_por")
+  feitoEm    DateTime @default(now()) @map("feito_em")
+
+  titulo FinTitulo @relation(fields: [tituloId], references: [id], onDelete: Cascade)
+
+  @@unique([tituloId, passo])
+  @@index([entidadeId])
+  @@map("fin_cobrancas")
 }

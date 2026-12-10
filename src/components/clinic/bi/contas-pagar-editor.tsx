@@ -13,6 +13,7 @@ import { CaixaEntrada, type Caixa, type DocCaixa } from "./caixa-entrada";
 import { PagarLote } from "./pagar-lote";
 import { ComprovanteBaixa } from "./comprovante-baixa";
 import { estornarBaixa } from "@/actions/fin-conciliacao";
+import { registrarCobranca } from "@/actions/fin-cobranca";
 import { Recorrentes } from "./recorrentes";
 import { datasRecorrencia, type Serie } from "@/lib/fin/recorrencia";
 import { suggestChartCode } from "@/lib/fin/account-suggest";
@@ -67,7 +68,7 @@ export function ContasPagarEditor({
 }) {
   const [form, setForm] = useState<Titulo | "novo" | { doc: DocCaixa } | null>(null);
   const [importando, setImportando] = useState(false);
-  const [filtro, setFiltro] = useState<EtapaPagar | "" | "REEMBOLSO">("");
+  const [filtro, setFiltro] = useState<EtapaPagar | "" | "REEMBOLSO" | "COBRAR">("");
   const contagem = useMemo(() => {
     const c: Partial<Record<EtapaPagar, number>> = {};
     for (const t of dados.titulos) c[t.etapa] = (c[t.etapa] ?? 0) + 1;
@@ -75,7 +76,9 @@ export function ContasPagarEditor({
   }, [dados.titulos]);
   const reembolsos = dados.titulos.filter((t) => t.reembolsoContraparteId && t.etapa !== "CANCELADO");
   const receber = dados.natureza === "RECEBER";
-  const lista = filtro === "REEMBOLSO" ? reembolsos : dados.titulos.filter((t) => (filtro ? t.etapa === filtro : t.etapa !== "CANCELADO"));
+  // Régua de cobrança: o passo de hoje de cada conta a receber em aberto.
+  const cobrar = dados.titulos.filter((t) => t.cobranca?.devido);
+  const lista = filtro === "REEMBOLSO" ? reembolsos : filtro === "COBRAR" ? cobrar : dados.titulos.filter((t) => (filtro ? t.etapa === filtro : t.etapa !== "CANCELADO"));
   // Pagar em lote (B4): marca as contas aprovadas e paga de uma vez.
   const [sel, setSel] = useState<Set<string>>(new Set());
   const alternar = (id: string) =>
@@ -215,6 +218,11 @@ export function ContasPagarEditor({
               Reembolsos ({reembolsos.length})
             </Chip>
           )}
+          {cobrar.length > 0 && (
+            <Chip ativo={filtro === "COBRAR"} onClick={() => setFiltro("COBRAR")}>
+              Cobrar hoje ({cobrar.length})
+            </Chip>
+          )}
         </div>
         {lista.length === 0 ? (
           <p className="mt-4 text-sm text-slate-500">{dados.titulos.length ? "Nenhuma conta nesta etapa." : "Nenhuma conta lançada ainda."}</p>
@@ -254,6 +262,7 @@ export function ContasPagarEditor({
                     marcado={sel.has(t.id)}
                     alternar={() => alternar(t.id)}
                     receber={receber}
+                    podeCobrar={dados.podeLancar}
                   />
                 ))}
               </tbody>
@@ -293,6 +302,7 @@ function LinhaTitulo({
   marcado,
   alternar,
   receber,
+  podeCobrar,
 }: {
   t: Titulo;
   entidadeId?: string;
@@ -302,6 +312,7 @@ function LinhaTitulo({
   marcado: boolean;
   alternar: () => void;
   receber?: boolean;
+  podeCobrar?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -340,6 +351,17 @@ function LinhaTitulo({
       router.refresh();
     });
   const ultimaEstornavel = [...t.baixas].reverse().find((b) => !b.conciliado);
+  const devido = t.cobranca?.devido;
+  const cobradas = t.cobranca?.feitas.filter((f) => f.canal !== "PULADO").sort((a, b) => a.em.localeCompare(b.em)) ?? [];
+  const cobrarPasso = (canal: "WHATSAPP" | "PULADO") =>
+    start(async () => {
+      // Abre o WhatsApp antes de esperar o servidor: depois do await o navegador bloqueia a janela.
+      if (canal === "WHATSAPP" && devido?.whatsapp) window.open(devido.whatsapp, "_blank", "noopener");
+      const r = await registrarCobranca(t.id, devido!.passo, canal, entidadeId);
+      if (!r.ok) return void toast.error(r.error);
+      toast.success(canal === "PULADO" ? "Passo pulado." : "Cobrança registrada.");
+      router.refresh();
+    });
   return (
     <tr className={`border-b border-slate-100 align-top dark:border-slate-800 ${marcado ? "bg-emerald-50/60 dark:bg-emerald-950/20" : ""}`}>
       {colunaPagar && (
@@ -363,6 +385,24 @@ function LinhaTitulo({
         </div>
         {t.etapa === "REJEITADO" && t.rejeitadoMotivo && <div className="text-xs text-rose-700 dark:text-rose-400">Rejeitada: {t.rejeitadoMotivo}</div>}
         {t.etapa === "CANCELADO" && t.canceladoMotivo && <div className="text-xs text-slate-500">Cancelada: {t.canceladoMotivo}</div>}
+        {cobradas.length > 0 && (
+          <div className="text-xs text-slate-500">
+            cobrada {cobradas.length}× · última em {brDate(cobradas[cobradas.length - 1].em)}, por {cobradas[cobradas.length - 1].canal === "EMAIL" ? "e-mail" : "WhatsApp"}
+          </div>
+        )}
+        {devido && (
+          <div className="mt-1 text-xs text-amber-800 dark:text-amber-300">
+            Cobrar hoje: {devido.passo < 0 ? `lembrete, vence em ${-devido.dias} dia${devido.dias === -1 ? "" : "s"}` : `${devido.dias} dia${devido.dias === 1 ? "" : "s"} de atraso`}
+            {!devido.whatsapp && (
+              <>
+                {" · "}
+                <a className="underline" href="/clinic/financeiro?aba=cadastros">
+                  contato sem celular com DDD
+                </a>
+              </>
+            )}
+          </div>
+        )}
       </td>
       <td className="py-2 pr-3 text-xs">
         {monthLabel(t.competencia)}
@@ -393,6 +433,16 @@ function LinhaTitulo({
         {t.podeEstornar && ultimaEstornavel && (
           <button type="button" className={`${link} ml-3 text-rose-700 dark:text-rose-400`} disabled={pending} onClick={() => estornar(ultimaEstornavel.id)}>
             {receber ? "Estornar recebimento" : "Estornar pagamento"}
+          </button>
+        )}
+        {devido && podeCobrar && devido.whatsapp && (
+          <button type="button" className={`${link} ml-3 text-emerald-700 dark:text-emerald-400`} disabled={pending} onClick={() => cobrarPasso("WHATSAPP")}>
+            Cobrar no WhatsApp
+          </button>
+        )}
+        {devido && podeCobrar && (
+          <button type="button" className={`${link} ml-3`} disabled={pending} onClick={() => cobrarPasso("PULADO")}>
+            Pular
           </button>
         )}
         {t.acoes
