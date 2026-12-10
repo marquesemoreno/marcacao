@@ -333,6 +333,15 @@ export default function HomePage() {
             <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
               O valor da implantação depende do que a clínica precisa e é combinado na demonstração.
             </p>
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+              A gestão da clínica pode conectar a própria conta do Google Ads e da Meta Ads ao painel para ver impressões,
+              cliques e investimento por campanha e informar às plataformas quais cliques viraram agendamento — só o
+              identificador do clique, nunca dado do paciente. Detalhes na{" "}
+              <a href="/privacidade" className="underline">
+                política de privacidade
+              </a>
+              .
+            </p>
             <a
               href={salesWhatsappUrl("implantacao", "Olá! Quero saber da implantação do Conecta Saúde para a minha clínica.")}
               target="_blank"
