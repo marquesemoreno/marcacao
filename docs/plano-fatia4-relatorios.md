@@ -62,3 +62,52 @@ consultor (42) e precificação (43) — cada um com seu plano curto.
 - ✅ **4c** `bbb5435` + `4bb026c` (tabela) — Fluxo de caixa › Prazo médio real (90 dias), ciclo. Conferida na demo.
 - Decisões: Curva ABC dentro de DRE; particular fica "ainda não medido" no prazo médio.
 - Painel do BPO usa os mesmos componentes; não conferido com login de escritório.
+
+---
+
+# Fatia 4, segunda parte — 4d a 4f (plano curto, 10/12)
+
+Itens 38, 35 e 37 da matriz. Relatório ao consultor (42) e precificação (43) ficam para um
+plano próprio depois destes.
+
+## 4d — Indicadores do mês (item 38), sem migration
+
+- Na DRE › Um mês, uma faixa de indicadores calculados das seções que já existem
+  (`dre.secoes`), cada um com o mês anterior ao lado:
+  - **Lucro do dono** = resultado líquido + pró-labore (4.1.06): o que o sócio de fato tirou do
+    negócio, ganhando como sócio e como "funcionário".
+  - **Custo com gente** = repasse médico (3.1) + despesas com pessoal (4.1) sobre a receita.
+    Em clínica é o maior custo e o mais comparável entre meses.
+  - **Custo direto** = seção 3 sobre a receita (o "CMV" da clínica).
+  - **Margem EBITDA** = EBITDA sobre a receita.
+- Regra pura com TDD em `src/lib/fin/indicadores.ts`; receita zero = "—", nunca 0%.
+- **Fora:** CMV pelos 3 métodos da planilha e prime cost de restaurante (não se aplicam);
+  rentabilidade sobre patrimônio (precisa do balanço fechado, fica para depois).
+
+## 4e — Caixa dia a dia (item 35), sem migration
+
+- No Fluxo de caixa, tabela do mês: dia, dia da semana, entrou, saiu, saldo do dia e saldo
+  acumulado — dos **movimentos bancários do Conecta** (extrato importado e baixas), a mesma
+  fonte da escada do caixa. Transferência entre contas não entra.
+- Embaixo, a média por dia da semana (ex.: "segunda é o dia que mais sai").
+- Clínica sem extrato importado no mês = "ainda não medido" (o sistema da clínica só manda
+  totais do mês, não dia a dia).
+
+## 4f — Meta por conta (item 37), com migration
+
+- Tabela nova `fin_metas_contas` (empresa, mês ou PADRÃO, conta do plano, valor) com
+  `ENABLE ROW LEVEL SECURITY`; a migration aplicada pelo pooler de sessão, como as outras.
+- Na DRE › Um mês, as contas com meta ganham "meta × realizado" e a situação que já existe
+  nas metas gerais (dentro, estourou, vai estourar pelo ritmo do mês). Receita = alcançar;
+  gasto = não passar.
+- Cadastro no mesmo lugar das metas gerais: escolher a conta, o valor e se vale só para o mês
+  ou para todo mês.
+- **Fora:** meta como "% sobre o realizado" da planilha — começa em R$; se pedirem, entra depois.
+
+## Ordem e perguntas
+
+Ordem: 4d → 4e → 4f (as duas primeiras sem migration). Uma sub-fatia por commit, TDD +
+ponytail, conferida na demo.
+
+1. Caixa dia a dia só com os bancos do Conecta (extrato) está bom?
+2. Meta por conta só em R$ (sem "% sobre o realizado") para começar?
