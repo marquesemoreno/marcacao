@@ -75,10 +75,10 @@ Tabela `FECHAMENTO` (banco FATURA), um lote por convênio:
 
 ## Fatias
 
-0. **Conferir o banco da Santa Clara (restaurado localmente):** colunas de data do `FECHAMENTO` e se `RECEBIDO`/`ARECEBER` estão preenchidos. Se não estiverem, a fatia 3 sai do plano e eu aviso antes.
+0. ✅ **Conferir o banco da Santa Clara (restaurado localmente):** colunas de data do `FECHAMENTO` e se `RECEBIDO`/`ARECEBER` estão preenchidos. Se não estiverem, a fatia 3 sai do plano e eu aviso antes.
 1. ✅ **Regra pura com TDD** (`src/lib/fin/convenios.ts`): idade por convênio com prazo do contrato; glosa informada × pago a menos; montagem das duas goteiras.
 2. ⏸ **Fonte Financeiro do Conecta** (suspensa, ver Achado) + tela Financeiro › Convênios + goteiras no Caminho do dinheiro. Conferir na demo.
-3. **Fonte ponte Santa Clara:** endpoint novo `/api/faturamento/lotes` no `CLIENTES/SANTA CLARA/index.js` (só leitura). **Você instala no PC da clínica**, como nas outras atualizações da ponte.
+3. ✅ **Ponte Santa Clara (10/12):** `GET /api/faturamento/convenios?desde=AAAA-MM-DD` no `CLIENTES/SANTA CLARA/index.js`, só leitura e só números: `lotes` [lote, convênio, fechado em, vencimento, apresentado, recebido, glosa, recebido em], `guiasSemLote` [data, convênio, valor] e `chegouSemGuia` [data, convênio], mais o mapa de convênios. SQL testado no backup de 09/12 (~6 s cada consulta, rodam em paralelo). **Falta instalar no PC da clínica** (copiar o `index.js`, `pm2 restart`). Depois: o lado do Conecta (tela por convênio + goteiras) lendo esse endpoint.
 4. **Conferência de faturamento:** lista "Guias fora de lote" (por convênio, idade em dias desde o atendimento, valor) e "Atendeu e não tem guia" (só com chegada registrada). Goteira "Guia não enviada" no Caminho do dinheiro. Mesma ponte, endpoint só de leitura.
 5. **Revisão + memória + Obsidian.**
 
