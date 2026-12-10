@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildDre, type SourceLine } from "./dre";
-import { compareDre, monthsEnding, variacao } from "./dre-compare";
+import { compareDre, comparePeriodo, monthsEnding, variacao } from "./dre-compare";
 
 const mapa = { rp: "1.1", rc: "1.2", iss: "2.1", sal: "4.1.01", alu: "4.2.01", tar: "5.2" };
 const mes = (linhas: [string, "R" | "P", number][]) =>
@@ -13,6 +13,18 @@ describe("monthsEnding", () => {
   it("devolve N meses em ordem crescente terminando no mês pedido, virando o ano", () => {
     expect(monthsEnding("2026-02", 4)).toEqual(["2025-11", "2025-12", "2026-01", "2026-02"]);
     expect(monthsEnding("2026-11", 1)).toEqual(["2026-11"]);
+  });
+});
+
+describe("comparePeriodo", () => {
+  it("ano: o mesmo mês do ano anterior e o mês, nessa ordem (a variação é contra o ano anterior)", () => {
+    expect(comparePeriodo("2026-02", "ano")).toEqual({ modo: "ano", meses: ["2025-02", "2026-02"] });
+  });
+  it("número de meses aceito vira meses seguidos; valor estranho cai em 6", () => {
+    expect(comparePeriodo("2026-02", "3")).toEqual({ modo: "seguidos", meses: monthsEnding("2026-02", 3) });
+    expect(comparePeriodo("2026-02", "12").meses).toHaveLength(12);
+    expect(comparePeriodo("2026-02", "7").meses).toHaveLength(6);
+    expect(comparePeriodo("2026-02", undefined).meses).toHaveLength(6);
   });
 });
 

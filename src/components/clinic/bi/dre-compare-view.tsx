@@ -21,7 +21,7 @@ function Variacao({ v }: { v: number | null }) {
 
 const field = "mt-1 block h-9 rounded-md border border-slate-200 bg-white px-2 text-sm dark:border-slate-700 dark:bg-slate-950";
 
-function ComparePicker({ month, meses, basePath }: { month: string; meses: number; basePath: string }) {
+function ComparePicker({ month, meses, basePath }: { month: string; meses: number | "ano"; basePath: string }) {
   return (
     <form action={basePath} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="aba" value="dre" />
@@ -37,10 +37,11 @@ function ComparePicker({ month, meses, basePath }: { month: string; meses: numbe
       </label>
       <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
         Período
-        <select name="meses" defaultValue={String(meses)} className={`${field} w-32`}>
+        <select name="meses" defaultValue={String(meses)} className={`${field} w-56`}>
           <option value="3">3 meses</option>
           <option value="6">6 meses</option>
           <option value="12">12 meses</option>
+          <option value="ano">Mesmo mês do ano anterior</option>
         </select>
       </label>
       <button type="submit" className="h-9 rounded-md bg-slate-900 px-4 text-sm font-semibold text-white dark:bg-slate-100 dark:text-slate-900">
@@ -53,12 +54,15 @@ function ComparePicker({ month, meses, basePath }: { month: string; meses: numbe
 /** Relatórios › DRE › Comparar meses: análise horizontal (mês a mês, variação do último) e
  * vertical (% da receita bruta de cada mês, ao passar o mouse e no total). */
 export async function DreCompareView({ month, meses, modeSwitch, scope }: { month?: string; meses?: string; modeSwitch: React.ReactNode; scope?: FinScope }) {
-  const data = await getOwnerDreComparison(month ?? "", Number(meses), scope?.entidadeId);
+  const data = await getOwnerDreComparison(month ?? "", meses, scope?.entidadeId);
+  const ano = data.meses === "ano";
   const head = (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold">DRE — {data.meses} meses até {monthLabel(data.month)}</h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400">Cada mês lado a lado. A última coluna compara o último mês com o anterior.</p>
+        <h2 className="text-lg font-semibold">{ano ? `DRE — ${monthLabel(data.month)} contra o ano anterior` : `DRE — ${data.meses} meses até ${monthLabel(data.month)}`}</h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {ano ? "O mês ao lado do mesmo mês do ano passado. A última coluna é a variação contra o ano passado." : "Cada mês lado a lado. A última coluna compara o último mês com o anterior."}
+        </p>
         {modeSwitch}
       </div>
       <ComparePicker month={data.month} meses={data.meses} basePath={basePathOf(scope)} />
@@ -83,12 +87,19 @@ export async function DreCompareView({ month, meses, modeSwitch, scope }: { mont
   const { comparacao, contasSemClassificacao, descartadas } = data;
   const receita = comparacao.linhas.find((l) => l.key === "s:1");
   const semMovimento = comparacao.linhas.every((l) => l.valores.every((v) => v === 0));
+  // Ano anterior vazio = sem dado (a clínica não usava, ou o sistema não tem), não queda de 100%.
+  const anoVazio = ano && comparacao.linhas.every((l) => l.valores[0] === 0);
   return (
     <div className="space-y-5">
       {head}
       {contasSemClassificacao > 0 && (
         <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           {contasSemClassificacao} conta(s) do sistema sem classificação em algum destes meses ficaram de fora. Classifique na visão por mês.
+        </p>
+      )}
+      {anoVazio && !semMovimento && (
+        <p role="status" className="rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          Sem dado em {monthLabel(comparacao.meses[0])}: não há lançamento classificado no ano anterior para comparar.
         </p>
       )}
       <section className={card} aria-label="DRE comparativa">
@@ -107,12 +118,16 @@ export async function DreCompareView({ month, meses, modeSwitch, scope }: { mont
                       {monthLabel(m)}
                     </th>
                   ))}
-                  <th scope="col" className="pb-2 pl-3 text-right font-medium">
-                    Total
-                  </th>
-                  <th scope="col" className="pb-2 pl-3 text-right font-medium">
-                    % da receita
-                  </th>
+                  {!ano && (
+                    <>
+                      <th scope="col" className="pb-2 pl-3 text-right font-medium">
+                        Total
+                      </th>
+                      <th scope="col" className="pb-2 pl-3 text-right font-medium">
+                        % da receita
+                      </th>
+                    </>
+                  )}
                   <th scope="col" className="pb-2 pl-3 text-right font-medium">
                     Variação
                   </th>
@@ -120,14 +135,14 @@ export async function DreCompareView({ month, meses, modeSwitch, scope }: { mont
               </thead>
               <tbody>
                 {comparacao.linhas.map((l) => (
-                  <Row key={l.key} l={l} receitaTotal={receita?.total ?? 0} />
+                  <Row key={l.key} l={l} receitaTotal={receita?.total ?? 0} semTotal={ano} />
                 ))}
               </tbody>
             </table>
           </div>
         )}
         <p className="mt-3 text-xs text-slate-400">
-          Passe o mouse num valor para ver quanto ele pesa na receita do mês. A coluna % da receita é o peso no período todo. O mês vem da emissão do título.
+          Passe o mouse num valor para ver quanto ele pesa na receita do mês.{!ano && " A coluna % da receita é o peso no período todo."} O mês vem da emissão do título.
           {descartadas > 0 && ` ${descartadas} linha(s) com dado inválido ficaram de fora.`}
         </p>
       </section>
@@ -135,7 +150,7 @@ export async function DreCompareView({ month, meses, modeSwitch, scope }: { mont
   );
 }
 
-function Row({ l, receitaTotal }: { l: CompareRow; receitaTotal: number }) {
+function Row({ l, receitaTotal, semTotal }: { l: CompareRow; receitaTotal: number; semTotal: boolean }) {
   const cls =
     l.nivel === "subtotal"
       ? "border-t-2 border-slate-200 font-semibold dark:border-slate-700"
@@ -153,10 +168,14 @@ function Row({ l, receitaTotal }: { l: CompareRow; receitaTotal: number }) {
           {brl(v)}
         </td>
       ))}
-      <td className={`${pad} whitespace-nowrap pl-4 text-right tabular-nums ${tone(l.total)}`}>
-        {brl(l.total)}
-      </td>
-      <td className={`${pad} pl-3 text-right tabular-nums text-slate-500`}>{receitaTotal > 0 ? pctText(l.total / receitaTotal) : "—"}</td>
+      {!semTotal && (
+        <>
+          <td className={`${pad} whitespace-nowrap pl-4 text-right tabular-nums ${tone(l.total)}`}>
+            {brl(l.total)}
+          </td>
+          <td className={`${pad} pl-3 text-right tabular-nums text-slate-500`}>{receitaTotal > 0 ? pctText(l.total / receitaTotal) : "—"}</td>
+        </>
+      )}
       <td className={`${pad} pl-3 text-right tabular-nums text-xs`}>
         <Variacao v={l.variacao} />
       </td>

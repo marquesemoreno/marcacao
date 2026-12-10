@@ -23,6 +23,16 @@ export function monthsEnding(month: string, n: number): string[] {
   return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1 - (n - 1 - i), 1)).toISOString().slice(0, 7));
 }
 
+export type ComparePeriodo = { modo: "seguidos" | "ano"; meses: string[] };
+
+/** Opção do seletor: "3" | "6" | "12" meses seguidos, ou "ano" = o mesmo mês do ano anterior
+ * e o mês (duas chamadas à ponte, a variação fica contra o ano anterior). */
+export function comparePeriodo(month: string, opcao: string | undefined): ComparePeriodo {
+  if (opcao === "ano") return { modo: "ano", meses: [`${Number(month.slice(0, 4)) - 1}${month.slice(4)}`, month] };
+  const n = ["3", "6", "12"].includes(opcao ?? "") ? Number(opcao) : 6;
+  return { modo: "seguidos", meses: monthsEnding(month, n) };
+}
+
 /** Mudança sobre o valor absoluto do anterior: despesa que cresce dá variação negativa (piora). */
 export function variacao(atual: number, anterior: number): number | null {
   if (anterior === 0) return null;

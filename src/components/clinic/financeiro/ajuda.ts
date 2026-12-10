@@ -188,7 +188,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
     resumo:
       "O resultado do mês (receitas, custos, despesas e lucro) pelo plano de contas padrão, somando o sistema da clínica e as contas lançadas no Conecta pela competência.",
     itens: [
-      { nome: "Um mês e Comparar meses", texto: "Um mês mostra a DRE do mês escolhido; Comparar meses põe 3, 6 ou 12 meses lado a lado, com a variação do último mês." },
+      { nome: "Um mês e Comparar meses", texto: "Um mês mostra a DRE do mês escolhido; Comparar meses põe 3, 6 ou 12 meses lado a lado, com a variação do último mês, ou o mês ao lado do mesmo mês do ano anterior (sazonalidade). Sem lançamento no ano anterior aparece \"sem dado\", não queda." },
       { nome: "Mês e Ver", texto: "Escolhe o mês da tela." },
       { nome: "Classificar agora", texto: "Aparece quando alguma conta do sistema da clínica ainda não foi ligada ao plano padrão; o valor dela fica fora do resultado até classificar." },
       { nome: "Ver DRE arbitrada e Ver só o lançado", texto: "A arbitrada soma, pelo valor médio, as contas obrigatórias que ainda não foram lançadas no mês; só o lançado mostra apenas o que existe." },

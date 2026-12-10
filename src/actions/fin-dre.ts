@@ -8,7 +8,7 @@ import { recordAudit } from "@/lib/audit-server";
 import { fetchBridgeDreLines } from "@/lib/hospital-bridge";
 import { buildDre, parseBridgeDreLines } from "@/lib/fin/dre";
 import { accountsToClassify, validateMappingCode } from "@/lib/fin/account-mapping";
-import { compareDre, monthsEnding } from "@/lib/fin/dre-compare";
+import { compareDre, comparePeriodo, monthsEnding } from "@/lib/fin/dre-compare";
 import { linhasDosTitulos } from "@/lib/fin/dre-titulos";
 import { pagamentosPorMes } from "@/lib/fin/dre-pagamentos-server";
 import { linhasArbitradas } from "@/lib/fin/obrigatorias";
@@ -167,11 +167,11 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
 
 /** Relatórios › DRE › Comparar: `meses` meses terminando em `month`, lado a lado.
  * Uma chamada à ponte por mês (o total por conta é do período pedido). */
-export async function getOwnerDreComparison(month: string, meses: number, entidadeId?: string) {
+export async function getOwnerDreComparison(month: string, opcao: string | undefined, entidadeId?: string) {
   const { clinicId, userId } = await resolveFinClinic(entidadeId, "fin.ver");
   const safeMonth = /^\d{4}-\d{2}$/.test(month) ? month : new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 7);
-  const n = [3, 6, 12].includes(meses) ? meses : 6;
-  const lista = monthsEnding(safeMonth, n);
+  const { modo, meses: lista } = comparePeriodo(safeMonth, opcao);
+  const n: number | "ano" = modo === "ano" ? "ano" : lista.length;
 
   let salvos: Record<string, string>;
   try {
