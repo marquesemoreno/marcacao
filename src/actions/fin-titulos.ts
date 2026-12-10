@@ -280,6 +280,8 @@ export type TituloInput = {
   documentoId?: string | null;
   /** "Repetir todo mês até" (YYYY-MM, mês do vencimento). Só na criação. */
   repetirAte?: string | null;
+  /** 3d-2: conta nova vinda da importação por planilha (origem PLANILHA, "<lote>#<linha>"). */
+  planilha?: { lote: string; linha: number } | null;
 };
 
 /** Cria ou corrige uma conta a pagar (só em rascunho ou rejeitada). Rejeitada volta a rascunho. */
@@ -398,7 +400,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
           await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: tituloId, evento: "corrigir", de: "REJEITADO", para: "RASCUNHO", papel: ctx.papel, userId: ctx.userId } });
       } else {
         const t = await tx.finTitulo.create({
-          data: { ...dados, entidadeId: ctx.entidadeId, natureza, etapa: etapaInicial, criadoPor: ctx.userId, ...(input.documentoId ? { origem: "DOCUMENTO", origemId: input.documentoId } : {}) },
+          data: { ...dados, entidadeId: ctx.entidadeId, natureza, etapa: etapaInicial, criadoPor: ctx.userId, ...(input.documentoId ? { origem: "DOCUMENTO", origemId: input.documentoId } : input.planilha ? { origem: "PLANILHA", origemId: `${String(input.planilha.lote).slice(0, 40)}#${Number(input.planilha.linha) || 0}` } : {}) },
           select: { id: true },
         });
         tituloId = t.id;

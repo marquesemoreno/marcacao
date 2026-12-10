@@ -18,6 +18,7 @@ import { datasRecorrencia, type Serie } from "@/lib/fin/recorrencia";
 import { suggestChartCode } from "@/lib/fin/account-suggest";
 import { FORMAS_PAGAMENTO } from "@/lib/fin/cadastros";
 import { agruparFaturas, vencimentoFatura } from "@/lib/fin/cartao";
+import { ImportarContas } from "./importar-contas";
 
 type Dados = Extract<ContasPagarData, { ok: true }>;
 type Titulo = Dados["titulos"][number];
@@ -65,6 +66,7 @@ export function ContasPagarEditor({
   recorrentes?: { series: Serie[]; podeParar: boolean } | null;
 }) {
   const [form, setForm] = useState<Titulo | "novo" | { doc: DocCaixa } | null>(null);
+  const [importando, setImportando] = useState(false);
   const [filtro, setFiltro] = useState<EtapaPagar | "" | "REEMBOLSO">("");
   const contagem = useMemo(() => {
     const c: Partial<Record<EtapaPagar, number>> = {};
@@ -131,11 +133,17 @@ export function ContasPagarEditor({
             </p>
           </div>
           {dados.podeLancar && (
-            <button type="button" className={botao} onClick={() => setForm("novo")}>
-              <Plus className="h-4 w-4" aria-hidden /> {receber ? "Nova conta a receber" : "Nova conta a pagar"}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setImportando(true)} className="inline-flex h-9 items-center rounded-lg border border-slate-300 px-3 text-sm font-semibold dark:border-slate-700">
+                Importar planilha
+              </button>
+              <button type="button" className={botao} onClick={() => setForm("novo")}>
+                <Plus className="h-4 w-4" aria-hidden /> {receber ? "Nova conta a receber" : "Nova conta a pagar"}
+              </button>
+            </div>
           )}
         </div>
+        {importando && <ImportarContas natureza={receber ? "RECEBER" : "PAGAR"} entidadeId={entidadeId} fechar={() => setImportando(false)} />}
         {form && (
           <TituloForm
             key={form === "novo" ? "novo" : "doc" in form ? `doc-${form.doc.id}` : form.id}

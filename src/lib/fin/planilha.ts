@@ -1,3 +1,5 @@
+import { toCentavos } from "./money";
+
 /** Leitor de planilha CSV (3d): separador ; , ou tabulação, aspas do padrão CSV, UTF-8 ou o
  * Windows-1252 que o Excel brasileiro salva. Colunas viram chave sem acento e em minúsculas. */
 
@@ -62,4 +64,25 @@ export function lerCsv(texto: string): Planilha {
       .map((r) => ({ n: r.n, campos: Object.fromEntries(colunas.map((k, j) => [k, (r.campos[j] ?? "").trim()])) }))
       .filter((r) => Object.values(r.campos).some(Boolean)),
   };
+}
+
+/** "R$ 1.234,56" → centavos; só valor acima de zero, no formato brasileiro. */
+export function lerValor(s: string): number | null {
+  try {
+    const c = toCentavos(s);
+    return c > 0 ? c : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "31/12/2026", "31/12/26" ou "2026-12-31" → "2026-12-31"; data que não existe → null. */
+export function lerData(s: string): string | null {
+  const br = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(s.trim());
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
+  const [a, m, d] = br ? [br[3].length === 2 ? `20${br[3]}` : br[3], br[2], br[1]] : iso ? [iso[1], iso[2], iso[3]] : [];
+  if (!a) return null;
+  const ymd = `${a}-${m!.padStart(2, "0")}-${d!.padStart(2, "0")}`;
+  const t = new Date(`${ymd}T00:00:00Z`);
+  return !isNaN(t.getTime()) && t.toISOString().slice(0, 10) === ymd ? ymd : null;
 }

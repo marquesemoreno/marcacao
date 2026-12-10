@@ -60,6 +60,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       "Todas as contas a pagar da empresa: lançar, dividir entre centros de custo, aprovar, pagar e acompanhar até o extrato do banco. Cada conta passa por etapas: Rascunho → Aguardando aprovação → Aprovado → Agendado → Pago → Conciliado.",
     itens: [
       { nome: "Nova conta a pagar", texto: "Abre o formulário: descrição, fornecedor, nº do documento, valor, emissão, vencimento, forma de pagamento, competência e rateio." },
+      { nome: "Importar planilha", texto: "Traz várias contas em aberto de uma planilha CSV (Baixar modelo mostra as colunas). A tela mostra o que entra, o que já foi lançado e o que tem erro, linha por linha; só grava ao clicar em Importar. Cada conta passa pela alçada, como a digitada: aprova sozinha ou vai para a gestão aprovar." },
       { nome: "No mês e Anual (IPTU, seguro, licença)", texto: "Competência: o mês em que a despesa entra na DRE. Anual divide o valor pelos meses (o IPTU entra 1/12 por mês), pago à vista ou não." },
       { nome: "Rateio", texto: "Divide a conta entre contas do plano e centros de custo, por percentual ou valor; os centavos sempre fecham. A conta do plano pode vir sugerida pelas palavras-chave: clique em “usar”." },
       { nome: "Paga por (reembolsar a)", texto: "Quando um sócio ou funcionário pagou do próprio bolso. A conta fica marcada “reembolsar a …” e aparece no filtro Reembolsos." },
@@ -84,6 +85,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       "Conta com pagamento não se cancela: estorne o pagamento antes.",
       "Sem escritório de BPO, a gestão lança e já aprova.",
       "Conciliado quer dizer que o pagamento bateu com o extrato do banco.",
+      "Na importação, conta já lançada (mesmo contato, vencimento, valor e nº do documento) fica de fora, e o contato precisa estar cadastrado (importe os contatos em Cadastros antes). Até 200 contas por planilha.",
     ],
   },
 
@@ -92,6 +94,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       "Receitas que o sistema da clínica não traz: aluguel de sala, venda, repasse. A conta já nasce aprovada (“A receber”) e entra na DRE pela competência.",
     itens: [
       { nome: "Nova conta a receber", texto: "Abre o formulário: descrição, cliente, valor, vencimento, forma (Pix por padrão), competência e rateio. Só aparecem contas de receita do plano que não vêm do sistema da clínica." },
+      { nome: "Importar planilha", texto: "Traz várias contas a receber de uma planilha CSV (Baixar modelo mostra as colunas). A tela mostra o que entra, o que já foi lançado e o que tem erro, linha por linha; só grava ao clicar em Importar. A conta entra como a receber." },
       { nome: "Repetir todo mês", texto: "Cria uma conta a receber por mês até o mês escolhido." },
       { nome: "Lançar a receber", texto: "Grava a conta, já pronta para receber." },
       { nome: "Filtros (Todas, A receber…)", texto: "Mostram só as contas daquela etapa." },
@@ -106,6 +109,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       "Conta com recebimento não se edita nem se cancela: estorne o recebimento antes.",
       "Juros e multa recebidos entram na DRE como receita financeira; desconto concedido, como despesa.",
       "A entrada no extrato do banco pode virar o recebimento direto na Conciliação.",
+      "Na importação, conta já lançada (mesmo contato, vencimento, valor e nº do documento) fica de fora, e o contato precisa estar cadastrado (importe os contatos em Cadastros antes). Até 200 contas por planilha.",
     ],
   },
 

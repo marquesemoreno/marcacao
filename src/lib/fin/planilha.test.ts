@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { decodificar, lerCsv } from "./planilha";
+import { decodificar, lerCsv, lerData, lerValor } from "./planilha";
+
+describe("lerValor", () => {
+  it.each([
+    ["1.234,56", 123456],
+    ["R$ 1.234,56", 123456],
+    ["1234,5", 123450],
+    ["300", 30000],
+    ["R$300,00", 30000],
+  ])("%s = %i centavos", (s, c) => expect(lerValor(s)).toBe(c));
+  it.each(["", "abc", "0", "0,00", "-10,00", "1,234.56"])("recusa %j", (s) => expect(lerValor(s)).toBeNull());
+});
+
+describe("lerData", () => {
+  it.each([
+    ["31/12/2026", "2026-12-31"],
+    ["5/1/2027", "2027-01-05"],
+    ["05/01/27", "2027-01-05"],
+    ["2026-12-31", "2026-12-31"],
+  ])("%s = %s", (s, d) => expect(lerData(s)).toBe(d));
+  it.each(["", "31/02/2026", "2026-13-01", "12/2026", "amanhã", "00/01/2026"])("recusa %j", (s) => expect(lerData(s)).toBeNull());
+});
 
 /** Leitor de planilha CSV (3d): o que o Excel brasileiro e as outras ferramentas salvam. */
 
