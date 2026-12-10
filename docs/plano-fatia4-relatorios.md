@@ -111,3 +111,10 @@ ponytail, conferida na demo.
 
 1. Caixa dia a dia só com os bancos do Conecta (extrato) está bom?
 2. Meta por conta só em R$ (sem "% sobre o realizado") para começar?
+
+### Entregue (10/12) — 4d a 4f
+
+- 4d `59a80d6`: DRE › Um mês › Indicadores do mês (lucro do dono, custo com gente, custo direto, margem EBITDA, com o mês anterior).
+- 4e `9f49a1d`: Fluxo de caixa › Caixa dia a dia (bancos do Conecta, sem transferência; média por dia da semana até hoje).
+- 4f `eb703b8`: Metas › Metas por conta (tabela `fin_metas_contas` com RLS, aplicada; só R$; conta soma as filhas).
+- Conferidos na demo. Fica para depois: "% sobre o realizado" na meta por conta; contas de rendimento (5.5) contam como teto.
