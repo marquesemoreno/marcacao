@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkWhatsapp, mensagemCobranca, passoDevido } from "./cobranca";
+import { emailCobranca, linkWhatsapp, mensagemCobranca, passoDevido, remetenteCobranca } from "./cobranca";
 
 /** Régua de cobrança (fatia 1): −3, +1, +7 e +15 dias do vencimento; um passo por vez. */
 
@@ -37,5 +37,21 @@ describe("linkWhatsapp", () => {
     expect(linkWhatsapp("071 99999-1234", "x")).toBeNull(); // 0 na frente: não adivinha
     expect(linkWhatsapp("99999-1234", "x")).toBeNull();
     expect(linkWhatsapp(null, "x")).toBeNull();
+  });
+});
+
+describe("e-mail de cobrança (fatia 2)", () => {
+  it("assunto pelo passo; texto com o contato da clínica; html escapado", () => {
+    expect(emailCobranca({ passo: -3, descricao: "Aluguel <sala>", mensagem: "Olá & tchau", clinica: "Clínica Vida", contato: "(71) 3333-1234" })).toEqual({
+      subject: "Lembrete de vencimento: Aluguel <sala>",
+      text: "Olá & tchau\n\nClínica Vida · (71) 3333-1234",
+      html: "<p>Olá &amp; tchau</p><p style=\"color:#64748b;font-size:13px\">Clínica Vida · (71) 3333-1234</p>",
+    });
+    expect(emailCobranca({ passo: 7, descricao: "Aluguel", mensagem: "x", clinica: "Clínica Vida", contato: null })).toMatchObject({ subject: "Conta em aberto: Aluguel", text: "x\n\nClínica Vida" });
+  });
+  it("remetente com o nome da clínica e o endereço configurado", () => {
+    expect(remetenteCobranca("Clínica <avisos@conecta.com.br>", 'Vida "Centro"')).toBe('"Vida Centro" <avisos@conecta.com.br>');
+    expect(remetenteCobranca("avisos@conecta.com.br", "Vida")).toBe('"Vida" <avisos@conecta.com.br>');
+    expect(remetenteCobranca("", "Vida")).toBeNull();
   });
 });

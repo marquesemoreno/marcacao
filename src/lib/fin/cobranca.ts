@@ -26,9 +26,37 @@ export function mensagemCobranca(i: { passo: number; descricao: string; faltaCen
   return `${oi} ${conta}, venceu em ${data} e segue em aberto. Pode nos dizer quando consegue pagar? Se já pagou, desconsidere esta mensagem.`;
 }
 
+/** O passo de hoje de uma conta a receber, com a mensagem e os canais; null fora da fila
+ * (não está em aberto, recebida toda, sem vencimento ou passo já feito). */
+export function devidoDaConta(i: { etapa: string; faltaCentavos: number; vencimento: string | null; descricao: string; telefone: string | null; email: string | null; feitos: number[]; clinica: string; hoje: string }) {
+  const d = i.etapa === "APROVADO" && i.faltaCentavos > 0 && i.vencimento ? passoDevido({ vencimento: i.vencimento, hoje: i.hoje, feitos: i.feitos }) : null;
+  if (!d || !i.vencimento) return null;
+  const mensagem = mensagemCobranca({ passo: d.passo, descricao: i.descricao, faltaCentavos: i.faltaCentavos, vencimento: i.vencimento, clinica: i.clinica });
+  return { ...d, mensagem, whatsapp: linkWhatsapp(i.telefone, mensagem), email: i.email };
+}
+
 /** Link que abre o WhatsApp de quem cobra com a mensagem escrita; telefone sem DDD não dá link. */
 export function linkWhatsapp(telefone: string | null, texto: string): string | null {
   let d = (telefone ?? "").replace(/\D/g, "");
   if (d.length >= 12 && d.startsWith("55")) d = d.slice(2);
   return d.length === 10 || d.length === 11 ? `https://wa.me/55${d}?text=${encodeURIComponent(texto)}` : null;
+}
+
+const escapar = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** E-mail do passo: a mesma mensagem do WhatsApp, assinada com o nome e o contato da clínica
+ * (o endereço de envio não é lido por ninguém). */
+export function emailCobranca(i: { passo: number; descricao: string; mensagem: string; clinica: string; contato: string | null }) {
+  const assinatura = [i.clinica, i.contato].filter(Boolean).join(" · ");
+  return {
+    subject: `${i.passo < 0 ? "Lembrete de vencimento" : "Conta em aberto"}: ${i.descricao}`,
+    text: `${i.mensagem}\n\n${assinatura}`,
+    html: `<p>${escapar(i.mensagem)}</p><p style="color:#64748b;font-size:13px">${escapar(assinatura)}</p>`,
+  };
+}
+
+/** "Nome da clínica" <endereço do BROADCAST_EMAIL_FROM>; null sem endereço configurado. */
+export function remetenteCobranca(from: string, clinica: string): string | null {
+  const endereco = /<([^>]+)>/.exec(from)?.[1] ?? from.trim();
+  return endereco ? `"${clinica.replace(/["<>]/g, "")}" <${endereco}>` : null;
 }

@@ -108,6 +108,10 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       { nome: "Cancelar", texto: "Cancela a conta, com o motivo, enquanto nada foi recebido." },
       { nome: "Estornar recebimento", texto: "Desfaz o recebimento, com o motivo. O estorno fica registrado no histórico." },
       { nome: "anexar comprovante", texto: "Guarda o comprovante do recebimento junto da conta." },
+      { nome: "Cobrar hoje", texto: "Mostra as contas em aberto que chegaram a um passo da régua de cobrança, com a mensagem pronta e o valor que falta." },
+      { nome: "Cobrar no WhatsApp", texto: "Abre o WhatsApp de quem está cobrando, com a mensagem escrita (dá para mudar o texto antes de enviar), e registra o passo." },
+      { nome: "Cobrar por e-mail", texto: "Mostra a mensagem, pede confirmação e envia pelo e-mail da plataforma, com o nome da clínica e o WhatsApp ou telefone dela no fim." },
+      { nome: "Pular", texto: "Registra o passo sem cobrar: a conta sai da fila até o próximo passo." },
     ],
     regras: [
       "Receita que já vem do sistema da clínica não se lança aqui: contaria em dobro.",
@@ -116,6 +120,8 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       "A entrada no extrato do banco pode virar o recebimento direto na Conciliação.",
       "Na importação, conta já lançada (mesmo contato, vencimento, valor e nº do documento) fica de fora, e o contato precisa estar cadastrado (importe os contatos em Cadastros antes). Até 200 contas por planilha.",
       "Mês fechado: conta nova com competência nele entra no primeiro mês aberto, marcada como ajuste. Aprovar ou cancelar conta que tem parte num mês fechado, e pagar ou estornar com data nele, só depois de reabrir o mês.",
+      "Régua de cobrança: 3 dias antes do vencimento (lembrete) e 1, 7 e 15 dias depois. Vencimento no sábado ou domingo conta a partir da segunda. Só aparece o passo mais recente que chegou; os anteriores ficam para trás. Conta recebida toda sai da fila.",
+      "Nada sai sozinho: cada cobrança é um clique de quem cobra e fica registrada na linha da conta (cobrada 2× · última em…). Duas pessoas não cobram o mesmo passo.",
     ],
   },
 

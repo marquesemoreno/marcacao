@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { mesDoAjuste, mudaDre } from "@/lib/fin/fechamento";
-import { linkWhatsapp, mensagemCobranca, passoDevido } from "@/lib/fin/cobranca";
+import { devidoDaConta } from "@/lib/fin/cobranca";
 import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import type { FinPermission } from "@/lib/fin/fin-permissions";
 import { recordAudit } from "@/lib/audit-server";
@@ -214,10 +214,8 @@ function cobrancaDoTitulo(
   hoje: string
 ) {
   const vencimento = t.parcelas[0] ? ymd(t.parcelas[0].vencimento) : null;
-  const d = etapa === "APROVADO" && faltaCentavos > 0 && vencimento ? passoDevido({ vencimento, hoje, feitos: feitas.map((f) => f.passo) }) : null;
-  if (!d || !vencimento) return { feitas, devido: null };
-  const mensagem = mensagemCobranca({ passo: d.passo, descricao: t.descricao, faltaCentavos, vencimento, clinica });
-  return { feitas, devido: { ...d, mensagem, whatsapp: linkWhatsapp(t.contraparte?.telefone ?? null, mensagem), email: t.contraparte?.email ?? null } };
+  const c = t.contraparte;
+  return { feitas, devido: devidoDaConta({ etapa, faltaCentavos, vencimento, descricao: t.descricao, telefone: c?.telefone ?? null, email: c?.email ?? null, feitos: feitas.map((f) => f.passo), clinica, hoje }) };
 }
 
 type LinhaModelo = { contaId: string; centroCustoId: string | null; bp: number | null; valor: number | null };

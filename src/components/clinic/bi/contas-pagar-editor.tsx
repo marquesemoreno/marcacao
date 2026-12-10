@@ -13,7 +13,7 @@ import { CaixaEntrada, type Caixa, type DocCaixa } from "./caixa-entrada";
 import { PagarLote } from "./pagar-lote";
 import { ComprovanteBaixa } from "./comprovante-baixa";
 import { estornarBaixa } from "@/actions/fin-conciliacao";
-import { registrarCobranca } from "@/actions/fin-cobranca";
+import { cobrarPorEmail, registrarCobranca } from "@/actions/fin-cobranca";
 import { Recorrentes } from "./recorrentes";
 import { datasRecorrencia, type Serie } from "@/lib/fin/recorrencia";
 import { suggestChartCode } from "@/lib/fin/account-suggest";
@@ -353,13 +353,13 @@ function LinhaTitulo({
   const ultimaEstornavel = [...t.baixas].reverse().find((b) => !b.conciliado);
   const devido = t.cobranca?.devido;
   const cobradas = t.cobranca?.feitas.filter((f) => f.canal !== "PULADO").sort((a, b) => a.em.localeCompare(b.em)) ?? [];
-  const cobrarPasso = (canal: "WHATSAPP" | "PULADO") =>
+  const cobrarPasso = (canal: "WHATSAPP" | "EMAIL" | "PULADO") =>
     start(async () => {
       // Abre o WhatsApp antes de esperar o servidor: depois do await o navegador bloqueia a janela.
       if (canal === "WHATSAPP" && devido?.whatsapp) window.open(devido.whatsapp, "_blank", "noopener");
-      const r = await registrarCobranca(t.id, devido!.passo, canal, entidadeId);
+      const r = canal === "EMAIL" ? await cobrarPorEmail(t.id, entidadeId) : await registrarCobranca(t.id, devido!.passo, canal, entidadeId);
       if (!r.ok) return void toast.error(r.error);
-      toast.success(canal === "PULADO" ? "Passo pulado." : "Cobrança registrada.");
+      toast.success(canal === "PULADO" ? "Passo pulado." : canal === "EMAIL" ? `E-mail enviado para ${devido!.email}.` : "Cobrança registrada.");
       router.refresh();
     });
   return (
@@ -393,11 +393,11 @@ function LinhaTitulo({
         {devido && (
           <div className="mt-1 text-xs text-amber-800 dark:text-amber-300">
             Cobrar hoje: {devido.passo < 0 ? `lembrete, vence em ${-devido.dias} dia${devido.dias === -1 ? "" : "s"}` : `${devido.dias} dia${devido.dias === 1 ? "" : "s"} de atraso`}
-            {!devido.whatsapp && (
+            {!devido.whatsapp && !devido.email && (
               <>
                 {" · "}
                 <a className="underline" href="/clinic/financeiro?aba=cadastros">
-                  contato sem celular com DDD
+                  contato sem celular com DDD nem e-mail
                 </a>
               </>
             )}
@@ -438,6 +438,16 @@ function LinhaTitulo({
         {devido && podeCobrar && devido.whatsapp && (
           <button type="button" className={`${link} ml-3 text-emerald-700 dark:text-emerald-400`} disabled={pending} onClick={() => cobrarPasso("WHATSAPP")}>
             Cobrar no WhatsApp
+          </button>
+        )}
+        {devido && podeCobrar && devido.email && (
+          <button
+            type="button"
+            className={`${link} ml-3 text-emerald-700 dark:text-emerald-400`}
+            disabled={pending}
+            onClick={() => window.confirm(`Enviar a cobrança para ${devido.email}?\n\n${devido.mensagem}`) && cobrarPasso("EMAIL")}
+          >
+            Cobrar por e-mail
           </button>
         )}
         {devido && podeCobrar && (
