@@ -12,6 +12,8 @@ export type PendenciaEspera = { id: string; data: string; descricao: string | nu
 const diasEntre = (de: string, ate: string) => Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000);
 
 /** origemId da identificação: o id da pendência; depois de um estorno, "id:2", "id:3"… (a chave é única). */
+/** Idade da pendência em palavras; extrato com data à frente de hoje não vira "há -1 dias". */
+export const haQuanto = (dias: number) => (dias < 0 ? "data futura" : dias === 0 ? "hoje" : `há ${dias} dia${dias === 1 ? "" : "s"}`);
 export const chaveIdentificacao = (pendenciaId: string, anteriores: number) => (anteriores ? `${pendenciaId}:${anteriores + 1}` : pendenciaId);
 
 export function pendenciasEspera(movs: MovEspera[], hoje: string): { itens: PendenciaEspera[]; saldoCentavos: number; maisAntigoDias: number | null } {

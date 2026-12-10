@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APELIDO_ESPERA, chaveIdentificacao, pendenciasEspera, resolucaoValida } from "./conta-espera";
+import { APELIDO_ESPERA, chaveIdentificacao, haQuanto, pendenciasEspera, resolucaoValida } from "./conta-espera";
 
 // Na conta de espera, a saída sem dono do banco (−100) entra como +100; a entrada sem dono (+300), como −300.
 const movs = [
@@ -71,4 +71,10 @@ describe("resolucaoValida", () => {
 
 it("nome da conta de espera", () => {
   expect(APELIDO_ESPERA).toBe("Banco a identificar");
+});
+
+describe("haQuanto", () => {
+  it("hoje, ontem em diante no plural certo, e data no futuro sem número negativo", () => {
+    expect([haQuanto(-1), haQuanto(0), haQuanto(1), haQuanto(5)]).toEqual(["data futura", "hoje", "há 1 dia", "há 5 dias"]);
+  });
 });

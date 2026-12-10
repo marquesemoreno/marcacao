@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { HelpCircle, Loader2 } from "lucide-react";
 import { identificarEspera } from "@/actions/fin-conciliacao";
-import type { PendenciaEspera } from "@/lib/fin/conta-espera";
+import { haQuanto, type PendenciaEspera } from "@/lib/fin/conta-espera";
 import { formatBRL } from "@/lib/fin/money";
 import { biCard as card, brDate } from "./shared";
 
@@ -60,7 +60,7 @@ function ItemEspera({ p, parcelas, podeConciliar, entidadeId }: { p: PendenciaEs
       <span className="text-sm">
         {p.descricao ?? "—"}
         <span className="block text-xs text-slate-500">
-          {saida ? "saiu do banco" : "entrou no banco"} · há {p.dias} dia{p.dias === 1 ? "" : "s"}
+          {saida ? "saiu do banco" : "entrou no banco"} · {haQuanto(p.dias)}
         </span>
       </span>
       <span className={`text-sm font-semibold tabular-nums md:text-right ${saida ? "text-rose-700 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}`} data-valor>
