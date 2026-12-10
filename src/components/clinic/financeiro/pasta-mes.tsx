@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Download, FolderOpen, Loader2, Trash2, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, FolderOpen, Loader2, Package, Trash2, Upload } from "lucide-react";
+import { exportarMesContador } from "@/actions/fin-exportar-contador";
 import { apagarArquivoPasta, concluirEnvioPasta, getPastaMes, iniciarEnvioPasta, linkArquivoPasta, type PastaMesData } from "@/actions/fin-pasta-mes";
 import { arquivoPasta } from "@/lib/fin/pasta-mes";
 import { getSupabaseClient } from "@/lib/supabase-client";
@@ -15,6 +16,13 @@ async function sha256(file: File): Promise<string> {
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 const tamanho = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace(".", ",")} MB`);
+function salvar(blob: Blob, nome: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = nome;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
 const quando = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Bahia", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** Pasta do mês (3c): provas do fechamento por competência. Só guarda; não trava lançamento. */
@@ -22,6 +30,7 @@ export function PastaMes({ entidadeId }: { entidadeId?: string }) {
   const [mes, setMes] = useState<string | undefined>(undefined);
   const [dados, setDados] = useState<PastaMesData | null>(null);
   const [enviando, setEnviando] = useState<string | null>(null);
+  const [exportando, setExportando] = useState<"planilha" | "pacote" | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   const carregar = useCallback(() => getPastaMes(mes, entidadeId).then(setDados).catch(() => setDados({ ok: false, error: "Não deu para abrir a pasta." })), [mes, entidadeId]);
@@ -71,6 +80,32 @@ export function PastaMes({ entidadeId }: { entidadeId?: string }) {
     window.location.href = r.url;
   }
 
+  /** 3e: planilha de caixa (CSV) ou o pacote .zip montado aqui (planilhas + arquivos da pasta). */
+  async function exportar(pacote: boolean) {
+    if (!competencia) return;
+    setExportando(pacote ? "pacote" : "planilha");
+    try {
+      const r = await exportarMesContador(competencia, pacote, entidadeId);
+      if (!r.ok) return void toast.error(r.error);
+      if (r.caixa.split("\r\n").length <= 2) toast.info("Nenhum movimento de banco neste mês: a planilha de caixa saiu só com o cabeçalho.");
+      if (!pacote) return salvar(new Blob([r.caixa], { type: "text/csv;charset=utf-8" }), `caixa-${competencia}.csv`);
+      const { zipSync, strToU8 } = await import("fflate");
+      const arquivos: Record<string, Uint8Array> = { [`caixa-${competencia}.csv`]: strToU8(r.caixa), [`competencia-${competencia}.csv`]: strToU8(r.competencia) };
+      const faltando = [...r.faltando];
+      for (const a of r.arquivos) {
+        const res = await fetch(a.url).catch(() => null);
+        if (res?.ok) arquivos[`pasta/${a.nome}`] = new Uint8Array(await res.arrayBuffer());
+        else faltando.push(a.nome);
+      }
+      salvar(new Blob([zipSync(arquivos, { level: 1 })], { type: "application/zip" }), `contador-${competencia}.zip`);
+      if (faltando.length) toast.warning(`O pacote saiu sem: ${faltando.join(", ")}. Baixe de novo ou pegue na pasta.`);
+    } catch {
+      toast.error("Não deu para montar o arquivo. Tente de novo.");
+    } finally {
+      setExportando(null);
+    }
+  }
+
   async function apagar(id: string, nome: string) {
     if (!window.confirm(`Apagar "${nome}" da pasta? O arquivo sai do armazenamento e não volta.`)) return;
     const r = await apagarArquivoPasta(id, entidadeId);
@@ -107,6 +142,17 @@ export function PastaMes({ entidadeId }: { entidadeId?: string }) {
           )}
         </div>
       </div>
+      {dados?.ok && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-500 dark:text-slate-400">Para o contador:</span>
+          <button type="button" onClick={() => exportar(false)} disabled={!!exportando} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-xs font-semibold disabled:opacity-40 dark:border-slate-700">
+            {exportando === "planilha" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden />} Baixar planilha do mês
+          </button>
+          <button type="button" onClick={() => exportar(true)} disabled={!!exportando} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-xs font-semibold disabled:opacity-40 dark:border-slate-700">
+            {exportando === "pacote" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Package className="h-3.5 w-3.5" aria-hidden />} Baixar pacote do mês
+          </button>
+        </div>
+      )}
       {!dados ? (
         <p className="text-sm text-slate-500">Abrindo a pasta…</p>
       ) : !dados.ok ? (

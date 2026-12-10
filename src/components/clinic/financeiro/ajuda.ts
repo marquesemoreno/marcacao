@@ -27,12 +27,15 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       { nome: "Pasta do mês", texto: "Guarda as provas do fechamento do mês: extratos, guias, folha, relatórios do convênio. Escolha o mês no campo ao lado; a pasta abre no mês anterior, que é o que se fecha." },
       { nome: "Enviar arquivo", texto: "Guarda PDF, imagem, OFX, XML, CSV ou planilha, até 15 MB cada, na pasta do mês escolhido." },
       { nome: "Baixar e Apagar", texto: "Baixar abre o arquivo por um link que vale 5 minutos. Apagar pede confirmação, tira o arquivo do armazenamento de vez e fica no histórico." },
+      { nome: "Baixar planilha do mês", texto: "Planilha (abre no Excel) com tudo o que entrou e saiu do banco no mês escolhido: data, banco, tipo, descrição, contato e CNPJ/CPF, nº do documento, conta do plano, centro de custo, valor, juros, multa, desconto e se bateu com o extrato. Pagamento rateado sai numa linha por conta." },
+      { nome: "Baixar pacote do mês", texto: "Um arquivo .zip para mandar ao contador: a planilha de caixa, a planilha por competência (a parte das contas que cai no mês, como na DRE, com a situação de cada uma) e todos os arquivos da pasta do mês." },
     ],
     regras: [
       "Os números desta página são de contas a pagar. Contas a receber ficam na página Contas a receber.",
       "O mesmo arquivo não entra duas vezes na pasta do mesmo mês, mesmo com outro nome.",
       "Quem lança envia e apaga arquivos da pasta (o escritório, ou a gestão quando não há escritório). Todos que veem o financeiro baixam.",
       "A pasta só guarda: ela não fecha o mês nem trava lançamento.",
+      "Na planilha para o contador o CPF sai só com os 2 últimos dígitos; o CNPJ sai completo. Valor positivo entrou, negativo saiu. Todos que veem o financeiro baixam, inclusive o contador.",
     ],
   },
 
