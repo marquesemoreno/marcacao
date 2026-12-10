@@ -65,6 +65,12 @@ Tabela `FECHAMENTO` (banco FATURA), um lote por convênio:
 - **Há um volume grande de lotes vencidos sem pagamento lançado**, inclusive de 2025 em alguns convênios. Parte é o atraso normal de 2–3 meses; os mais antigos **precisam ser confirmados com a clínica** (dívida real ou recebimento não baixado no lote). Valores e convênios ficam fora do repositório (público): nota privada no Obsidian.
 - O `FECHAMENTO` não liga ao banco FINANCEIRO (`FINANCEIRO` vazio): não dá para cruzar com a baixa do contas a receber.
 
+### Guia não enviada e atendimento sem guia (pedido de 10/12)
+
+- **Guia → lote:** `CPS1.FATURA` = `FECHAMENTO.SEQUENCIA`. Guia de convênio (não particular), com valor e situação normal (`A_SITUACAO = 0`), **sem lote depois de N dias do atendimento** = provavelmente não enviada pela faturista. Todo mês há guias nessa condição; parte vira lote no mês seguinte, o resto fica esquecido.
+- **Atendimento → guia:** `MARCACAO.CODIGOCPS` quase nunca é preenchido. Liga por paciente (`CODIGOPAC`) e data (−3 a +7 dias). Só dá para afirmar "atendeu e não tem guia" quando a chegada foi registrada (`HORAFATURA`, ou Chegou/Atendido na Agenda do Conecta). Na Santa Clara isso é raro hoje; a conferência vale mais para clínica que marca a chegada.
+- Guias de valor zero e situações diferentes de 0 ficam de fora. **SUS** pode ser faturado por outro caminho (BPA): confirmar antes de contar.
+
 **Consequência para o plano:** a fonte da ponte serve. A regra da fatia 1 usa `VENCIMENTO` (sem prazo de contrato), `RECEBIDO`, `GLOSA` e `DATA3` como `quitadoEm`.
 
 ## Fatias
@@ -73,7 +79,8 @@ Tabela `FECHAMENTO` (banco FATURA), um lote por convênio:
 1. ✅ **Regra pura com TDD** (`src/lib/fin/convenios.ts`): idade por convênio com prazo do contrato; glosa informada × pago a menos; montagem das duas goteiras.
 2. ⏸ **Fonte Financeiro do Conecta** (suspensa, ver Achado) + tela Financeiro › Convênios + goteiras no Caminho do dinheiro. Conferir na demo.
 3. **Fonte ponte Santa Clara:** endpoint novo `/api/faturamento/lotes` no `CLIENTES/SANTA CLARA/index.js` (só leitura). **Você instala no PC da clínica**, como nas outras atualizações da ponte.
-4. **Revisão + memória + Obsidian.**
+4. **Conferência de faturamento:** lista "Guias fora de lote" (por convênio, idade em dias desde o atendimento, valor) e "Atendeu e não tem guia" (só com chegada registrada). Goteira "Guia não enviada" no Caminho do dinheiro. Mesma ponte, endpoint só de leitura.
+5. **Revisão + memória + Obsidian.**
 
 ## Fora desta entrega
 
