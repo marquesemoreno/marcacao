@@ -7,6 +7,7 @@ import Link from "next/link";
 import { AccountMappingEditor } from "./account-mapping-editor";
 import { LancarFaltantesDre } from "./contas-obrigatorias";
 import { MetasDre } from "./metas-dre";
+import type { Indicadores } from "@/lib/fin/indicadores";
 import { leituraContabil, leituraGerencial, type Degrau } from "@/lib/fin/dre-leituras";
 import { DreCompareView } from "./dre-compare-view";
 import { CurvaAbcView } from "./curva-abc-view";
@@ -96,6 +97,7 @@ export async function DreTab({ month, meses, abc, scope, arbitrado = false }: { 
           <p className="mt-2 text-xs text-slate-400">Escrito a partir dos números desta tela e do mês anterior; confira antes de mandar ao cliente.</p>
         </section>
       )}
+      <IndicadoresMes atual={data.indicadores.atual} anterior={data.indicadores.anterior} anteriorMes={data.indicadores.anteriorMes} />
       <DreTable dre={dre} />
       <DuasLeituras dre={dre} />
       <MetasDre dados={data.metas} mes={data.month} entidadeId={scope?.entidadeId} />
@@ -201,6 +203,40 @@ function DreTable({ dre }: { dre: Dre }) {
         Fora do resultado: não operacional {brl(dre.foraDaDre.naoOperacionalCentavos)} (investimentos, empréstimos, lucros, aportes) ·
         transferências {brl(dre.foraDaDre.transferenciasCentavos)}. O mês vem da emissão do título, que pode não ser a competência exata.
       </p>
+    </section>
+  );
+}
+
+/** Fatia 4d: quatro números do mês, cada um com o mês anterior embaixo. */
+function IndicadoresMes({ atual, anterior, anteriorMes }: { atual: Indicadores; anterior: Indicadores | null; anteriorMes: string }) {
+  const p = (bp: number | null) => (bp === null ? "—" : `${(bp / 100).toFixed(1).replace(".", ",")}%`);
+  const itens: { rotulo: string; dica: string; valor: (i: Indicadores) => string }[] = [
+    { rotulo: "Lucro do dono", dica: "Resultado + pró-labore", valor: (i) => brl(i.lucroDonoCentavos) },
+    { rotulo: "Custo com gente", dica: "Repasse médico + pessoal, sobre a receita", valor: (i) => p(i.custoGenteBp) },
+    { rotulo: "Custo direto", dica: "Custos diretos sobre a receita", valor: (i) => p(i.custoDiretoBp) },
+    { rotulo: "Margem EBITDA", dica: "Antes de juros e impostos sobre o lucro", valor: (i) => p(i.margemEbitdaBp) },
+  ];
+  return (
+    <section className={card} aria-labelledby="indicadores-mes">
+      <h3 id="indicadores-mes" className="font-semibold">
+        Indicadores do mês
+      </h3>
+      <dl className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {itens.map((it) => (
+          <div key={it.rotulo}>
+            <dt className="text-xs text-slate-500 dark:text-slate-400">
+              {it.rotulo}
+            </dt>
+            <dd className="text-xl font-semibold tabular-nums" data-valor>
+              {it.valor(atual)}
+            </dd>
+            <dd className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
+              {monthLabel(anteriorMes)}: {anterior ? it.valor(anterior) : "—"}
+            </dd>
+            <dd className="text-xs text-slate-400">{it.dica}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }

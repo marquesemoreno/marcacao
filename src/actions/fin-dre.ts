@@ -1,5 +1,6 @@
 "use server";
 
+import { indicadoresDoMes } from "@/lib/fin/indicadores";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -160,6 +161,7 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
     dre,
     metas,
     parecer,
+    indicadores: { atual: indicadoresDoMes(dre.secoes), anterior: dreAnterior && indicadoresDoMes(dreAnterior.secoes), anteriorMes },
     contas: accountsToClassify(linhas, salvos, chart),
     plano: chart,
     conecta: { lancadoCentavos: conecta.lancadoCentavos, previstoCentavos: conecta.previstoCentavos },
