@@ -51,9 +51,11 @@ function Tabela({ titulo, nota, curva }: { titulo: string; nota: string; curva: 
         <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">Sem gasto lançado no período.</p>
       ) : (
         <>
+          {curva.itens.length >= 3 && (
           <p className="mt-3 text-sm text-slate-700 dark:text-slate-300">
             <strong>{curva.classes.A.itens}</strong> de {curva.itens.length} somam {brl(curva.classes.A.centavos)} ({pct((curva.classes.A.centavos / curva.totalCentavos) * 100)} de {brl(curva.totalCentavos)}): é onde cortar faz diferença.
           </p>
+          )}
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[34rem] text-sm">
               <thead>

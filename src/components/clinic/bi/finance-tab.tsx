@@ -1,6 +1,7 @@
 import { getOwnerFinance } from "@/actions/owner-panel";
 import { formatCurrency } from "@/lib/format";
 import { CashOutlook } from "./cash-outlook";
+import { PrazoMedioCard } from "./prazo-medio-card";
 import { EscadaCaixa } from "./escada-caixa";
 import { BridgeProblem, MonthPicker, basePathOf, biCard as card, brDate, monthLabel, type FinScope } from "./shared";
 
@@ -73,6 +74,7 @@ export async function FinanceTab({ month, scope }: { month?: string; scope?: Fin
       </p>
       <EscadaCaixa month={m} entidadeId={scope?.entidadeId} basePath={basePathOf(scope)} recebidoExternoCentavos={Math.round(f.receber.baixado * 100)} />
       <CashOutlook entidadeId={scope?.entidadeId} />
+      <PrazoMedioCard entidadeId={scope?.entidadeId} />
       {f.planoDeContas.length > 0 && (
         <section className={card}>
           <h3 className="font-semibold">Por plano de contas — {monthLabel(m)}</h3>

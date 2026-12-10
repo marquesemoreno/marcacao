@@ -174,6 +174,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       { nome: "A receber e A pagar", texto: "Lançado no mês (títulos emitidos no mês), recebido ou pago no mês (baixas do mês, de títulos de qualquer mês) e o vencido em aberto. Lançado e recebido não precisam bater." },
       { nome: "Caixa do mês em margem de contribuição", texto: "O dinheiro que de fato entrou e saiu, pela conta do plano: recebimentos, gastos variáveis, margem, gastos fixos, financeiro e impostos, e o resultado de caixa. Clique num degrau para ver os lançamentos." },
       { nome: "Próximas 13 semanas", texto: "O que vence a receber e a pagar, semana a semana, com o acumulado e o pior momento." },
+      { nome: "Prazo médio real", texto: "Nos últimos 90 dias, quantos dias a clínica levou da emissão à quitação, para pagar e para receber, e quanto foi antes ou depois do vencimento. A média pesa pelo valor. Receber inclui os lotes de convênio (do fechamento ao pagamento); particular fica de fora porque o sistema da clínica não manda a data do pagamento. Com menos de 3 quitações aparece \"poucos dados\". O ciclo mostra se a clínica paga antes de receber." },
       { nome: "Vencidos por idade", texto: "Títulos em aberto que já venceram, em faixas de 1–30 até mais de 180 dias." },
       { nome: "Por plano de contas", texto: "Receitas e despesas do mês agrupadas pelo plano de contas." },
     ],
