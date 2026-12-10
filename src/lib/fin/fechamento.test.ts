@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fechaMes, podeFechar, podeReabrir } from "./fechamento";
+import { fechaMes, mesDoAjuste, mudaDre, podeFechar, podeReabrir } from "./fechamento";
 
 /** Fechar o mês com trava (Fatia 1): um mês por vez, em ordem, só depois que acabou; reabrir só o último. */
 
@@ -40,5 +40,24 @@ describe("podeReabrir", () => {
     expect(podeReabrir({ ...base, mes: "2026-12", motivo: "Nota atrasada" })).toEqual({ ok: false, erro: "12/2026 não está fechado." });
     expect(podeReabrir({ ...base, mes: "2026-11", motivo: "  ok " })).toEqual({ ok: false, erro: "Diga por que reabrir (pelo menos 5 letras)." });
     expect(podeReabrir({ ...base, papel: "GESTOR", mes: "2026-11", motivo: "Nota atrasada" })).toEqual({ ok: false, erro: "Seu papel não reabre o mês: peça ao sócio do escritório." });
+  });
+});
+
+describe("mesDoAjuste", () => {
+  it("conta que começa num mês fechado (ou depois do 1º fechado) empurra a parte fechada para o mês seguinte ao último fechado", () => {
+    expect(mesDoAjuste("2026-11", ["2026-10", "2026-11"])).toBe("2026-12");
+    expect(mesDoAjuste("2026-10", ["2026-11", "2026-10"])).toBe("2026-12");
+    expect(mesDoAjuste("2027-01", ["2026-10", "2026-11"])).toBe("2026-12");
+  });
+  it("sem mês fechado, ou começando antes do 1º fechado (meses abertos), não mexe", () => {
+    expect(mesDoAjuste("2026-11", [])).toBeNull();
+    expect(mesDoAjuste("2026-09", ["2026-10", "2026-11"])).toBeNull();
+  });
+});
+
+describe("mudaDre", () => {
+  it("aprovar, cancelar aprovada e aprovar pela alçada mudam a DRE; rascunho↔aguardando, pagar e agendar não", () => {
+    expect([mudaDre("AGUARDANDO_APROVACAO", "APROVADO"), mudaDre("APROVADO", "CANCELADO"), mudaDre("RASCUNHO", "APROVADO")]).toEqual([true, true, true]);
+    expect([mudaDre("RASCUNHO", "AGUARDANDO_APROVACAO"), mudaDre("RASCUNHO", "CANCELADO"), mudaDre("APROVADO", "AGENDADO"), mudaDre("AGUARDANDO_APROVACAO", "REJEITADO")]).toEqual([false, false, false, false]);
   });
 });

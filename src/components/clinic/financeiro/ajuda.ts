@@ -27,7 +27,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       { nome: "Pasta do mês", texto: "Guarda as provas do fechamento do mês: extratos, guias, folha, relatórios do convênio. Escolha o mês no campo ao lado; a pasta abre no mês anterior, que é o que se fecha." },
       { nome: "Enviar arquivo", texto: "Guarda PDF, imagem, OFX, XML, CSV ou planilha, até 15 MB cada, na pasta do mês escolhido." },
       { nome: "Baixar e Apagar", texto: "Baixar abre o arquivo por um link que vale 5 minutos. Apagar pede confirmação, tira o arquivo do armazenamento de vez e fica no histórico." },
-      { nome: "Fechar mês e Reabrir mês", texto: "Fechar trava o mês escolhido: nada com data de banco ou competência nele entra, sai ou muda. Quem fecha e reabre é o sócio do escritório (sem escritório, a gestão). Reabrir vale para o último mês fechado e pede o motivo, que fica no histórico." },
+      { nome: "Fechar mês e Reabrir mês", texto: "Fechar trava o mês escolhido: nada com data de banco ou competência nele entra, sai ou muda. Quem fecha e reabre é o sócio do escritório (sem escritório, a gestão). Reabrir vale para o último mês fechado e pede o motivo, que fica no histórico. Tarefa do roteiro de fechamento em aberto não impede fechar: aparece um aviso." },
       { nome: "Baixar planilha do mês", texto: "Planilha (abre no Excel) com tudo o que entrou e saiu do banco no mês escolhido: data, banco, tipo, descrição, contato e CNPJ/CPF, nº do documento, conta do plano, centro de custo, valor, juros, multa, desconto e se bateu com o extrato. Pagamento rateado sai numa linha por conta." },
       { nome: "Baixar pacote do mês", texto: "Um arquivo .zip para mandar ao contador: a planilha de caixa, a planilha por competência (a parte das contas que cai no mês, como na DRE, com a situação de cada uma) e todos os arquivos da pasta do mês." },
     ],
@@ -90,6 +90,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       "Sem escritório de BPO, a gestão lança e já aprova.",
       "Conciliado quer dizer que o pagamento bateu com o extrato do banco.",
       "Na importação, conta já lançada (mesmo contato, vencimento, valor e nº do documento) fica de fora, e o contato precisa estar cadastrado (importe os contatos em Cadastros antes). Até 200 contas por planilha.",
+      "Mês fechado: conta nova com competência nele entra no primeiro mês aberto, marcada como ajuste. Aprovar ou cancelar conta que tem parte num mês fechado, e pagar ou estornar com data nele, só depois de reabrir o mês.",
     ],
   },
 
@@ -114,6 +115,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       "Juros e multa recebidos entram na DRE como receita financeira; desconto concedido, como despesa.",
       "A entrada no extrato do banco pode virar o recebimento direto na Conciliação.",
       "Na importação, conta já lançada (mesmo contato, vencimento, valor e nº do documento) fica de fora, e o contato precisa estar cadastrado (importe os contatos em Cadastros antes). Até 200 contas por planilha.",
+      "Mês fechado: conta nova com competência nele entra no primeiro mês aberto, marcada como ajuste. Aprovar ou cancelar conta que tem parte num mês fechado, e pagar ou estornar com data nele, só depois de reabrir o mês.",
     ],
   },
 

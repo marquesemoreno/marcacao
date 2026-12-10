@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
     finContaBancaria: { findFirst: vi.fn() },
     finMovimento: { findMany: vi.fn() },
     finEvento: { create: vi.fn() },
+    finTarefa: { count: vi.fn() },
     user: { findUnique: vi.fn() },
   },
   resolveFinEntidade: vi.fn(),
@@ -41,6 +42,7 @@ beforeEach(() => {
   m.prisma.finFechamentoMensal.upsert.mockResolvedValue({ id: "f1" });
   m.prisma.finFechamentoMensal.update.mockResolvedValue({ id: "f1" });
   m.recordAudit.mockResolvedValue(undefined);
+  m.prisma.finTarefa.count.mockResolvedValue(0);
 });
 
 describe("fecharMes", () => {
@@ -70,6 +72,21 @@ describe("fecharMes", () => {
   it("analista não fecha", async () => {
     m.resolveFinEntidade.mockResolvedValue({ entidadeId: "e1", userId: "u2", papel: "ANALISTA", escritorioId: "x1" });
     expect(await fecharMes("2026-12", "e1")).toEqual({ ok: false, error: "Seu papel não fecha o mês: peça ao sócio do escritório." });
+  });
+});
+
+describe("fecharMes · roteiro", () => {
+  it("fecha mesmo com tarefa do roteiro em aberto, mas avisa", async () => {
+    m.prisma.finMovimento.findMany.mockResolvedValue([]);
+    m.prisma.finTarefa.count.mockResolvedValue(2);
+    expect(await fecharMes("2026-12", "e1")).toEqual({ ok: true, aviso: "Ficaram 2 tarefas do roteiro de fechamento de 12/2026 em aberto." });
+    expect(m.prisma.finTarefa.count.mock.calls[0][0].where).toEqual({ entidadeId: "e1", mesRef: "2026-12", chave: { not: null }, concluidaEm: null });
+    expect(m.prisma.finFechamentoMensal.upsert).toHaveBeenCalled();
+  });
+  it("uma tarefa só: singular", async () => {
+    m.prisma.finMovimento.findMany.mockResolvedValue([]);
+    m.prisma.finTarefa.count.mockResolvedValue(1);
+    expect(await fecharMes("2026-12", "e1")).toEqual({ ok: true, aviso: "Ficou 1 tarefa do roteiro de fechamento de 12/2026 em aberto." });
   });
 });
 

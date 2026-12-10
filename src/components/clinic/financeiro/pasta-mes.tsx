@@ -62,6 +62,7 @@ export function PastaMes({ entidadeId }: { entidadeId?: string }) {
     setMexendoMes(false);
     if (!r.ok) return void toast.error(r.error);
     toast.success(fechar ? `${rot} fechado.` : `${rot} reaberto.`);
+    if ("aviso" in r && r.aviso) toast.warning(r.aviso);
     void carregarFech();
   }
 

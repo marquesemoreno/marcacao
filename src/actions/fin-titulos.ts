@@ -3,6 +3,7 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { mesDoAjuste, mudaDre } from "@/lib/fin/fechamento";
 import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import type { FinPermission } from "@/lib/fin/fin-permissions";
 import { recordAudit } from "@/lib/audit-server";
@@ -24,7 +25,7 @@ import { contaParaReceber } from "@/lib/fin/receber";
 /** Contas a pagar (B2): título com rateio por % ou valor e competência dividida em meses,
  * etapas pela regra pura de workflow.ts, alçada por entidade e o histórico em fin_eventos. */
 
-type Res = { ok: true; id?: string; etapa?: string } | { ok: false; error: string; precisa2fa?: boolean };
+type Res = { ok: true; id?: string; etapa?: string; aviso?: string } | { ok: false; error: string; precisa2fa?: boolean };
 const isMissingTable = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2021";
 const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 const limpar = (s: unknown, max: number) => (typeof s === "string" ? s.trim().slice(0, max) : "");
@@ -253,6 +254,8 @@ function pagamentoDoTitulo(parcela: { id: string; valorCentavos: bigint } | unde
   };
 }
 
+const fechadosDe = async (entidadeId: string) =>
+  (await prisma.finFechamentoMensal.findMany({ where: { entidadeId, status: "FECHADO" }, select: { competencia: true } })).map((f) => f.competencia);
 const temBaixaViva = async (tituloId: string) => (await prisma.finMovimento.count({ where: { tipo: "BAIXA", estorno: { is: null }, parcela: { tituloId } } })) > 0;
 
 // ───────────── Gravar ─────────────
@@ -358,9 +361,10 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
     valor: l.valor ?? null,
   }));
   let celulas: ReturnType<typeof grade>;
-  const celulasDe = (competencia: string) => grade(input.valorCentavos, linhas, input.meses, competencia, null);
+  // Mês fechado: a parte que cairia nele entra no 1º mês aberto, como ajuste (o banco recusa o resto).
+  const fechados = await fechadosDe(ctx.entidadeId);
+  const celulasDe = (competencia: string) => grade(input.valorCentavos, linhas, input.meses, competencia, mesDoAjuste(competencia, fechados));
   try {
-    // B6 traz o fechamento de mês; até lá não há mês fechado para empurrar o ajuste.
     celulas = celulasDe(input.competenciaInicio);
   } catch (e) {
     return { ok: false, error: (e as Error).message };
@@ -489,7 +493,9 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
       after: { descricao, valorCentavos: input.valorCentavos, meses: input.meses, linhas: input.linhas.length, repeticoes: repeticoes.length },
     }).catch(() => {});
     revalidar();
-    return { ok: true, id };
+    // As cópias da repetição são meses depois desta: só a primeira pode cair em mês fechado.
+    const ajusteEm = celulas.find((c) => c.ajuste)?.competencia;
+    return ajusteEm ? { ok: true, id, aviso: `A parte que caía em mês fechado entrou em ${ajusteEm.split("-").reverse().join("/")}, como ajuste.` } : { ok: true, id };
   } catch (e) {
     if (e instanceof Error && e.message === "CONFLITO") return { ok: false, error: "Outra pessoa mudou esta conta agora. Recarregue a tela." };
     if (e instanceof Error && e.message === "DOC_INDISPONIVEL") return { ok: false, error: "Este documento já virou conta ou foi descartado. Recarregue a tela." };
@@ -574,6 +580,12 @@ async function executar(id: string, evento: EventoPagar, extra: { motivo?: strin
   const temBaixa = ev === "cancelar" && (await temBaixaViva(id));
   const r = transicao({ etapa, evento: ev, papel, ctx: { semEscritorio, socioAprova: alcada.socioAprova, temBaixa, userId: ctx.userId } });
   if (!r.ok) return { ok: false, error: r.erro };
+  if (mudaDre(etapa, r.destino)) {
+    const fechados = await fechadosDe(ctx.entidadeId);
+    const partes = await prisma.finTituloApropriacao.findMany({ where: { rateio: { tituloId: id }, competencia: { in: fechados.map((f) => new Date(`${f}-01T00:00:00Z`)) } }, select: { competencia: true } });
+    const mes = partes.map((p) => p.competencia.toISOString().slice(0, 7)).sort()[0];
+    if (mes) return { ok: false, error: `A conta tem parte em ${mes.split("-").reverse().join("/")}, mês fechado: isso mudaria o resultado dele. Reabra o mês na Pasta do mês.` };
+  }
 
   // Aprovação por pessoa acima do limite: código do app de verificação, na hora.
   if (ev === "aprovar" && precisa2fa(valor, alcada) && !doisFatoresOk) {

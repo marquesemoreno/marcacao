@@ -4,6 +4,8 @@
 import type { SourceLine } from "./dre";
 
 const PREVISTO = new Set(["RASCUNHO", "AGUARDANDO_APROVACAO", "REJEITADO"]);
+/** A conta soma na DRE de competência nesta etapa (aprovada em diante, não cancelada). */
+export const contaNaDre = (etapa: string) => etapa !== "CANCELADO" && !PREVISTO.has(etapa);
 
 export type ApropriacaoDre = { etapa: string; natureza: string; codigo: string; nome: string; centavos: number };
 

@@ -15,6 +15,8 @@ const m = vi.hoisted(() => {
       finMapeamentoConta: vazio(),
       finContaBancaria: { ...vazio(), findFirst: vi.fn() },
       finMovimento: { ...vazio(), count: vi.fn().mockResolvedValue(0) },
+      finFechamentoMensal: vazio(),
+      finTituloApropriacao: vazio(),
     },
     resolveFinEntidade: vi.fn(),
     planoDe: vi.fn(),
@@ -339,5 +341,47 @@ describe("mês fechado (trava no banco)", () => {
   it("a recusa do gatilho chega à tela com a frase do banco", async () => {
     tx.finTituloApropriacao.createMany.mockRejectedValue(new Error("ERROR: BLOQUEIO|O mês 11/2026 está fechado. Para mudar algo nele, reabra o mês na Pasta do mês.|"));
     expect(await salvarTitulo({ ...INPUT, competenciaInicio: "2026-11" })).toEqual({ ok: false, error: "O mês 11/2026 está fechado. Para mudar algo nele, reabra o mês na Pasta do mês." });
+  });
+});
+
+describe("mês fechado (fatia 2)", () => {
+  const PAGAR_AG = { id: "t9", natureza: "PAGAR", etapa: "AGUARDANDO_APROVACAO", versao: 1, valorCentavos: BigInt(100), contraparteId: null, descricao: "x" };
+  beforeEach(() => {
+    prepararSalvar();
+    m.prisma.finFechamentoMensal.findMany.mockResolvedValue([{ competencia: "2026-10" }, { competencia: "2026-11" }]);
+    tx.finTitulo.updateMany.mockResolvedValue({ count: 1 });
+  });
+  afterEach(() => {
+    m.prisma.finFechamentoMensal.findMany.mockReset().mockResolvedValue([]);
+    m.prisma.finTituloApropriacao.findMany.mockReset().mockResolvedValue([]);
+    m.prisma.finTitulo.findFirst.mockReset();
+  });
+
+  it("conta nova com competência em mês fechado: a parte vai para o 1º mês aberto como ajuste, com aviso", async () => {
+    const r = await salvarTitulo({ ...INPUT, competenciaInicio: "2026-11", meses: 2 });
+    expect(m.prisma.finFechamentoMensal.findMany.mock.calls[0][0].where).toEqual({ entidadeId: "filial", status: "FECHADO" });
+    expect(tx.finTituloApropriacao.createMany.mock.calls[0][0].data).toMatchObject([{ competencia: new Date("2026-12-01T00:00:00Z"), valorCentavos: BigInt(18000), ajusteDeMesesFechados: true }]);
+    expect(r).toEqual({ ok: true, id: "t1", aviso: "A parte que caía em mês fechado entrou em 12/2026, como ajuste." });
+  });
+
+  it("conta em mês aberto: sem ajuste e sem aviso", async () => {
+    expect(await salvarTitulo({ ...INPUT, competenciaInicio: "2026-12" })).toEqual({ ok: true, id: "t1" });
+    expect(tx.finTituloApropriacao.createMany.mock.calls[0][0].data).toMatchObject([{ competencia: new Date("2026-12-01T00:00:00Z"), ajusteDeMesesFechados: false }]);
+  });
+
+  it("aprovar conta com parte em mês fechado: recusa, pois mudaria a DRE dele", async () => {
+    m.prisma.finTitulo.findFirst.mockResolvedValue(PAGAR_AG);
+    m.prisma.finTituloApropriacao.findMany.mockResolvedValue([{ competencia: new Date("2026-11-01T00:00:00Z") }, { competencia: new Date("2026-10-01T00:00:00Z") }]);
+    m.resolveFinEntidade.mockResolvedValueOnce({ entidadeId: "filial", userId: "u1", clinicId: "c1", escritorioId: null, viaBpo: false, papel: "GESTOR" });
+    expect(await acaoTitulo("t9", "aprovar")).toEqual({ ok: false, error: "A conta tem parte em 10/2026, mês fechado: isso mudaria o resultado dele. Reabra o mês na Pasta do mês." });
+    expect(m.prisma.finTituloApropriacao.findMany.mock.calls[0][0].where).toEqual({ rateio: { tituloId: "t9" }, competencia: { in: [new Date("2026-10-01T00:00:00Z"), new Date("2026-11-01T00:00:00Z")] } });
+    expect(tx.finTitulo.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("mudança que não mexe na DRE (rejeitar) nem consulta as partes", async () => {
+    m.prisma.finTitulo.findFirst.mockResolvedValue(PAGAR_AG);
+    m.resolveFinEntidade.mockResolvedValueOnce({ entidadeId: "filial", userId: "u1", clinicId: "c1", escritorioId: "x", viaBpo: true, papel: "SOCIO" });
+    expect(await acaoTitulo("t9", "rejeitar", { motivo: "valor errado" })).toMatchObject({ ok: true });
+    expect(m.prisma.finTituloApropriacao.findMany).not.toHaveBeenCalled();
   });
 });

@@ -12,7 +12,7 @@ import { mesValido } from "@/lib/fin/pasta-mes";
 /** Fechar o mês com trava: confere a regra (lib/fin/fechamento) com o que está no banco. A trava
  * de fato é o gatilho fin_trava_mes, que recusa movimento e parte de conta no mês fechado. */
 
-type Res = { ok: true } | { ok: false; error: string };
+type Res = { ok: true; aviso?: string } | { ok: false; error: string };
 const hojeBahia = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 const isMissingTable = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2021";
 const SEM_MIGRATION = "O fechamento do mês fica disponível depois que a atualização do banco for aplicada.";
@@ -40,6 +40,7 @@ export async function getFechamentoMes(mes: string, entidadeId?: string) {
 export async function fecharMes(mes: string, entidadeId?: string): Promise<Res> {
   const ctx = await resolveFinEntidade(entidadeId, "fin.ver");
   if (!mesValido(mes)) return { ok: false, error: "Mês inválido." };
+  let abertas = 0;
   try {
     const [y, mm] = mes.split("-").map(Number);
     const extrato = await prisma.finExtratoLinha.count({
@@ -66,12 +67,15 @@ export async function fecharMes(mes: string, entidadeId?: string): Promise<Res> 
     });
     await prisma.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "FECHAMENTO", alvoId: f.id, evento: "fechar_mes", para: mes, papel: ctx.papel, userId: ctx.userId } });
     await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.mes.fechar", entity: "FinFechamentoMensal", entityId: f.id, before: null, after: { competencia: mes } }).catch(() => {});
+    // Tarefa do roteiro em aberto não impede fechar: só avisa.
+    abertas = await prisma.finTarefa.count({ where: { entidadeId: ctx.entidadeId, mesRef: mes, chave: { not: null }, concluidaEm: null } });
   } catch (e) {
     if (isMissingTable(e)) return { ok: false, error: SEM_MIGRATION };
     throw e;
   }
   revalidatePath("/clinic/financeiro");
-  return { ok: true };
+  const rot = mes.split("-").reverse().join("/");
+  return abertas ? { ok: true, aviso: `${abertas === 1 ? "Ficou 1 tarefa" : `Ficaram ${abertas} tarefas`} do roteiro de fechamento de ${rot} em aberto.` } : { ok: true };
 }
 
 export async function reabrirMes(mes: string, motivo: string, entidadeId?: string): Promise<Res> {

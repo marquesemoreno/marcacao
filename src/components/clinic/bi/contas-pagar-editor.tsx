@@ -544,6 +544,7 @@ function TituloForm({ dados, entidadeId, inicial, documento, fechar }: { dados: 
       }
       const r = await salvarTitulo(input, entidadeId);
       if (!r.ok) return void toast.error(r.error);
+      if (r.aviso) toast.info(r.aviso);
       const n = repeticao?.ok ? repeticao.datas.length : 1;
       toast.success(
         receber
