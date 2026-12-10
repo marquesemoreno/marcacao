@@ -23,7 +23,7 @@ const titulo = {
   descricao: "Luz",
   documentoNumero: "NF 1",
   contraparte: { nome: "Coelba", documento: "11222333000181", cpfFinal: null },
-  rateios: [{ valorCentavos: 10_000n, conta: { codigo: "4.2.04", nome: "Energia" }, centroCusto: { nome: "Sede" } }],
+  rateios: [{ valorCentavos: BigInt(10_000), conta: { codigo: "4.2.04", nome: "Energia" }, centroCusto: { nome: "Sede" } }],
 };
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 
@@ -31,13 +31,13 @@ beforeEach(() => {
   vi.resetAllMocks();
   m.resolveFinEntidade.mockResolvedValue({ entidadeId: "e1", papel: "CONTADOR" });
   m.prisma.finMovimento.findMany.mockResolvedValue([
-    { dataCaixa: d("2026-12-10"), tipo: "BAIXA", valorCentavos: -10_000n, jurosCentavos: 0n, multaCentavos: 0n, descontoCentavos: 0n, descricao: null, conta: { apelido: "Itaú" }, conciliacoes: [{ id: "c" }], estorno: null, estornoDeId: null, estornoDe: null, parcela: { titulo } },
-    { dataCaixa: d("2026-12-13"), tipo: "ESTORNO", valorCentavos: 990n, jurosCentavos: 0n, multaCentavos: 0n, descontoCentavos: 0n, descricao: "Estorno tarifa", conta: { apelido: "Itaú" }, conciliacoes: [], estorno: null, estornoDeId: "m9", estornoDe: { tipo: "TARIFA", parcela: null }, parcela: null },
-    { dataCaixa: d("2026-12-12"), tipo: "ESTORNO", valorCentavos: 10_000n, jurosCentavos: 0n, multaCentavos: 0n, descontoCentavos: 0n, descricao: "Estorno", conta: { apelido: "Itaú" }, conciliacoes: [], estorno: null, estornoDeId: "m1", estornoDe: { tipo: "BAIXA", parcela: { titulo } }, parcela: null },
+    { dataCaixa: d("2026-12-10"), tipo: "BAIXA", valorCentavos: BigInt(-10_000), jurosCentavos: BigInt(0), multaCentavos: BigInt(0), descontoCentavos: BigInt(0), descricao: null, conta: { apelido: "Itaú" }, conciliacoes: [{ id: "c" }], estorno: null, estornoDeId: null, estornoDe: null, parcela: { titulo } },
+    { dataCaixa: d("2026-12-13"), tipo: "ESTORNO", valorCentavos: BigInt(990), jurosCentavos: BigInt(0), multaCentavos: BigInt(0), descontoCentavos: BigInt(0), descricao: "Estorno tarifa", conta: { apelido: "Itaú" }, conciliacoes: [], estorno: null, estornoDeId: "m9", estornoDe: { tipo: "TARIFA", parcela: null }, parcela: null },
+    { dataCaixa: d("2026-12-12"), tipo: "ESTORNO", valorCentavos: BigInt(10_000), jurosCentavos: BigInt(0), multaCentavos: BigInt(0), descontoCentavos: BigInt(0), descricao: "Estorno", conta: { apelido: "Itaú" }, conciliacoes: [], estorno: null, estornoDeId: "m1", estornoDe: { tipo: "BAIXA", parcela: { titulo } }, parcela: null },
   ]);
   m.prisma.finTituloApropriacao.findMany.mockResolvedValue([
     {
-      valorCentavos: 10_000n,
+      valorCentavos: BigInt(10_000),
       rateio: {
         conta: { codigo: "4.2.04", nome: "Energia" },
         centroCusto: null,
@@ -45,7 +45,7 @@ beforeEach(() => {
       },
     },
     {
-      valorCentavos: 5_000n,
+      valorCentavos: BigInt(5_000),
       rateio: {
         conta: { codigo: "1.5", nome: "Outras receitas" },
         centroCusto: null,
