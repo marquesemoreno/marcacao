@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Target } from "lucide-react";
-import { salvarMeta } from "@/actions/fin-metas";
+import { salvarMeta, salvarMetaConta } from "@/actions/fin-metas";
+import type { ProgressoConta } from "@/lib/fin/metas-contas";
 import { formatBRL, toCentavos } from "@/lib/fin/money";
 import type { PontoEquilibrio, Situacao } from "@/lib/fin/metas";
 import { biCard as card } from "./shared";
@@ -19,7 +20,9 @@ export type MetasDados = {
   gastos: Item;
   pontoEquilibrio: PontoEquilibrio | null;
   mesAberto: boolean;
+  contas: ProgressoConta[] | null;
 };
+type ContaPlano = { codigo: string; nome: string };
 
 const ROTULO: Record<Situacao, string> = {
   ATINGIDA: "meta atingida",
@@ -37,7 +40,7 @@ const reais = (c: number | null) => (c == null ? "" : (c / 100).toLocaleString("
 const campo = "h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
 
 /** DRE › Metas e ponto de equilíbrio. */
-export function MetasDre({ dados, mes, entidadeId }: { dados: MetasDados; mes: string; entidadeId?: string }) {
+export function MetasDre({ dados, mes, entidadeId, plano }: { dados: MetasDados; mes: string; entidadeId?: string; plano: ContaPlano[] }) {
   const [editar, setEditar] = useState(false);
   const pe = dados.pontoEquilibrio;
   const semMeta = !dados.receita && !dados.resultado && !dados.gastos;
@@ -80,6 +83,7 @@ export function MetasDre({ dados, mes, entidadeId }: { dados: MetasDados; mes: s
       {!dados.disponivel && <p className="mt-3 text-xs text-slate-500">As metas aparecem depois que a atualização do banco (metas) for aplicada.</p>}
       {dados.disponivel && semMeta && !editar && <p className="mt-3 text-xs text-slate-500">Sem metas ainda. Defina uma padrão (vale todo mês) ou só para este mês.</p>}
       {editar && <FormMetas dados={dados} mes={mes} entidadeId={entidadeId} fechar={() => setEditar(false)} />}
+      {dados.contas && <MetasContas contas={dados.contas} mes={mes} entidadeId={entidadeId} plano={plano} mesAberto={dados.mesAberto} />}
     </section>
   );
 }
@@ -178,5 +182,125 @@ function FormMetas({ dados, mes, entidadeId, fechar }: { dados: MetasDados; mes:
       </div>
       <p className="text-xs text-slate-500 sm:col-span-4">Campo vazio = sem meta daquele número. Apagar todos tira a meta.</p>
     </form>
+  );
+}
+
+/** Fatia 4f: meta por conta do plano, em R$. Receita (1.x) = alcançar; o resto = teto. */
+function MetasContas({ contas, mes, entidadeId, plano, mesAberto }: { contas: ProgressoConta[]; mes: string; entidadeId?: string; plano: ContaPlano[]; mesAberto: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [aberto, setAberto] = useState(false);
+  const [f, setF] = useState({ conta: "", valor: "", alvo: "PADRAO" as "PADRAO" | "MES" });
+  const opcoes = plano.filter((c) => /^[1-6](\.|$)/.test(c.codigo));
+  const salvar = (contaCodigo: string, valorTexto: string, alvo: string, ok: string) =>
+    start(async () => {
+      let v: number | null;
+      try {
+        v = valorTexto.trim() ? toCentavos(valorTexto) : null;
+      } catch {
+        return void toast.error("Valor no formato 1.234,56.");
+      }
+      const r = await salvarMetaConta({ mes: alvo === "MES" ? mes : "PADRAO", contaCodigo, valorCentavos: v }, entidadeId);
+      if (!r.ok) return void toast.error(r.error);
+      toast.success(ok);
+      setAberto(false);
+      setF({ conta: "", valor: "", alvo: "PADRAO" });
+      router.refresh();
+    });
+  return (
+    <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold">Metas por conta</h4>
+        <button type="button" className="text-xs font-medium text-slate-600 hover:underline dark:text-slate-300" onClick={() => setAberto((v) => !v)}>
+          {aberto ? "Fechar" : "Pôr meta numa conta"}
+        </button>
+      </div>
+      {contas.length === 0 && !aberto && <p className="mt-1 text-xs text-slate-500">Nenhuma ainda. Ex.: teto de R$ 3.000 em material, ou alvo de receita em consultas.</p>}
+      {contas.length > 0 && (
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-xs text-slate-500">
+              <tr>
+                <th scope="col" className="py-1 text-left font-normal">Conta</th>
+                <th scope="col" className="py-1 text-right font-normal">Realizado</th>
+                <th scope="col" className="py-1 text-right font-normal">Meta</th>
+                <th scope="col" className="py-1 pl-3 text-left font-normal">Situação</th>
+                <th scope="col" className="py-1"><span className="sr-only">Ações</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {contas.map((c) => {
+                const neutra = c.situacao === "EM_ANDAMENTO";
+                const boa = BOA.has(c.situacao);
+                return (
+                  <tr key={c.contaCodigo} className="border-t border-slate-100 dark:border-slate-800">
+                    <th scope="row" className="py-1 text-left font-normal">
+                      {c.nome}
+                      <span className="block text-xs text-slate-400">{c.sentido === "ALCANCAR" ? "alcançar" : "não passar"} · {c.propria ? "só este mês" : "todo mês"}</span>
+                    </th>
+                    <td className="py-1 text-right tabular-nums">{formatBRL(c.real)}</td>
+                    <td className="py-1 text-right tabular-nums">{formatBRL(c.meta)}</td>
+                    <td className="py-1 pl-3">
+                      <span className={neutra ? "text-slate-500" : boa ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}>{ROTULO[c.situacao]}</span>
+                      {mesAberto && c.projecaoCentavos != null && <span className="block text-xs text-slate-500 tabular-nums">no ritmo: {formatBRL(c.projecaoCentavos)}</span>}
+                    </td>
+                    <td className="py-1 text-right">
+                      <button
+                        type="button"
+                        disabled={pending}
+                        className="text-xs text-slate-500 hover:underline disabled:opacity-40"
+                        onClick={() => salvar(c.contaCodigo, "", c.propria ? "MES" : "PADRAO", "Meta tirada.")}
+                      >
+                        Tirar
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {aberto && (
+        <form
+          className="mt-3 grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-4 dark:bg-white/5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!f.conta) return void toast.error("Escolha a conta.");
+            if (!f.valor.trim()) return void toast.error("Informe o valor da meta.");
+            salvar(f.conta, f.valor, f.alvo, "Meta salva.");
+          }}
+        >
+          <label className="flex flex-col gap-1 text-xs text-slate-600 sm:col-span-2 dark:text-slate-400">
+            Conta
+            <select value={f.conta} onChange={(e) => setF({ ...f, conta: e.target.value })} className={campo}>
+              <option value="">Escolha…</option>
+              {opcoes.map((c) => (
+                <option key={c.codigo} value={c.codigo}>
+                  {c.codigo} {c.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400">
+            Valor (R$)
+            <input value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} inputMode="decimal" placeholder="3.000,00" className={campo} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-400">
+            Vale para
+            <select value={f.alvo} onChange={(e) => setF({ ...f, alvo: e.target.value as "PADRAO" | "MES" })} className={campo}>
+              <option value="PADRAO">todo mês</option>
+              <option value="MES">só este mês</option>
+            </select>
+          </label>
+          <div className="flex items-end gap-2 sm:col-span-4">
+            <button type="submit" disabled={pending} className="inline-flex h-9 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900">
+              {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Salvar
+            </button>
+            <p className="text-xs text-slate-500">Conta de receita: meta para alcançar. As outras: teto para não passar. A conta soma as de baixo dela.</p>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }

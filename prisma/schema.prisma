@@ -3233,3 +3233,19 @@ model FinCobranca {
   @@index([entidadeId])
   @@map("fin_cobrancas")
 }
+
+/// Meta por conta do plano (Fatia 4f): teto de gasto ou alvo de receita numa conta (código do
+/// plano padrão, soma as filhas). mes = "AAAA-MM" ou "PADRAO". FK para fin_entidades no SQL.
+model FinMetaConta {
+  id            String   @id @default(cuid())
+  entidadeId    String   @map("entidade_id")
+  mes           String
+  contaCodigo   String   @map("conta_codigo")
+  valorCentavos BigInt   @map("valor_centavos")
+  atualizadoPor String?  @map("atualizado_por")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([entidadeId, mes, contaCodigo])
+  @@map("fin_metas_contas")
+}

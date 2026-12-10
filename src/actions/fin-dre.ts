@@ -1,6 +1,7 @@
 "use server";
 
 import { indicadoresDoMes } from "@/lib/fin/indicadores";
+import { metasPorConta } from "@/lib/fin/metas-contas";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -15,7 +16,8 @@ import { curvaAbc, gastosDaDre, type ItemAbc } from "@/lib/fin/curva-abc";
 import { pagamentosPorMes } from "@/lib/fin/dre-pagamentos-server";
 import { linhasArbitradas } from "@/lib/fin/obrigatorias";
 import { faltantesDaEntidade } from "@/lib/fin/obrigatorias-server";
-import { gastosDoMes, pontoEquilibrio, progressoMeta } from "@/lib/fin/metas";
+import { META_PADRAO, gastosDoMes, pontoEquilibrio, progressoMeta } from "@/lib/fin/metas";
+import type { ChartAccount } from "@/lib/fin/chart-of-accounts";
 import { metaDaEntidade } from "@/lib/fin/metas-server";
 import { parecerDoMes } from "@/lib/fin/parecer";
 import { DEFAULT_CHART } from "@/lib/fin/chart-of-accounts";
@@ -92,7 +94,7 @@ async function obrigatoriasDoMes(clinicId: string, mes: string) {
 }
 
 /** Metas e ponto de equilíbrio do mês sobre a DRE mostrada. Mês corrente projeta no ritmo dos dias. */
-async function metasDoMes(clinicId: string, mes: string, dre: ReturnType<typeof buildDre>) {
+async function metasDoMes(clinicId: string, mes: string, dre: ReturnType<typeof buildDre>, chart: ChartAccount[]) {
   const ent = await prisma.finEntidade.findUnique({ where: { clinicId }, select: { id: true } }).catch(() => null);
   const m = ent ? await metaDaEntidade(ent.id, mes).catch(() => null) : null;
   const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
@@ -111,7 +113,20 @@ async function metasDoMes(clinicId: string, mes: string, dre: ReturnType<typeof 
     gastos: item(gastos, meta?.gastoMaxCentavos ?? null, "NAO_PASSAR"),
     pontoEquilibrio: pontoEquilibrio(dre.secoes),
     mesAberto: "dia" in ritmo,
+    contas: ent ? await metasDasContas(ent.id, mes, dre, chart, ritmo) : null,
   };
+}
+
+/** Fatia 4f: metas por conta valendo no mês. Sem a tabela: null (a tela some). */
+async function metasDasContas(entidadeId: string, mes: string, dre: ReturnType<typeof buildDre>, chart: ChartAccount[], ritmo: { dia?: number; diasNoMes?: number }) {
+  try {
+    const linhas = await prisma.finMetaConta.findMany({ where: { entidadeId, mes: { in: [mes, META_PADRAO] } }, select: { mes: true, contaCodigo: true, valorCentavos: true } });
+    const nomes = Object.fromEntries(chart.map((c) => [c.codigo, c.nome]));
+    return metasPorConta(linhas.map((l) => ({ ...l, valorCentavos: Number(l.valorCentavos) })), mes, dre.secoes, nomes, ritmo);
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2021") return null;
+    throw e;
+  }
 }
 
 /** Relatórios › DRE: o plano de contas da clínica (ERP) classificado no plano padrão.
@@ -139,7 +154,7 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
   const obrigatorias = await obrigatoriasDoMes(clinicId, safeMonth);
   const arb = arbitrado && obrigatorias ? obrigatorias.arbitrado : { linhas: [], mapa: {}, totalCentavos: 0 };
   const dre = buildDre([...linhas, ...conecta.linhas, ...arb.linhas], { ...salvos, ...conecta.mapa, ...arb.mapa }, chart);
-  const metas = await metasDoMes(clinicId, safeMonth, dre);
+  const metas = await metasDoMes(clinicId, safeMonth, dre, chart);
   // Mês anterior para o parecer (sem ele, o parecer só não compara).
   const ca = porMes.get(anteriorMes)!;
   const dreAnterior = rawAnterior.ok ? buildDre([...parseBridgeDreLines(rawAnterior.data.linhas ?? []).linhas, ...ca.linhas], { ...salvos, ...ca.mapa }, chart) : null;

@@ -196,6 +196,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       { nome: "Classificar agora", texto: "Aparece quando alguma conta do sistema da clínica ainda não foi ligada ao plano padrão; o valor dela fica fora do resultado até classificar." },
       { nome: "Ver DRE arbitrada e Ver só o lançado", texto: "A arbitrada soma, pelo valor médio, as contas obrigatórias que ainda não foram lançadas no mês; só o lançado mostra apenas o que existe." },
       { nome: "Palavra do analista", texto: "Resumo do mês em texto (lucro, ponto de equilíbrio), escrito a partir dos números da tela. Confira antes de mandar ao cliente." },
+      { nome: "Metas por conta", texto: "Dentro de Metas: escolha uma conta do plano e um valor em R$, para todo mês ou só este. Conta de receita é meta para alcançar; as outras são teto. A conta soma as de baixo dela (4.2 inclui 4.2.01)." },
       { nome: "Indicadores do mês", texto: "Lucro do dono (resultado + pró-labore), custo com gente (repasse médico + pessoal sobre a receita), custo direto e margem EBITDA, com o mês anterior embaixo. Sem receita no mês aparece \"—\"." },
       { nome: "Duas leituras do mesmo mês", texto: "Gerencial (variável × fixo, para decidir) e Contábil (como o contador e o banco leem: lucro bruto, EBITDA, LAIR)." },
       { nome: "Definir metas e Mudar metas", texto: "Metas de faturamento, resultado e teto de gastos, padrão (todo mês) ou só deste mês. Mostra o ponto de equilíbrio e a folga." },

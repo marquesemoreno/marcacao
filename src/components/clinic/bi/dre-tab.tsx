@@ -100,7 +100,7 @@ export async function DreTab({ month, meses, abc, scope, arbitrado = false }: { 
       <IndicadoresMes atual={data.indicadores.atual} anterior={data.indicadores.anterior} anteriorMes={data.indicadores.anteriorMes} />
       <DreTable dre={dre} />
       <DuasLeituras dre={dre} />
-      <MetasDre dados={data.metas} mes={data.month} entidadeId={scope?.entidadeId} />
+      <MetasDre dados={data.metas} mes={data.month} entidadeId={scope?.entidadeId} plano={data.plano.map((c) => ({ codigo: c.codigo, nome: c.nome }))} />
       <Suspense fallback={null}>
         <PresumidoTrimestre month={data.month} entidadeId={scope?.entidadeId} />
       </Suspense>
