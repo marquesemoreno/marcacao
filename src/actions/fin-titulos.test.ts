@@ -333,3 +333,11 @@ describe("cancelar conta a pagar já paga em parte", () => {
     expect(r.titulos.find((t) => t.id === "t2")?.acoes).toContain("cancelar");
   });
 });
+
+describe("mês fechado (trava no banco)", () => {
+  beforeEach(() => prepararSalvar());
+  it("a recusa do gatilho chega à tela com a frase do banco", async () => {
+    tx.finTituloApropriacao.createMany.mockRejectedValue(new Error("ERROR: BLOQUEIO|O mês 11/2026 está fechado. Para mudar algo nele, reabra o mês na Pasta do mês.|"));
+    expect(await salvarTitulo({ ...INPUT, competenciaInicio: "2026-11" })).toEqual({ ok: false, error: "O mês 11/2026 está fechado. Para mudar algo nele, reabra o mês na Pasta do mês." });
+  });
+});

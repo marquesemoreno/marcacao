@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Download, FileSpreadsheet, FolderOpen, Loader2, Package, Trash2, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, FolderOpen, Loader2, Lock, LockOpen, Package, Trash2, Upload } from "lucide-react";
+import { fecharMes, getFechamentoMes, reabrirMes } from "@/actions/fin-fechamento";
 import { exportarMesContador } from "@/actions/fin-exportar-contador";
 import { apagarArquivoPasta, concluirEnvioPasta, getPastaMes, iniciarEnvioPasta, linkArquivoPasta, type PastaMesData } from "@/actions/fin-pasta-mes";
 import { arquivoPasta } from "@/lib/fin/pasta-mes";
@@ -31,6 +32,8 @@ export function PastaMes({ entidadeId }: { entidadeId?: string }) {
   const [dados, setDados] = useState<PastaMesData | null>(null);
   const [enviando, setEnviando] = useState<string | null>(null);
   const [exportando, setExportando] = useState<"planilha" | "pacote" | null>(null);
+  const [fech, setFech] = useState<Awaited<ReturnType<typeof getFechamentoMes>> | null>(null);
+  const [mexendoMes, setMexendoMes] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   const carregar = useCallback(() => getPastaMes(mes, entidadeId).then(setDados).catch(() => setDados({ ok: false, error: "Não deu para abrir a pasta." })), [mes, entidadeId]);
@@ -39,6 +42,28 @@ export function PastaMes({ entidadeId }: { entidadeId?: string }) {
   }, [carregar]);
 
   const competencia = dados?.ok ? dados.competencia : mes;
+  const carregarFech = useCallback(() => (competencia ? getFechamentoMes(competencia, entidadeId).then(setFech).catch(() => setFech(null)) : undefined), [competencia, entidadeId]);
+  useEffect(() => {
+    void carregarFech();
+  }, [carregarFech]);
+
+  /** Fecha (trava) ou reabre o mês escolhido; a trava de fato é do banco. */
+  async function mudarMes(fechar: boolean) {
+    if (!competencia) return;
+    const rot = competencia.split("-").reverse().join("/");
+    let motivo = "";
+    if (fechar && !window.confirm(`Fechar ${rot}? Depois disso nada com data ou competência em ${rot} entra, sai ou muda até alguém reabrir.`)) return;
+    if (!fechar) {
+      motivo = window.prompt(`Por que reabrir ${rot}? (fica no histórico)`) ?? "";
+      if (!motivo.trim()) return;
+    }
+    setMexendoMes(true);
+    const r = fechar ? await fecharMes(competencia, entidadeId) : await reabrirMes(competencia, motivo, entidadeId);
+    setMexendoMes(false);
+    if (!r.ok) return void toast.error(r.error);
+    toast.success(fechar ? `${rot} fechado.` : `${rot} reaberto.`);
+    void carregarFech();
+  }
 
   async function enviar(files: FileList | null) {
     if (!files?.length || !competencia) return;
@@ -142,6 +167,26 @@ export function PastaMes({ entidadeId }: { entidadeId?: string }) {
           )}
         </div>
       </div>
+      {fech?.ok && (
+        <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+          {fech.fechado ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-900">
+              <Lock className="h-3.5 w-3.5" aria-hidden /> Mês fechado{fech.por ? ` por ${fech.por}` : ""}
+              {fech.em ? ` em ${new Date(fech.em).toLocaleDateString("pt-BR", { timeZone: "America/Bahia" })}` : ""}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
+              <LockOpen className="h-3.5 w-3.5" aria-hidden /> Mês aberto
+            </span>
+          )}
+          {fech.podeFechar && (
+            <button type="button" onClick={() => mudarMes(!fech.fechado)} disabled={mexendoMes} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-xs font-semibold disabled:opacity-40 dark:border-slate-700">
+              {mexendoMes && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
+              {fech.fechado ? "Reabrir mês" : "Fechar mês"}
+            </button>
+          )}
+        </div>
+      )}
       {dados?.ok && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-slate-500 dark:text-slate-400">Para o contador:</span>

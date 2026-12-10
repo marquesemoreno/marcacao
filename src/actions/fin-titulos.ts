@@ -42,6 +42,8 @@ function revalidar() {
 /** Erros dos triggers do banco chegam como texto do Postgres. */
 function msgBanco(e: unknown): string | null {
   const m = e instanceof Error ? e.message : "";
+  const bloqueio = /BLOQUEIO\|([^|]+)\|/.exec(m); // mês fechado (gatilho fin_trava_mes)
+  if (bloqueio) return bloqueio[1];
   if (/não fecha/.test(m)) return "O rateio ou a competência não fecham o valor da conta.";
   if (/Conta do rateio inválida/.test(m)) return "Conta do plano inválida no rateio.";
   if (/Centro de custo de outra empresa/.test(m)) return "Centro de custo de outra empresa.";

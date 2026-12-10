@@ -2142,6 +2142,7 @@ model FinEntidade {
   alcada            FinAlcada?
   documentos        FinDocumento[]
   fechamentoArquivos FinFechamentoArquivo[]
+  fechamentos        FinFechamentoMensal[]
   movimentos        FinMovimento[]
   extratos          FinExtratoImportacao[]
   extratoLinhas     FinExtratoLinha[]
@@ -2807,6 +2808,26 @@ model FinFechamentoArquivo {
 
   @@unique([entidadeId, competencia, sha256])
   @@map("fin_fechamento_arquivos")
+}
+
+/// Mês fechado com trava: o banco recusa movimento e parte de conta nele (gatilho fin_trava_mes).
+model FinFechamentoMensal {
+  id             String    @id @default(cuid())
+  entidadeId     String    @map("entidade_id")
+  /// AAAA-MM
+  competencia    String
+  /// FECHADO | REABERTO
+  status         String
+  fechadoPor     String?   @map("fechado_por")
+  fechadoEm      DateTime  @map("fechado_em")
+  reabertoPor    String?   @map("reaberto_por")
+  reabertoEm     DateTime? @map("reaberto_em")
+  reabertoMotivo String?   @map("reaberto_motivo")
+
+  entidade FinEntidade @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+
+  @@unique([entidadeId, competencia])
+  @@map("fin_fechamentos_mensais")
 }
 
 /// Movimento de caixa (B4, §6): o que de fato entrou ou saiu da conta bancária. Só acrescenta:
