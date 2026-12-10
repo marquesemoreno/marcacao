@@ -108,8 +108,10 @@ const ymdOk = (v: unknown): v is string =>
   typeof v === "string" && /^(19|20)\d\d-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) && new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === v;
 const reais = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) : null);
 
-export type GuiaSemLote = { data: string; convenio: string; centavos: number };
-export type ChegouSemGuia = { data: string; convenio: string };
+/** numero = nº da guia (CPS1.CODIGOCPS) / da marcação no sistema da clínica, para a faturista achar. */
+export type GuiaSemLote = { data: string; convenio: string; centavos: number; numero?: number | null };
+export type ChegouSemGuia = { data: string; convenio: string; numero?: number | null };
+const numeroOk = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);
 
 /** Resposta da ponte GET /api/faturamento/convenios (CLIENTES/SANTA CLARA/index.js). Linhas
  * fora do formato são descartadas e contadas; formato errado no todo devolve null. */
@@ -144,16 +146,16 @@ export function parseBridgeConvenios(raw: unknown) {
   }
   const guiasSemLote: GuiaSemLote[] = [];
   for (const g of o.guiasSemLote) {
-    const [data, conv, valor] = Array.isArray(g) ? g : [];
+    const [data, conv, valor, numero] = Array.isArray(g) ? g : [];
     const c = reais(valor);
     if (!ymdOk(data) || c === null || c <= 0) descartadas++;
-    else guiasSemLote.push({ data, convenio: nome(conv), centavos: c });
+    else guiasSemLote.push({ data, convenio: nome(conv), centavos: c, numero: numeroOk(numero) });
   }
   const chegouSemGuia: ChegouSemGuia[] = [];
   for (const m of o.chegouSemGuia) {
-    const [data, conv] = Array.isArray(m) ? m : [];
+    const [data, conv, numero] = Array.isArray(m) ? m : [];
     if (!ymdOk(data)) descartadas++;
-    else chegouSemGuia.push({ data, convenio: nome(conv) });
+    else chegouSemGuia.push({ data, convenio: nome(conv), numero: numeroOk(numero) });
   }
   return { lotes, guiasSemLote, chegouSemGuia, descartadas };
 }
@@ -171,6 +173,9 @@ export type BillingGap = {
   aguardando: number;
   aguardandoCentavos: number;
   chegouSemGuia: number;
+  /** As não enviadas e as chegadas sem guia, da mais antiga para a mais nova. */
+  guias: { data: string; centavos: number; numero: number | null }[];
+  chegadas: { data: string; numero: number | null }[];
 };
 
 /** Conferência de faturamento: guia que não foi para lote e atendimento que não virou guia. */
@@ -178,7 +183,7 @@ export function summarizeBillingGaps(guias: GuiaSemLote[], chegadas: ChegouSemGu
   const by = new Map<string, BillingGap>();
   const get = (convenio: string) => {
     let s = by.get(convenio);
-    if (!s) by.set(convenio, (s = { convenio, naoEnviadas: 0, naoEnviadasCentavos: 0, maisAntiga: null, aguardando: 0, aguardandoCentavos: 0, chegouSemGuia: 0 }));
+    if (!s) by.set(convenio, (s = { convenio, naoEnviadas: 0, naoEnviadasCentavos: 0, maisAntiga: null, aguardando: 0, aguardandoCentavos: 0, chegouSemGuia: 0, guias: [], chegadas: [] }));
     return s;
   };
   for (const g of guias) {
@@ -187,12 +192,22 @@ export function summarizeBillingGaps(guias: GuiaSemLote[], chegadas: ChegouSemGu
       s.naoEnviadas++;
       s.naoEnviadasCentavos += g.centavos;
       if (!s.maisAntiga || g.data < s.maisAntiga) s.maisAntiga = g.data;
+      s.guias.push({ data: g.data, centavos: g.centavos, numero: g.numero ?? null });
     } else {
       s.aguardando++;
       s.aguardandoCentavos += g.centavos;
     }
   }
-  for (const c of chegadas) if (daysBetween(c.data, hoje) > JANELA_GUIA_DIAS) get(c.convenio).chegouSemGuia++;
+  for (const c of chegadas) {
+    if (daysBetween(c.data, hoje) <= JANELA_GUIA_DIAS) continue;
+    const s = get(c.convenio);
+    s.chegouSemGuia++;
+    s.chegadas.push({ data: c.data, numero: c.numero ?? null });
+  }
+  for (const s of by.values()) {
+    s.guias.sort((a, b) => a.data.localeCompare(b.data));
+    s.chegadas.sort((a, b) => a.data.localeCompare(b.data));
+  }
   const convenios = [...by.values()]
     .filter((s) => s.naoEnviadas + s.aguardando + s.chegouSemGuia > 0)
     .sort((a, b) => b.naoEnviadasCentavos - a.naoEnviadasCentavos || b.chegouSemGuia - a.chegouSemGuia);

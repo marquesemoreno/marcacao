@@ -90,8 +90,8 @@ describe("parseBridgeConvenios", () => {
       [11, "3", "2026-08-01", "2026-09-15", 500, 480, 20, "2026-10-20"],
       ["ruim"],
     ],
-    guiasSemLote: [["2026-09-01", "2", 250.1], ["2026-13-01", "2", 1]],
-    chegouSemGuia: [["2026-11-02", "3"]],
+    guiasSemLote: [["2026-09-01", "2", 250.1, 117876], ["2026-13-01", "2", 1], ["2026-09-02", "3", 10]],
+    chegouSemGuia: [["2026-11-02", "3", 5501]],
   };
   it("converte lotes, guias e chegadas, com o nome do convênio e centavos", () => {
     const r = parseBridgeConvenios(raw)!;
@@ -99,8 +99,11 @@ describe("parseBridgeConvenios", () => {
       row({ convenio: "UNIMED", emissao: "2026-10-01", vencimento: "2026-11-15", apresentadoCentavos: 100_050, glosaInformadaCentavos: 0 }),
       row({ convenio: "BRADESCO SAUDE", emissao: "2026-08-01", vencimento: "2026-09-15", apresentadoCentavos: 50_000, recebidoCentavos: 48_000, glosaInformadaCentavos: 2_000, quitadoEm: "2026-10-20" }),
     ]);
-    expect(r.guiasSemLote).toEqual([{ data: "2026-09-01", convenio: "UNIMED", centavos: 25_010 }]);
-    expect(r.chegouSemGuia).toEqual([{ data: "2026-11-02", convenio: "BRADESCO SAUDE" }]);
+    expect(r.guiasSemLote).toEqual([
+      { data: "2026-09-01", convenio: "UNIMED", centavos: 25_010, numero: 117876 },
+      { data: "2026-09-02", convenio: "BRADESCO SAUDE", centavos: 1_000, numero: null },
+    ]);
+    expect(r.chegouSemGuia).toEqual([{ data: "2026-11-02", convenio: "BRADESCO SAUDE", numero: 5501 }]);
     expect(r.descartadas).toBe(2);
   });
   it("formato errado devolve null", () => {
@@ -132,5 +135,24 @@ describe("summarizeBillingGaps", () => {
   it("ordena pelo valor não enviado", () => {
     const r = summarizeBillingGaps([g("2026-01-01", "A", 1), g("2026-01-01", "B", 9)], [], hoje);
     expect(r.convenios.map((c) => c.convenio)).toEqual(["B", "A"]);
+  });
+});
+
+describe("summarizeBillingGaps: lista para a faturista", () => {
+  it("guarda as guias não enviadas e as chegadas sem guia de cada convênio, da mais antiga para a mais nova", () => {
+    const r = summarizeBillingGaps(
+      [
+        { data: "2026-07-01", convenio: "UNIMED", centavos: 100, numero: 2 },
+        { data: "2026-06-01", convenio: "UNIMED", centavos: 50, numero: 1 },
+        { data: "2026-12-01", convenio: "UNIMED", centavos: 10, numero: 3 },
+      ],
+      [{ data: "2026-11-01", convenio: "UNIMED", numero: 9 }],
+      hoje,
+    );
+    expect(r.convenios[0].guias).toEqual([
+      { data: "2026-06-01", centavos: 50, numero: 1 },
+      { data: "2026-07-01", centavos: 100, numero: 2 },
+    ]);
+    expect(r.convenios[0].chegadas).toEqual([{ data: "2026-11-01", numero: 9 }]);
   });
 });

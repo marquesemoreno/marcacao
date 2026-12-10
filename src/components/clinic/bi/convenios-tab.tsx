@@ -1,6 +1,7 @@
 import { getConvenios } from "@/actions/fin-convenios";
 import { formatBRL } from "@/lib/fin/money";
 import { GUIA_NAO_ENVIADA_DIAS } from "@/lib/fin/convenios";
+import { daysBetween } from "@/lib/fin/open-items";
 import { BridgeProblem, biCard as card, brDate, type FinScope } from "./shared";
 
 const brl = (c: number) => (c ? formatBRL(c) : "—");
@@ -125,6 +126,53 @@ export async function ConveniosTab({ scope }: { scope?: FinScope }) {
           </table>
         </div>
         <p className="mt-3 text-xs text-slate-500">SUS pode ser faturado por outro caminho (BPA) e aparecer aqui sem ser esquecimento.</p>
+        {faturamento.convenios.some((c) => c.guias.length + c.chegadas.length > 0) && (
+          <div className="mt-4 space-y-2">
+            <p className="text-sm font-medium">Lista para a faturista</p>
+            {faturamento.convenios
+              .filter((c) => c.guias.length + c.chegadas.length > 0)
+              .map((c) => (
+                <details key={c.convenio} className="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">
+                  <summary className="cursor-pointer text-sm">
+                    {c.convenio} — {c.guias.length} {c.guias.length === 1 ? "guia" : "guias"}
+                    {c.chegadas.length > 0 && ` · ${c.chegadas.length} sem guia`}
+                  </summary>
+                  <table className="mt-2 w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-left text-xs text-slate-500 dark:border-slate-700">
+                        <th className="py-1 pr-3 font-medium">O quê</th>
+                        <th className="py-1 pr-3 font-medium">Data</th>
+                        <th className="py-1 pr-3 font-medium">Nº no sistema</th>
+                        <th className="py-1 pr-3 text-right font-medium">Valor</th>
+                        <th className="py-1 text-right font-medium">Dias</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {c.guias.map((g, i) => (
+                        <tr key={`g${g.numero ?? i}`} className="border-b border-slate-100 dark:border-slate-800">
+                          <td className="py-1 pr-3">Guia sem lote</td>
+                          <td className="py-1 pr-3 tabular-nums">{brDate(g.data)}</td>
+                          <td className="py-1 pr-3 tabular-nums">{g.numero ?? "—"}</td>
+                          <td className="py-1 pr-3 text-right tabular-nums">{formatBRL(g.centavos)}</td>
+                          <td className="py-1 text-right tabular-nums">{daysBetween(g.data, d.hoje)}</td>
+                        </tr>
+                      ))}
+                      {c.chegadas.map((m, i) => (
+                        <tr key={`m${m.numero ?? i}`} className="border-b border-slate-100 dark:border-slate-800">
+                          <td className="py-1 pr-3">Chegou sem guia</td>
+                          <td className="py-1 pr-3 tabular-nums">{brDate(m.data)}</td>
+                          <td className="py-1 pr-3 tabular-nums">{m.numero == null ? "—" : `marcação ${m.numero}`}</td>
+                          <td className="py-1 pr-3 text-right">—</td>
+                          <td className="py-1 text-right tabular-nums">{daysBetween(m.data, d.hoje)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </details>
+              ))}
+            <p className="text-xs text-slate-500">O número é o da guia (ou da marcação) no sistema da clínica. Nome do paciente não sai do sistema da clínica.</p>
+          </div>
+        )}
       </section>
     </div>
   );

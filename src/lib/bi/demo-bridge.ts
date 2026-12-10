@@ -240,9 +240,9 @@ function convenioLots(desde: string, today: string) {
       lotes.push([seq++, id, fechado, venc, total, round2(total - glosa - aMenos), glosa, pagoEm]);
     }
   }
-  const guiasSemLote: [string, string, number][] = [];
-  for (let d = 5; d <= 200; d += 3) if (r() < 0.5) guiasSemLote.push([add(today, -d), MIX[1 + Math.floor(r() * 5)][0], round2(120 + r() * 400)]);
-  const chegouSemGuia: [string, string][] = [[add(today, -20), "2"], [add(today, -33), "4"], [add(today, -3), "2"]];
+  const guiasSemLote: [string, string, number, number][] = [];
+  for (let d = 5; d <= 200; d += 3) if (r() < 0.5) guiasSemLote.push([add(today, -d), MIX[1 + Math.floor(r() * 5)][0], round2(120 + r() * 400), 90_000 + d]);
+  const chegouSemGuia: [string, string, number][] = [[add(today, -20), "2", 4410], [add(today, -33), "4", 4388], [add(today, -3), "2", 4471]];
   return { fonte: "demo", desde, geradoEm: `${today}T12:00:00Z`, convenios: CONVENIOS, lotes, guiasSemLote, chegouSemGuia };
 }
 

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getPortfolioClient } from "@/actions/bpo";
 import { DreTab } from "@/components/clinic/bi/dre-tab";
 import { CruzamentoTab } from "@/components/clinic/bi/cruzamento-tab";
+import { ConveniosTab } from "@/components/clinic/bi/convenios-tab";
 import { PrecificacaoTab } from "@/components/clinic/bi/precificacao-tab";
 import { BalancoTab } from "@/components/clinic/bi/balanco-tab";
 import { FinanceTab } from "@/components/clinic/bi/finance-tab";
@@ -37,7 +38,7 @@ export default async function BpoClientPage({
   const trava = await getTravaGestao(entidadeId).catch(() => null);
 
   // Sem fonte de dados (ex.: filial com CNPJ próprio), só os Cadastros fazem sentido.
-  const abas = cliente.temSistema ? ["dre", "cruzamento", "precificacao", "balanco", "financeiro", "pagar", "conciliacao", "notas", "fiscal", "cadastros", "tarefas"] : ["pagar", "conciliacao", "balanco", "cadastros", "tarefas"];
+  const abas = cliente.temSistema ? ["dre", "cruzamento", "convenios", "precificacao", "balanco", "financeiro", "pagar", "conciliacao", "notas", "fiscal", "cadastros", "tarefas"] : ["pagar", "conciliacao", "balanco", "cadastros", "tarefas"];
   const aba = sp.aba && abas.includes(sp.aba) ? sp.aba : abas[0];
   const basePath = `/bpo/${cliente.id}`;
   const scope = { entidadeId: cliente.id, basePath };
@@ -70,6 +71,7 @@ export default async function BpoClientPage({
           <>
             {tab("dre", "DRE")}
             {tab("cruzamento", "Cruzamento")}
+            {tab("convenios", "Convênios")}
             {tab("precificacao", "Precificação")}
             {tab("financeiro", "Financeiro")}
             {tab("notas", "Notas fiscais")}
@@ -99,6 +101,8 @@ export default async function BpoClientPage({
           <PrecificacaoTab scope={scope} />
         ) : aba === "cruzamento" ? (
           <CruzamentoTab month={sp.mes} scope={scope} />
+        ) : aba === "convenios" ? (
+          <ConveniosTab scope={scope} />
         ) : aba === "fiscal" ? (
           <FiscalTab scope={scope} />
         ) : aba === "notas" ? (
