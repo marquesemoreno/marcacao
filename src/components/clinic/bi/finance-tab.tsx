@@ -3,6 +3,7 @@ import { formatCurrency } from "@/lib/format";
 import { CashOutlook } from "./cash-outlook";
 import { PrazoMedioCard } from "./prazo-medio-card";
 import { EscadaCaixa } from "./escada-caixa";
+import { CaixaDiario } from "./caixa-diario";
 import { BridgeProblem, MonthPicker, basePathOf, biCard as card, brDate, monthLabel, type FinScope } from "./shared";
 
 /** Relatórios › Financeiro: contas a receber e a pagar lidas do sistema da clínica (só leitura). */
@@ -25,6 +26,7 @@ export async function FinanceTab({ month, scope }: { month?: string; scope?: Fin
       <div className="space-y-5">
         {head}
         <EscadaCaixa month={m} entidadeId={scope?.entidadeId} basePath={basePathOf(scope)} />
+        <CaixaDiario month={m} entidadeId={scope?.entidadeId} />
         <BridgeProblem title="Financeiro" reason={finance.reason} />
       </div>
     );
@@ -73,6 +75,7 @@ export async function FinanceTab({ month, scope }: { month?: string; scope?: Fin
         Lançado = títulos emitidos no mês. Recebido/pago = baixas feitas no mês, de títulos de qualquer mês. Por isso os dois não precisam bater.
       </p>
       <EscadaCaixa month={m} entidadeId={scope?.entidadeId} basePath={basePathOf(scope)} recebidoExternoCentavos={Math.round(f.receber.baixado * 100)} />
+      <CaixaDiario month={m} entidadeId={scope?.entidadeId} />
       <CashOutlook entidadeId={scope?.entidadeId} />
       <PrazoMedioCard entidadeId={scope?.entidadeId} />
       {f.planoDeContas.length > 0 && (
