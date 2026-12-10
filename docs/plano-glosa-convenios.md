@@ -79,7 +79,8 @@ Tabela `FECHAMENTO` (banco FATURA), um lote por convênio:
 1. ✅ **Regra pura com TDD** (`src/lib/fin/convenios.ts`): idade por convênio com prazo do contrato; glosa informada × pago a menos; montagem das duas goteiras.
 2. ⏸ **Fonte Financeiro do Conecta** (suspensa, ver Achado) + tela Financeiro › Convênios + goteiras no Caminho do dinheiro. Conferir na demo.
 3. ✅ **Ponte Santa Clara (10/12):** `GET /api/faturamento/convenios?desde=AAAA-MM-DD` no `CLIENTES/SANTA CLARA/index.js`, só leitura e só números: `lotes` [lote, convênio, fechado em, vencimento, apresentado, recebido, glosa, recebido em], `guiasSemLote` [data, convênio, valor] e `chegouSemGuia` [data, convênio], mais o mapa de convênios. SQL testado no backup de 09/12 (~6 s cada consulta, rodam em paralelo). **Falta instalar no PC da clínica** (copiar o `index.js`, `pm2 restart`). Depois: o lado do Conecta (tela por convênio + goteiras) lendo esse endpoint.
-4. **Conferência de faturamento:** lista "Guias fora de lote" (por convênio, idade em dias desde o atendimento, valor) e "Atendeu e não tem guia" (só com chegada registrada). Goteira "Guia não enviada" no Caminho do dinheiro. Mesma ponte, endpoint só de leitura.
+4. ✅ **Lado do Conecta (10/12, 13f7568):** Financeiro › Convênios (atraso por faixa, glosa, pago a menos, guias sem lote há +45 dias, chegou sem guia) e 3 goteiras no Caminho do dinheiro (atraso +30 dias, guia não enviada, glosa do mês). Conferido na demo em produção. Com dado real só depois da ponte instalada.
+   **Conferência de faturamento (planejado):** lista "Guias fora de lote" (por convênio, idade em dias desde o atendimento, valor) e "Atendeu e não tem guia" (só com chegada registrada). Goteira "Guia não enviada" no Caminho do dinheiro. Mesma ponte, endpoint só de leitura.
 5. **Revisão + memória + Obsidian.**
 
 ## Fora desta entrega
