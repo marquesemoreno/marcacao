@@ -211,6 +211,23 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
     ],
   },
 
+  convenios: {
+    resumo:
+      "Mostra, convênio a convênio, o dinheiro que deveria ter entrado e não entrou: lote vencido sem pagamento, glosa e guia que nunca foi para um lote.",
+    itens: [
+      { nome: "Atrasado", texto: "Saldo dos lotes vencidos e não pagos, por idade: 1–30, 31–60, 61–90 e mais de 90 dias depois do vencimento." },
+      { nome: "Glosa e pago a menos", texto: "Nos lotes já pagos: a glosa que a clínica lançou e o que veio a menos sem glosa lançada (provável glosa)." },
+      { nome: "Guias não enviadas", texto: "Guias de convênio com valor que estão sem lote há mais de 45 dias. As mais novas aparecem como aguardando o fechamento." },
+      { nome: "Chegou e ficou sem guia", texto: "Paciente de convênio com a chegada registrada e nenhuma guia dele de 3 dias antes a 7 depois." },
+    ],
+    regras: [
+      "O atraso conta do vencimento do lote no sistema da clínica; o prazo do contrato não está cadastrado lá.",
+      "Lê os últimos 2 anos de lotes. Lote antigo sem pagamento pode ser dívida real ou pagamento que não foi baixado no lote: confira com a faturista.",
+      "SUS pode ser faturado por outro caminho (BPA) e aparecer como guia sem lote.",
+      "Chegou sem guia só aparece quando a recepção registra a chegada.",
+    ],
+  },
+
   precificacao: {
     resumo:
       "Quanto sobra de cada procedimento, em cada tabela (particular ou convênio), depois de impostos, repasse, insumos e o custo do tempo de sala, e o menor preço que dá a margem-alvo.",

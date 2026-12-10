@@ -199,3 +199,28 @@ describe("financeiro com dado faltando", () => {
     expect(e.naoMedido).toContain("Notas fiscais do mês não lançadas");
   });
 });
+
+describe("financeiro: convênios pela ponte", () => {
+  const convenios = { atrasado30Centavos: 800_000, naoEnviadas: 7, naoEnviadasCentavos: 210_000, perdaNoMesCentavos: 45_000 };
+  it("três goteiras em R$ real e glosa deixa de ser 'não medido'", () => {
+    const e = stage(buildMoneyFunnel({ ...full, convenios }), "financeiro");
+    expect(e.goteiras.map((g) => [g.key, g.valorCentavos, g.estimativa, g.quantidade])).toEqual([
+      ["nao_recebido", 1_000_000, false, null],
+      ["convenio_atrasado", 800_000, false, null],
+      ["guia_nao_enviada", 210_000, false, 7],
+      ["glosa_mes", 45_000, false, null],
+    ]);
+    expect(e.goteiras.find((g) => g.key === "guia_nao_enviada")!.acaoHref).toBe("/clinic/financeiro?aba=convenios");
+    expect(e.naoMedido).not.toContain("Glosa dos convênios");
+  });
+  it("sem o resto do Financeiro, a etapa aparece só com as goteiras dos convênios", () => {
+    const e = stage(buildMoneyFunnel({ ...full, financeiro: null, convenios }), "financeiro");
+    expect(e.estado).toBe("ok");
+    expect(e.passos).toEqual([]);
+    expect(e.goteiras.map((g) => g.key)).toEqual(["convenio_atrasado", "guia_nao_enviada", "glosa_mes"]);
+  });
+  it("valor zero não vira goteira", () => {
+    const e = stage(buildMoneyFunnel({ ...full, financeiro: null, convenios: { atrasado30Centavos: 0, naoEnviadas: 0, naoEnviadasCentavos: 0, perdaNoMesCentavos: 0 } }), "financeiro");
+    expect(e.goteiras).toEqual([]);
+  });
+});

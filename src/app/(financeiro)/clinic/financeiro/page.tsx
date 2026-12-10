@@ -10,6 +10,7 @@ import { ContasPagarTab } from "@/components/clinic/bi/contas-pagar-tab";
 import { FinanceTab } from "@/components/clinic/bi/finance-tab";
 import { DreTab } from "@/components/clinic/bi/dre-tab";
 import { CruzamentoTab } from "@/components/clinic/bi/cruzamento-tab";
+import { ConveniosTab } from "@/components/clinic/bi/convenios-tab";
 import { PrecificacaoTab } from "@/components/clinic/bi/precificacao-tab";
 import { BalancoTab } from "@/components/clinic/bi/balanco-tab";
 import { FiscalNotas } from "@/components/clinic/bi/fiscal-notas";
@@ -32,6 +33,7 @@ const TEXTOS: Record<SecaoFin, { titulo: string; subtitulo: string; carregando: 
   fluxo: { titulo: "Fluxo de caixa", subtitulo: "Entradas e saídas do mês, lidas do sistema da clínica.", carregando: "Lendo o sistema da clínica…" },
   dre: { titulo: "DRE", subtitulo: "Resultado do mês pelo plano de contas padrão.", carregando: "Montando a DRE…" },
   cruzamento: { titulo: "Cruzamento", subtitulo: "Faturado no sistema da clínica × nota emitida × dinheiro que entrou.", carregando: "Cruzando faturamento, notas e banco…" },
+  convenios: { titulo: "Convênios", subtitulo: "Lote atrasado, glosa e guia que não foi enviada, lidos do sistema da clínica.", carregando: "Lendo os lotes de convênio…" },
   precificacao: { titulo: "Precificação", subtitulo: "Quanto sobra de cada procedimento, por tabela, depois de impostos, repasse, insumos e sala.", carregando: "Calculando os preços…" },
   balanco: { titulo: "Balanço", subtitulo: "O que a empresa tem e o que deve hoje, com o imobilizado depreciado.", carregando: "Montando o balanço…" },
   notas: { titulo: "Notas fiscais", subtitulo: "Notas emitidas, lidas do XML e conferidas nota a nota.", carregando: "Lendo as notas…" },
@@ -78,6 +80,8 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
             <DreTab month={sp.mes} meses={sp.meses} arbitrado={sp.arbitrado === "1"} />
           ) : secao === "cruzamento" ? (
             <CruzamentoTab month={sp.mes} />
+          ) : secao === "convenios" ? (
+            <ConveniosTab />
           ) : secao === "precificacao" ? (
             <PrecificacaoTab />
           ) : secao === "balanco" ? (

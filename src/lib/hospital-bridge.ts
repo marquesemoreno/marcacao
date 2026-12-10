@@ -658,3 +658,9 @@ export function fetchBridgeBiBilling(clinicId: string, inicio: string, fim: stri
   const q = new URLSearchParams({ inicio, fim, tendenciaDesde });
   return fetchOwnerEndpoint<BridgeBiBilling>(clinicId, `/api/bi/faturamento?${q}`);
 }
+
+/** Glosa, atraso e guia não enviada (10/12/2026): lotes de convênio, guias sem lote e chegada sem
+ * guia. Linhas cruas; quem valida e calcula é src/lib/fin/convenios.ts. */
+export function fetchBridgeConvenioLots(clinicId: string, desde: string) {
+  return fetchOwnerEndpoint<unknown>(clinicId, `/api/faturamento/convenios?${new URLSearchParams({ desde })}`);
+}

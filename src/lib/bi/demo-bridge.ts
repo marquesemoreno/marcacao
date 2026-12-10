@@ -214,6 +214,38 @@ function stock(today: string): BridgeStockSummary {
   };
 }
 
+/** Convênios: um lote por convênio por mês, vence 45 dias depois e é pago ~30 dias após o
+ * vencimento, com glosa às vezes; Bradesco com 3 lotes antigos sem pagamento; guias sem lote
+ * recentes (aguardando) e antigas (não enviadas). Só números, como a ponte. */
+function convenioLots(desde: string, today: string) {
+  const r = rng(`convenios:${today}`);
+  const add = (ymd: string, d: number) => fmt(new Date(parse(ymd).getTime() + d * DAY));
+  const lotes: [number, string, string, string, number, number, number, string | null][] = [];
+  const t = parse(today);
+  let seq = 1000;
+  for (let k = 24; k >= 1; k--) {
+    const fechado = fmt(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - k + 1, 3, 12)));
+    if (fechado < desde || fechado > today) continue;
+    for (const [id, , base] of MIX.slice(1)) {
+      const total = round2(base * (40 + r() * 30));
+      const venc = add(fechado, 45);
+      const pagoEm = add(venc, 20 + Math.floor(r() * 25));
+      const calote = id === "3" && k >= 8 && k <= 10;
+      if (pagoEm > today || calote) {
+        lotes.push([seq++, id, fechado, venc, total, 0, 0, null]);
+        continue;
+      }
+      const glosa = r() < 0.3 ? round2(total * (0.02 + r() * 0.06)) : 0;
+      const aMenos = r() < 0.08 ? round2(total * 0.03) : 0;
+      lotes.push([seq++, id, fechado, venc, total, round2(total - glosa - aMenos), glosa, pagoEm]);
+    }
+  }
+  const guiasSemLote: [string, string, number][] = [];
+  for (let d = 5; d <= 200; d += 3) if (r() < 0.5) guiasSemLote.push([add(today, -d), MIX[1 + Math.floor(r() * 5)][0], round2(120 + r() * 400)]);
+  const chegouSemGuia: [string, string][] = [[add(today, -20), "2"], [add(today, -33), "4"], [add(today, -3), "2"]];
+  return { fonte: "demo", desde, geradoEm: `${today}T12:00:00Z`, convenios: CONVENIOS, lotes, guiasSemLote, chegouSemGuia };
+}
+
 /** Resposta fictícia para um caminho da ponte; null = caminho sem modo demo. */
 export function demoBridgeResponse(path: string, today: string): unknown | null {
   const url = new URL(path, "http://demo.invalid");
@@ -225,5 +257,6 @@ export function demoBridgeResponse(path: string, today: string): unknown | null 
   if (url.pathname === "/api/financeiro/abertos" && ymd.test(q("desde")) && ymd.test(q("ate"))) return openItems(q("desde"), q("ate"), today);
   if (url.pathname === "/api/financeiro/dre" && ymd.test(q("inicio")) && ymd.test(q("fim"))) return dreLines(q("inicio"), q("fim"), today);
   if (url.pathname === "/api/estoque/resumo") return stock(today);
+  if (url.pathname === "/api/faturamento/convenios" && ymd.test(q("desde"))) return convenioLots(q("desde"), today);
   return null;
 }

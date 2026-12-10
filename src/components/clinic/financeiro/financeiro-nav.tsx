@@ -9,6 +9,7 @@ import {
   FileText,
   GitCompareArrows,
   HandCoins,
+  Hourglass,
   Home,
   Inbox,
   Landmark,
@@ -51,6 +52,7 @@ function grupos(contadores?: ContadoresFin): { label: string; itens: Item[] }[] 
       itens: [
         { key: "dre", label: "DRE", icon: LineChart, href: `${FIN_BASE}?aba=dre` },
         { key: "cruzamento", label: "Cruzamento", icon: GitCompareArrows, href: `${FIN_BASE}?aba=cruzamento` },
+        { key: "convenios", label: "Convênios", icon: Hourglass, href: `${FIN_BASE}?aba=convenios` },
         { key: "precificacao", label: "Precificação", icon: Calculator, href: `${FIN_BASE}?aba=precificacao` },
         { key: "balanco", label: "Balanço", icon: BookOpenCheck, href: `${FIN_BASE}?aba=balanco` },
       ],

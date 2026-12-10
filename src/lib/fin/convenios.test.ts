@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convenioDueDate, summarizeConvenios, type ConvenioReceivable } from "./convenios";
+import { convenioDueDate, parseBridgeConvenios, summarizeBillingGaps, summarizeConvenios, type ConvenioReceivable } from "./convenios";
 
 const row = (o: Partial<ConvenioReceivable> = {}): ConvenioReceivable => ({
   convenio: "Unimed",
@@ -79,5 +79,58 @@ describe("summarizeConvenios", () => {
       convenios: [],
       totais: { apresentadoCentavos: 0, recebidoCentavos: 0, atrasadoCentavos: 0, perdaNoPeriodoCentavos: 0 },
     });
+  });
+});
+
+describe("parseBridgeConvenios", () => {
+  const raw = {
+    convenios: { "2": "UNIMED ", "3": "BRADESCO SAUDE" },
+    lotes: [
+      [10, "2", "2026-10-01", "2026-11-15", 1000.5, 0, 0, null],
+      [11, "3", "2026-08-01", "2026-09-15", 500, 480, 20, "2026-10-20"],
+      ["ruim"],
+    ],
+    guiasSemLote: [["2026-09-01", "2", 250.1], ["2026-13-01", "2", 1]],
+    chegouSemGuia: [["2026-11-02", "3"]],
+  };
+  it("converte lotes, guias e chegadas, com o nome do convênio e centavos", () => {
+    const r = parseBridgeConvenios(raw)!;
+    expect(r.lotes).toEqual([
+      row({ convenio: "UNIMED", emissao: "2026-10-01", vencimento: "2026-11-15", apresentadoCentavos: 100_050, glosaInformadaCentavos: 0 }),
+      row({ convenio: "BRADESCO SAUDE", emissao: "2026-08-01", vencimento: "2026-09-15", apresentadoCentavos: 50_000, recebidoCentavos: 48_000, glosaInformadaCentavos: 2_000, quitadoEm: "2026-10-20" }),
+    ]);
+    expect(r.guiasSemLote).toEqual([{ data: "2026-09-01", convenio: "UNIMED", centavos: 25_010 }]);
+    expect(r.chegouSemGuia).toEqual([{ data: "2026-11-02", convenio: "BRADESCO SAUDE" }]);
+    expect(r.descartadas).toBe(2);
+  });
+  it("formato errado devolve null", () => {
+    expect(parseBridgeConvenios({ lotes: "x" })).toBeNull();
+    expect(parseBridgeConvenios(null)).toBeNull();
+  });
+});
+
+describe("summarizeBillingGaps", () => {
+  const g = (data: string, convenio = "UNIMED", centavos = 10_000) => ({ data, convenio, centavos });
+  it("guia sem lote há mais de 45 dias é provável não enviada; até 45 aguarda o fechamento", () => {
+    const r = summarizeBillingGaps([g("2026-10-25"), g("2026-10-24"), g("2026-06-01", "UNIMED", 5_000)], [], hoje);
+    expect(r.convenios[0]).toMatchObject({
+      convenio: "UNIMED",
+      naoEnviadas: 2,
+      naoEnviadasCentavos: 15_000,
+      maisAntiga: "2026-06-01",
+      aguardando: 1,
+      aguardandoCentavos: 10_000,
+      chegouSemGuia: 0,
+    });
+    expect(r.totais).toMatchObject({ naoEnviadas: 2, naoEnviadasCentavos: 15_000, chegouSemGuia: 0 });
+  });
+  it("chegou sem guia só conta depois da janela de 7 dias", () => {
+    const r = summarizeBillingGaps([], [{ data: "2026-12-01", convenio: "CASSI" }, { data: "2026-12-02", convenio: "CASSI" }], hoje);
+    expect(r.convenios).toEqual([expect.objectContaining({ convenio: "CASSI", chegouSemGuia: 1 })]);
+    expect(r.totais.chegouSemGuia).toBe(1);
+  });
+  it("ordena pelo valor não enviado", () => {
+    const r = summarizeBillingGaps([g("2026-01-01", "A", 1), g("2026-01-01", "B", 9)], [], hoje);
+    expect(r.convenios.map((c) => c.convenio)).toEqual(["B", "A"]);
   });
 });

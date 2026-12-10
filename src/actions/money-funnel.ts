@@ -10,6 +10,7 @@ import { getOwnerDre } from "@/actions/fin-dre";
 import { buildMoneyFunnel, countAgendaForFunnel, funnelMonthRange, type FunnelPeriod } from "@/lib/money-funnel";
 import { countClinicalFunnel, visitKindFromProcedure, type IndicationStatus } from "@/lib/clinical-indication";
 import { autoCloseRealizedIndications } from "@/lib/clinical-indication-server";
+import { loadConvenios } from "@/lib/fin/convenios-server";
 
 /** Relatórios › Caminho do dinheiro. Só gestão. Cada fonte falha sozinha (vira "sem dado"
  * só naquela etapa). Financeiro e Resultado só para quem já usa o módulo Financeiro: o
@@ -35,7 +36,7 @@ export async function getMoneyFunnel(period: FunnelPeriod) {
   };
 
   const usaFinanceiro = !!(await prisma.finEntidade.findUnique({ where: { clinicId }, select: { id: true } }).catch(() => null));
-  const [clinic, chat, agenda, spends, cruz, dre, ind] = await Promise.allSettled([
+  const [clinic, chat, agenda, spends, cruz, dre, ind, conv] = await Promise.allSettled([
     prisma.clinic.findUnique({ where: { id: clinicId }, select: { defaultTicket: true } }),
     getClinicChatReport(period),
     loadAgenda(clinicId, range.from, range.to),
@@ -43,6 +44,8 @@ export async function getMoneyFunnel(period: FunnelPeriod) {
     usaFinanceiro ? getCruzamento(range.month) : Promise.resolve(null),
     usaFinanceiro ? getOwnerDre(range.month) : Promise.resolve(null),
     indicacoes(),
+    // Só leitura da ponte: não cria entidade financeira, então vale mesmo para quem não usa o módulo.
+    loadConvenios(clinicId, today, { from: range.from, to: range.to }),
   ]);
   const ok = <T,>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : null);
   const sp = ok(spends);
@@ -55,6 +58,7 @@ export async function getMoneyFunnel(period: FunnelPeriod) {
   const c = chat.status === "fulfilled" ? chat.value : null;
   const ag = agenda.status === "fulfilled" ? agenda.value : null;
   const ix = ok(ind);
+  const cv = ok(conv);
   // Consulta atendida = marcada Atendido na Agenda, que não é exame/procedimento.
   const consultasAtendidas = (ag?.items ?? []).filter((i) => i.status === "COMPLETED" && visitKindFromProcedure(i.procedure) !== "EXAME").length;
   const clinico = ix && countClinicalFunnel({ consultasAtendidas, today, indications: ix.mes });
@@ -88,6 +92,15 @@ export async function getMoneyFunnel(period: FunnelPeriod) {
           recebidoCentavos: cz.temExtrato ? cz.totais.recebidoCentavos : null,
         }
       : null,
+    convenios:
+      cv?.status === "ok"
+        ? {
+            atrasado30Centavos: cv.lotes.convenios.reduce((t, c) => t + c.faixas.slice(1).reduce((u, f) => u + f.centavos, 0), 0),
+            naoEnviadas: cv.faturamento.totais.naoEnviadas,
+            naoEnviadasCentavos: cv.faturamento.totais.naoEnviadasCentavos,
+            perdaNoMesCentavos: cv.lotes.totais.perdaNoPeriodoCentavos,
+          }
+        : null,
     // DRE sem nada classificado dá tudo zero: isso é "sem dado", não resultado zero.
     resultado: dr?.ok && (receita !== 0 || resultado !== 0) ? { receitaCentavos: receita, resultadoCentavos: resultado } : null,
   });

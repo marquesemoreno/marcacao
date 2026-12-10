@@ -102,3 +102,106 @@ export function summarizeConvenios(rows: ConvenioReceivable[], hoje: string, per
     totais: { apresentadoCentavos: sum("apresentadoCentavos"), recebidoCentavos: sum("recebidoCentavos"), atrasadoCentavos: sum("atrasadoCentavos"), perdaNoPeriodoCentavos },
   };
 }
+
+/** Data "AAAA-MM-DD" que existe de verdade (descarta 2026-13-01 e datas como 8025 do sistema). */
+const ymdOk = (v: unknown): v is string =>
+  typeof v === "string" && /^(19|20)\d\d-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) && new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === v;
+const reais = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) : null);
+
+export type GuiaSemLote = { data: string; convenio: string; centavos: number };
+export type ChegouSemGuia = { data: string; convenio: string };
+
+/** Resposta da ponte GET /api/faturamento/convenios (CLIENTES/SANTA CLARA/index.js). Linhas
+ * fora do formato são descartadas e contadas; formato errado no todo devolve null. */
+export function parseBridgeConvenios(raw: unknown) {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (!Array.isArray(o.lotes) || !Array.isArray(o.guiasSemLote) || !Array.isArray(o.chegouSemGuia)) return null;
+  const nomes = (o.convenios && typeof o.convenios === "object" ? o.convenios : {}) as Record<string, unknown>;
+  const nome = (id: unknown) => {
+    const n = nomes[String(id)];
+    return typeof n === "string" && n.trim() ? n.trim() : `Convênio ${String(id)}`;
+  };
+  let descartadas = 0;
+  const lotes: ConvenioReceivable[] = [];
+  for (const l of o.lotes) {
+    const [, conv, fechado, venc, total, recebido, glosa, recebidoEm] = Array.isArray(l) ? l : [];
+    const ap = reais(total);
+    if (!ymdOk(fechado) || !ymdOk(venc) || ap === null || ap <= 0) {
+      descartadas++;
+      continue;
+    }
+    lotes.push({
+      convenio: nome(conv),
+      emissao: fechado,
+      vencimento: venc,
+      prazoDias: null,
+      apresentadoCentavos: ap,
+      recebidoCentavos: reais(recebido) ?? 0,
+      quitadoEm: ymdOk(recebidoEm) ? recebidoEm : null,
+      glosaInformadaCentavos: reais(glosa),
+    });
+  }
+  const guiasSemLote: GuiaSemLote[] = [];
+  for (const g of o.guiasSemLote) {
+    const [data, conv, valor] = Array.isArray(g) ? g : [];
+    const c = reais(valor);
+    if (!ymdOk(data) || c === null || c <= 0) descartadas++;
+    else guiasSemLote.push({ data, convenio: nome(conv), centavos: c });
+  }
+  const chegouSemGuia: ChegouSemGuia[] = [];
+  for (const m of o.chegouSemGuia) {
+    const [data, conv] = Array.isArray(m) ? m : [];
+    if (!ymdOk(data)) descartadas++;
+    else chegouSemGuia.push({ data, convenio: nome(conv) });
+  }
+  return { lotes, guiasSemLote, chegouSemGuia, descartadas };
+}
+
+/** Guia sem lote há mais que isso = provável não enviada (os lotes fecham por mês). */
+export const GUIA_NAO_ENVIADA_DIAS = 45;
+/** A ponte procura a guia até 7 dias depois da chegada; antes disso ainda pode aparecer. */
+const JANELA_GUIA_DIAS = 7;
+
+export type BillingGap = {
+  convenio: string;
+  naoEnviadas: number;
+  naoEnviadasCentavos: number;
+  maisAntiga: string | null;
+  aguardando: number;
+  aguardandoCentavos: number;
+  chegouSemGuia: number;
+};
+
+/** Conferência de faturamento: guia que não foi para lote e atendimento que não virou guia. */
+export function summarizeBillingGaps(guias: GuiaSemLote[], chegadas: ChegouSemGuia[], hoje: string) {
+  const by = new Map<string, BillingGap>();
+  const get = (convenio: string) => {
+    let s = by.get(convenio);
+    if (!s) by.set(convenio, (s = { convenio, naoEnviadas: 0, naoEnviadasCentavos: 0, maisAntiga: null, aguardando: 0, aguardandoCentavos: 0, chegouSemGuia: 0 }));
+    return s;
+  };
+  for (const g of guias) {
+    const s = get(g.convenio);
+    if (daysBetween(g.data, hoje) > GUIA_NAO_ENVIADA_DIAS) {
+      s.naoEnviadas++;
+      s.naoEnviadasCentavos += g.centavos;
+      if (!s.maisAntiga || g.data < s.maisAntiga) s.maisAntiga = g.data;
+    } else {
+      s.aguardando++;
+      s.aguardandoCentavos += g.centavos;
+    }
+  }
+  for (const c of chegadas) if (daysBetween(c.data, hoje) > JANELA_GUIA_DIAS) get(c.convenio).chegouSemGuia++;
+  const convenios = [...by.values()]
+    .filter((s) => s.naoEnviadas + s.aguardando + s.chegouSemGuia > 0)
+    .sort((a, b) => b.naoEnviadasCentavos - a.naoEnviadasCentavos || b.chegouSemGuia - a.chegouSemGuia);
+  return {
+    convenios,
+    totais: {
+      naoEnviadas: convenios.reduce((t, c) => t + c.naoEnviadas, 0),
+      naoEnviadasCentavos: convenios.reduce((t, c) => t + c.naoEnviadasCentavos, 0),
+      chegouSemGuia: convenios.reduce((t, c) => t + c.chegouSemGuia, 0),
+    },
+  };
+}

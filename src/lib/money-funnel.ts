@@ -20,6 +20,9 @@ export type MoneyFunnelInput = {
   } | null;
   /** notas/recebido null = não lançado no Financeiro (sem nota ou sem extrato no mês) — não é zero. */
   financeiro: { faturadoCentavos: number; notasCentavos: number | null; recebidoCentavos: number | null } | null;
+  /** Lotes e guias de convênio pela ponte (src/lib/fin/convenios.ts). Ausente/null = não medido.
+   * Atraso e guias não enviadas são o estoque de hoje; a glosa é a do mês. */
+  convenios?: { atrasado30Centavos: number; naoEnviadas: number; naoEnviadasCentavos: number; perdaNoMesCentavos: number } | null;
   /** Da DRE do mês. */
   resultado: { receitaCentavos: number; resultadoCentavos: number } | null;
 };
@@ -91,6 +94,19 @@ function estimada(
   ];
 }
 
+function goteirasConvenio(cv: MoneyFunnelInput["convenios"]): Goteira[] {
+  if (!cv) return [];
+  const g = (key: string, label: string, valorCentavos: number, quantidade: number | null = null): Goteira[] =>
+    valorCentavos > 0
+      ? [{ key, etapa: "financeiro", label, quantidade, valorCentavos, estimativa: false, conta: quantidade ? `${quantidade} guias sem lote há mais de 45 dias` : null, acaoHref: "/clinic/financeiro?aba=convenios", acaoLabel: "Abrir Convênios" }]
+      : [];
+  return [
+    ...g("convenio_atrasado", "Convênio atrasado há mais de 30 dias (hoje)", cv.atrasado30Centavos),
+    ...g("guia_nao_enviada", "Guia de convênio que não foi enviada (hoje)", cv.naoEnviadasCentavos, cv.naoEnviadas),
+    ...g("glosa_mes", "Glosa e pago a menos no mês", cv.perdaNoMesCentavos),
+  ];
+}
+
 export function buildMoneyFunnel(i: MoneyFunnelInput) {
   const t = i.ticketCentavos;
   const etapa = (key: EtapaKey, temDado: boolean, corpo: () => Partial<Pick<Etapa, "passos" | "indicadores" | "goteiras" | "naoMedido">>): Etapa => ({
@@ -110,6 +126,7 @@ export function buildMoneyFunnel(i: MoneyFunnelInput) {
   const c = i.consultorio;
   const f = i.financeiro;
   const r = i.resultado;
+  const cv = i.convenios ?? null;
 
   const etapas: Etapa[] = [
     etapa("marketing", !!m, () => ({
@@ -186,7 +203,9 @@ export function buildMoneyFunnel(i: MoneyFunnelInput) {
             : [],
       };
     }),
-    etapa("financeiro", !!f, () => {
+    etapa("financeiro", !!f || !!cv, () => {
+      const conv = goteirasConvenio(cv);
+      if (!f) return { naoMedido: [], goteiras: conv };
       const rec = f!.recebidoCentavos;
       const naoRecebido = rec === null ? 0 : f!.faturadoCentavos - rec;
       const itens: [string, number][] = [["Faturado", f!.faturadoCentavos]];
@@ -197,7 +216,7 @@ export function buildMoneyFunnel(i: MoneyFunnelInput) {
         naoMedido: [
           ...(f!.notasCentavos === null ? ["Notas fiscais do mês não lançadas"] : []),
           ...(rec === null ? ["Entrada no banco: extrato do mês não importado"] : []),
-          ...(NAO_MEDIDO.financeiro ?? []),
+          ...(cv ? [] : (NAO_MEDIDO.financeiro ?? [])),
         ],
         goteiras:
           rec !== null && naoRecebido > 0
@@ -213,8 +232,9 @@ export function buildMoneyFunnel(i: MoneyFunnelInput) {
                   acaoHref: "/clinic/financeiro?aba=cruzamento",
                   acaoLabel: "Abrir o Cruzamento",
                 },
+                ...conv,
               ]
-            : [],
+            : conv,
       };
     }),
     etapa("resultado", !!r, () => ({
