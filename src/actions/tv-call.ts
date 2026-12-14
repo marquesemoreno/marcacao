@@ -74,6 +74,15 @@ export async function revokeTvLink(id: string) {
   return { success: true as const };
 }
 
+/** Link perdido: desliga o antigo e gera outro com o mesmo nome e tipo. */
+export async function rotateTvLink(id: string): Promise<{ id: string; url: string }> {
+  const { clinicId } = await requireClinicPermission("tv");
+  const old = await prisma.tvDisplay.findFirst({ where: { id, clinicId, revokedAt: null } });
+  if (!old) throw new Error("Link não encontrado — recarregue a página.");
+  await prisma.tvDisplay.update({ where: { id }, data: { revokedAt: new Date() } });
+  return createTvLink(old.name, old.kind === "TOTEM" || old.kind === "QR" ? old.kind : "TV");
+}
+
 /** Salas fixas pra quem chama (recepção/médico) mostrar a sugestão e trocar na hora. */
 export async function getDoctorRooms(): Promise<{ doctor: string; room: string }[]> {
   const { clinicId } = await requireClinicPermission("chamar");

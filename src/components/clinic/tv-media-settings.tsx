@@ -20,6 +20,7 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
   const [ytUrl, setYtUrl] = useState("");
   const [ytTitle, setYtTitle] = useState("");
   const [spUrl, setSpUrl] = useState("");
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -116,9 +117,25 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
                 <input type="checkbox" checked={m.active} onChange={(e) => act(() => updateTvMedia(m.id, { active: e.target.checked }))} className="size-4 accent-emerald-600" />
                 Ativo
               </label>
-              <button type="button" disabled={pending} onClick={() => act(() => deleteTvMedia(m.id), "Removido")} className="inline-flex size-8 items-center justify-center rounded-md text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40" aria-label={`Remover ${m.title}`}>
-                <Trash2 className="h-4 w-4" />
-              </button>
+              {confirmDel === m.id ? (
+                <span className="inline-flex items-center gap-1 text-xs">
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => act(async () => { await deleteTvMedia(m.id); setConfirmDel(null); }, "Removido")}
+                    className="inline-flex h-8 items-center rounded-md bg-rose-700 px-2 font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+                  >
+                    Remover
+                  </button>
+                  <button type="button" onClick={() => setConfirmDel(null)} className="inline-flex h-8 items-center rounded-md px-2 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">
+                    Cancelar
+                  </button>
+                </span>
+              ) : (
+                <button type="button" disabled={pending} onClick={() => setConfirmDel(m.id)} className="inline-flex size-8 items-center justify-center rounded-md text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40" aria-label={`Remover ${m.title}`}>
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
             </li>
           );
         })}
@@ -164,8 +181,8 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
             <input type="checkbox" checked={music.active} onChange={(e) => act(() => updateTvMedia(music.id, { active: e.target.checked }))} className="size-4 accent-emerald-600" />
             Ativa
           </label>
-          <button type="button" onClick={() => act(() => deleteTvMedia(music.id), "Música removida")} className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40">
-            <Trash2 className="h-3.5 w-3.5" aria-hidden /> Remover
+          <button type="button" onClick={() => (confirmDel === music.id ? act(async () => { await deleteTvMedia(music.id); setConfirmDel(null); }, "Música removida") : setConfirmDel(music.id))} className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40">
+            <Trash2 className="h-3.5 w-3.5" aria-hidden /> {confirmDel === music.id ? "Confirmar remoção" : "Remover"}
           </button>
         </div>
       ) : (

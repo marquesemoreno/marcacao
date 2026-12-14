@@ -1,16 +1,17 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Copy, Loader2, MonitorPlay, QrCode, Ticket, Trash2 } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { Copy, ExternalLink, Loader2, MonitorPlay, QrCode, RefreshCw, Ticket, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { createTvLink, revokeTvLink, saveDoctorRoom } from "@/actions/tv-call";
+import { createTvLink, revokeTvLink, rotateTvLink, saveDoctorRoom } from "@/actions/tv-call";
 import { doctorKey } from "@/lib/tv-call";
 import { toTitleCase } from "@/lib/agenda-ui";
 import { QRCodeSVG } from "qrcode.react";
 
 /** QR Code pra imprimir e colar na recepção: o paciente avisa que chegou / pega senha pelo celular. */
-function ArrivalQr({ url }: { url: string }) {
+function ArrivalQr({ url, onPrint }: { url: string; onPrint: () => void }) {
   const print = () => {
+    onPrint();
     const svg = document.getElementById("arrival-qr")?.outerHTML ?? "";
     const w = window.open("", "_blank", "width=600,height=800");
     if (!w) return;
@@ -49,9 +50,27 @@ const fmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit",
 /** Configuração da TV: links (gerar/desligar) e sala fixa de cada médico. */
 export function TvSettings({ initial, doctors }: { initial: Settings; doctors: string[] }) {
   const [settings, setSettings] = useState(initial);
-  const [newUrl, setNewUrl] = useState<{ url: string; kind: "TV" | "TOTEM" | "QR" } | null>(null);
+  const [newUrl, setNewUrl] = useState<{ url: string; kind: "TV" | "TOTEM" | "QR"; saved?: boolean } | null>(null);
+  const [confirmOff, setConfirmOff] = useState<string | null>(null);
   const [tvName, setTvName] = useState("TV da recepção");
   const [pending, start] = useTransition();
+  // O link fica guardado só como hash: avisa antes de sair da página sem copiar.
+  const unsaved = !!newUrl && !newUrl.saved;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+  const run = (fn: () => Promise<void>) =>
+    start(async () => {
+      try {
+        await fn();
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Não deu certo. Tente de novo.");
+      }
+    });
+  const markSaved = () => setNewUrl((u) => (u ? { ...u, saved: true } : u));
   const roomOf = new Map(settings.rooms.map((r) => [doctorKey(r.doctor), r.room]));
   const allDoctors = [...new Set([...doctors, ...settings.rooms.map((r) => r.doctor)].map((d) => d.trim()))];
   const seenKeys = new Set<string>();
@@ -79,19 +98,55 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
               {d.kind === "QR" && <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-semibold text-violet-900 dark:bg-violet-950 dark:text-violet-200">QR</span>}
               {d.kind === "TOTEM" && <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-900 dark:bg-sky-950 dark:text-sky-200">Totem</span>}
               <span className="text-xs text-slate-500">{d.lastSeenAt ? `visto ${fmt.format(new Date(d.lastSeenAt))}` : "ainda não abriu"}</span>
-              <button
-                type="button"
-                onClick={() =>
-                  start(async () => {
-                    await revokeTvLink(d.id);
-                    setSettings((s) => ({ ...s, displays: s.displays.filter((x) => x.id !== d.id) }));
-                    toast.success(d.kind !== "TV" ? "Link desligado — o totem para de emitir senhas." : "Link desligado — a TV para de receber chamadas.");
-                  })
-                }
-                className="ml-auto inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden /> Desligar
-              </button>
+              {confirmOff === d.id ? (
+                <span className="ml-auto inline-flex items-center gap-1 text-xs">
+                  <span className="font-medium text-rose-700 dark:text-rose-300">{d.kind === "TV" ? "A TV para de chamar pacientes. Desligar?" : "Desligar este link?"}</span>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() =>
+                      run(async () => {
+                        await revokeTvLink(d.id);
+                        setConfirmOff(null);
+                        setSettings((s) => ({ ...s, displays: s.displays.filter((x) => x.id !== d.id) }));
+                        toast.success(d.kind !== "TV" ? "Link desligado — o totem para de emitir senhas." : "Link desligado — a TV para de receber chamadas.");
+                      })
+                    }
+                    className="inline-flex h-8 items-center rounded-md bg-rose-700 px-2 font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+                  >
+                    Sim, desligar
+                  </button>
+                  <button type="button" onClick={() => setConfirmOff(null)} className="inline-flex h-8 items-center rounded-md px-2 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">
+                    Cancelar
+                  </button>
+                </span>
+              ) : (
+                <span className="ml-auto inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={pending}
+                    title="Perdeu o endereço? Gera outro e desliga o antigo."
+                    onClick={() =>
+                      run(async () => {
+                        const { id, url } = await rotateTvLink(d.id);
+                        setNewUrl({ url, kind: d.kind === "TOTEM" || d.kind === "QR" ? d.kind : "TV" });
+                        setSettings((s) => ({ ...s, displays: s.displays.map((x) => (x.id === d.id ? { ...x, id, lastSeenAt: null } : x)) }));
+                        toast.success("Novo link gerado — o antigo foi desligado.");
+                      })
+                    }
+                    className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-60 dark:hover:bg-slate-800"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden /> Novo link
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmOff(d.id)}
+                    className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden /> Desligar
+                  </button>
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -102,7 +157,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
             type="button"
             disabled={pending}
             onClick={() =>
-              start(async () => {
+              run(async () => {
                 const { id, url } = await createTvLink(tvName);
                 setNewUrl({ url, kind: "TV" });
                 setSettings((s) => ({ ...s, displays: [...s.displays, { id, name: tvName, kind: "TV", lastSeenAt: null }] }));
@@ -116,7 +171,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
             type="button"
             disabled={pending}
             onClick={() =>
-              start(async () => {
+              run(async () => {
                 const { id, url } = await createTvLink("Totem de senhas", "TOTEM");
                 setNewUrl({ url, kind: "TOTEM" });
                 setSettings((s) => ({ ...s, displays: [...s.displays, { id, name: "Totem de senhas", kind: "TOTEM", lastSeenAt: null }] }));
@@ -130,7 +185,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
             type="button"
             disabled={pending}
             onClick={() =>
-              start(async () => {
+              run(async () => {
                 const { id, url } = await createTvLink("QR Code da recepção", "QR");
                 setNewUrl({ url, kind: "QR" });
                 setSettings((s) => ({ ...s, displays: [...s.displays, { id, name: "QR Code da recepção", kind: "QR", lastSeenAt: null }] }));
@@ -144,23 +199,40 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
         {newUrl && (
           <div className="mt-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/40">
             <p className="font-medium text-emerald-900 dark:text-emerald-200">
-              {newUrl.kind === "QR" ? "QR Code gerado (ele só aparece agora — imprima o cartaz):" : newUrl.kind === "TOTEM" ? "Abra este endereço no totem (ele só aparece agora):" : "Abra este endereço na TV (ele só aparece agora):"}
+              {newUrl.kind === "QR" ? "QR Code gerado — imprima o cartaz agora:" : newUrl.kind === "TOTEM" ? "Abra este endereço no totem:" : "Abra este endereço na TV:"}
             </p>
-            {newUrl.kind === "QR" && <ArrivalQr url={newUrl.url} />}
+            <p className="mt-0.5 text-xs text-emerald-900/80 dark:text-emerald-200/80">
+              Por segurança ele só aparece agora. Copie antes de sair; se perder, use “Novo link” na lista.
+            </p>
+            {newUrl.kind === "QR" && <ArrivalQr url={newUrl.url} onPrint={markSaved} />}
             {newUrl.kind === "TOTEM" && (
               <p className="mt-1 text-xs text-emerald-900/80 dark:text-emerald-200/80">
                 Impressão sem janela: Chrome com --kiosk --kiosk-printing e a impressora térmica (80 mm) como padrão. Sem impressora, coloque ?imprimir=0 no fim do link — o QR Code aparece na tela.
               </p>
             )}
             <div className="mt-2 flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate rounded bg-white px-2 py-1 text-xs dark:bg-slate-900">{newUrl.url}</code>
+              <code onCopy={markSaved} className="min-w-0 flex-1 select-all truncate rounded bg-white px-2 py-1 text-xs dark:bg-slate-900">{newUrl.url}</code>
               <button
                 type="button"
-                onClick={() => void navigator.clipboard.writeText(newUrl.url).then(() => toast.success("Link copiado"))}
+                onClick={() =>
+                  void navigator.clipboard.writeText(newUrl.url).then(
+                    () => (markSaved(), toast.success("Link copiado")),
+                    () => toast.error("Não deu pra copiar — selecione o endereço e copie à mão."),
+                  )
+                }
+                className="inline-flex h-8 items-center gap-1 rounded-md bg-emerald-700 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
+              >
+                <Copy className="h-3.5 w-3.5" aria-hidden /> {newUrl.saved ? "Copiado" : "Copiar"}
+              </button>
+              <a
+                href={newUrl.url}
+                target="_blank"
+                rel="noreferrer"
+                onClick={markSaved}
                 className="inline-flex h-8 items-center gap-1 rounded-md border border-emerald-300 px-2 text-xs font-semibold text-emerald-800 dark:border-emerald-700 dark:text-emerald-200"
               >
-                <Copy className="h-3.5 w-3.5" aria-hidden /> Copiar
-              </button>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Abrir
+              </a>
             </div>
           </div>
         )}
