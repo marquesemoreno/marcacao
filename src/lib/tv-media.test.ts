@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextMediaIndex, parseSpotifyUrl, parseYoutubeUrl, TV_MEDIA_ACCEPT, checkTvUpload, checkTvLogoUpload } from "./tv-media";
+import { nextMediaIndex, parseSpotifyUrl, parseYoutubeUrl, TV_MEDIA_ACCEPT, checkTvUpload, checkTvLogoUpload, youtubeOembedUrl } from "./tv-media";
 
 describe("parseYoutubeUrl", () => {
   it("vídeo em vários formatos", () => {
@@ -63,5 +63,18 @@ describe("checkTvLogoUpload", () => {
     expect(checkTvLogoUpload({ type: "image/svg+xml", size: 1000 }).ok).toBe(false);
     expect(checkTvLogoUpload({ type: "video/mp4", size: 1000 }).ok).toBe(false);
     expect(checkTvLogoUpload({ type: "image/jpeg", size: 2 * 1024 * 1024 + 1 }).ok).toBe(false);
+  });
+});
+
+describe("youtubeOembedUrl", () => {
+  it("vídeo usa o link do vídeo", () => {
+    expect(youtubeOembedUrl({ videoId: "dQw4w9WgXcQ", playlistId: "PL123" })).toBe(
+      "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ",
+    );
+  });
+  it("só playlist usa o link da playlist", () => {
+    expect(youtubeOembedUrl({ videoId: null, playlistId: "PLabc_123" })).toBe(
+      "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fplaylist%3Flist%3DPLabc_123",
+    );
   });
 });

@@ -8,7 +8,7 @@ import { createPatientCall, issueTvDisplay, recentCalls, resolveTvDisplay, toTvC
 import { doctorKey, type TvCall } from "@/lib/tv-call";
 import { getBaseUrl } from "@/lib/format";
 import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-server";
-import { checkTvLogoUpload, checkTvUpload, parseSpotifyUrl, parseYoutubeUrl, TV_LOGO_KIND, TV_MEDIA_KINDS, type TvMediaKind } from "@/lib/tv-media";
+import { checkTvLogoUpload, checkTvUpload, parseSpotifyUrl, parseYoutubeUrl, youtubeOembedUrl, TV_LOGO_KIND, TV_MEDIA_KINDS, type TvMediaKind } from "@/lib/tv-media";
 import { unstable_cache } from "next/cache";
 import { buildTickerItems, normalizeNotices, parseRssTitles, TICKER_NEWS_FEED, type TickerItem } from "@/lib/tv-ticker";
 import { parseTvBackground, TV_BACKGROUND_KIND, type TvBackground } from "@/lib/tv-background";
@@ -176,9 +176,12 @@ export async function listTvMedia(): Promise<TvMediaView[]> {
 export async function addTvMediaLink(input: { kind: "YOUTUBE" | "SPOTIFY"; url: string; title?: string }) {
   const { clinicId } = await requireClinicPermission("tv");
   let source: string;
+  let title = input.title?.trim();
   if (input.kind === "YOUTUBE") {
     const yt = parseYoutubeUrl(input.url);
     if (!yt) throw new Error("Link do YouTube inválido. (Globoplay e outros streamings não permitem exibição em outro site.)");
+    // Sem nome digitado, usa o título do próprio YouTube pra diferenciar os vídeos na lista.
+    if (!title) title = await fetchYoutubeTitle(youtubeOembedUrl(yt));
     source = `https://www.youtube.com/watch?${yt.videoId ? `v=${yt.videoId}` : ""}${yt.videoId && yt.playlistId ? "&" : ""}${yt.playlistId ? `list=${yt.playlistId}` : ""}`;
   } else {
     const sp = parseSpotifyUrl(input.url);
@@ -189,10 +192,21 @@ export async function addTvMediaLink(input: { kind: "YOUTUBE" | "SPOTIFY"; url: 
   }
   const last = await prisma.tvMediaItem.aggregate({ where: { clinicId }, _max: { position: true } });
   await prisma.tvMediaItem.create({
-    data: { clinicId, kind: input.kind, source, title: (input.title?.trim() || (input.kind === "YOUTUBE" ? "Vídeo do YouTube" : "Música (Spotify)")).slice(0, 80), position: (last._max.position ?? 0) + 1 },
+    data: { clinicId, kind: input.kind, source, title: (title || (input.kind === "YOUTUBE" ? "Vídeo do YouTube" : "Música (Spotify)")).slice(0, 80), position: (last._max.position ?? 0) + 1 },
   });
   revalidatePath("/clinic/tv");
   return { success: true as const };
+}
+
+async function fetchYoutubeTitle(oembed: string): Promise<string | undefined> {
+  try {
+    const res = await fetch(oembed, { signal: AbortSignal.timeout(4000), cache: "no-store" });
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as { title?: unknown };
+    return typeof data.title === "string" ? data.title.trim() || undefined : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** 1º passo do upload: URL assinada pro navegador subir direto ao Storage (vídeo grande não
@@ -229,7 +243,7 @@ export async function finishTvMediaUpload(input: { path: string; kind: "VIDEO" |
   return { success: true as const };
 }
 
-export async function updateTvMedia(id: string, patch: { active?: boolean; move?: -1 | 1; durationSec?: number }) {
+export async function updateTvMedia(id: string, patch: { active?: boolean; move?: -1 | 1; durationSec?: number; title?: string }) {
   const { clinicId } = await requireClinicPermission("tv");
   const item = await prisma.tvMediaItem.findFirst({ where: { id, clinicId } });
   if (!item) throw new Error("Item não encontrado.");
@@ -242,12 +256,15 @@ export async function updateTvMedia(id: string, patch: { active?: boolean; move?
       await prisma.$transaction(all.map((x, k) => prisma.tvMediaItem.update({ where: { id: x.id }, data: { position: k + 1 } })));
     }
   }
-  if (patch.active !== undefined || patch.durationSec !== undefined) {
+  const title = patch.title?.trim().slice(0, 80);
+  if (patch.title !== undefined && !title) throw new Error("O nome não pode ficar vazio.");
+  if (patch.active !== undefined || patch.durationSec !== undefined || title) {
     await prisma.tvMediaItem.update({
       where: { id },
       data: {
         ...(patch.active !== undefined ? { active: patch.active } : {}),
         ...(patch.durationSec !== undefined ? { durationSec: Math.min(Math.max(Math.round(patch.durationSec), 5), 120) } : {}),
+        ...(title ? { title } : {}),
       },
     });
   }

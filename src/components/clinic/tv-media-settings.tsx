@@ -18,6 +18,7 @@ const KIND_LABEL = { YOUTUBE: "YouTube", VIDEO: "Vídeo", IMAGE: "Imagem", SPOTI
 export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
   const [items, setItems] = useState(initial);
   const [ytUrl, setYtUrl] = useState("");
+  const [ytTitle, setYtTitle] = useState("");
   const [spUrl, setSpUrl] = useState("");
   const [uploading, setUploading] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -74,8 +75,22 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
           return (
             <li key={m.id} className={`flex flex-wrap items-center gap-2 py-2 text-sm ${m.active ? "" : "opacity-50"}`}>
               <Icon className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
-              <span className="min-w-0 flex-1 truncate" title={m.title}>
-                {m.title} <span className="text-xs text-slate-500">· {KIND_LABEL[m.kind]}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                <input
+                  key={m.title}
+                  defaultValue={m.title}
+                  maxLength={80}
+                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                  onBlur={(e) => {
+                    const v = e.target.value.trim();
+                    if (!v) e.target.value = m.title;
+                    else if (v !== m.title) act(() => updateTvMedia(m.id, { title: v }), "Nome salvo");
+                  }}
+                  className="h-8 min-w-0 flex-1 truncate rounded-md border border-transparent bg-transparent px-1.5 text-sm hover:border-slate-200 focus:border-slate-200 focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 dark:hover:border-slate-700 dark:focus:border-slate-700 dark:focus:bg-slate-900"
+                  aria-label={`Nome de ${m.title} (clique para renomear)`}
+                  title="Clique para renomear"
+                />
+                <span className="shrink-0 text-xs text-slate-500">{KIND_LABEL[m.kind]}</span>
               </span>
               {m.kind === "IMAGE" && (
                 <label className="inline-flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400">
@@ -111,11 +126,13 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <label className="sr-only" htmlFor="yt-url">Link do YouTube</label>
-        <input id="yt-url" value={ytUrl} onChange={(e) => setYtUrl(e.target.value)} placeholder="Link do YouTube (vídeo ou playlist)" className={`${input} min-w-0 flex-1`} />
+        <input id="yt-url" value={ytUrl} onChange={(e) => setYtUrl(e.target.value)} placeholder="Link do YouTube (vídeo ou playlist)" className={`${input} min-w-0 flex-[2_1_14rem]`} />
+        <label className="sr-only" htmlFor="yt-title">Nome do vídeo (opcional)</label>
+        <input id="yt-title" value={ytTitle} onChange={(e) => setYtTitle(e.target.value)} maxLength={80} placeholder="Nome (opcional)" className={`${input} min-w-0 flex-[1_1_9rem]`} />
         <button
           type="button"
           disabled={pending || !ytUrl.trim()}
-          onClick={() => act(async () => { await addTvMediaLink({ kind: "YOUTUBE", url: ytUrl }); setYtUrl(""); }, "Vídeo adicionado")}
+          onClick={() => act(async () => { await addTvMediaLink({ kind: "YOUTUBE", url: ytUrl, title: ytTitle }); setYtUrl(""); setYtTitle(""); }, "Vídeo adicionado")}
           className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium disabled:opacity-40 dark:border-slate-700"
         >
           <Youtube className="h-4 w-4" aria-hidden /> Adicionar
@@ -131,7 +148,7 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
           {uploading ? `Enviando ${uploading}…` : "Enviar vídeo ou imagem"}
         </button>
       </div>
-      <p className="mt-1 text-xs text-slate-500">Vídeo MP4/WEBM até 200 MB · imagem JPG/PNG/WEBP até 10 MB.</p>
+      <p className="mt-1 text-xs text-slate-500">Sem nome, usamos o título do YouTube. Clique no nome de um item para renomear. Vídeo MP4/WEBM até 200 MB · imagem JPG/PNG/WEBP até 10 MB.</p>
 
       <h3 className="mt-5 flex items-center gap-2 text-sm font-semibold">
         <Music className="h-4 w-4 text-emerald-600" aria-hidden /> Música de fundo (Spotify)

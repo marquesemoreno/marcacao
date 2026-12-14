@@ -78,3 +78,9 @@ export function nextMediaIndex(current: number, length: number): number {
 
 /** Volume do vídeo: baixo normalmente, 0 durante a chamada (0–100, escala do YouTube). */
 export const TV_MEDIA_VOLUME = 15;
+
+/** Endereço oEmbed do YouTube (devolve o título sem chave de API). */
+export function youtubeOembedUrl(yt: { videoId: string | null; playlistId: string | null }): string {
+  const page = yt.videoId ? `https://www.youtube.com/watch?v=${yt.videoId}` : `https://www.youtube.com/playlist?list=${yt.playlistId}`;
+  return `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(page)}`;
+}
