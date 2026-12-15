@@ -22,8 +22,8 @@ export function linksDemo(): { tv: string; totem: string; qr: string; ficha: str
   if (!existsSync(p)) throw new Error("Sem narracao/.auth/demo-links.json: rode o seed da demo (ele salva os links).");
   return JSON.parse(readFileSync(p, "utf8"));
 }
-/** Tema do painel no vídeo: "dark" é o padrão do painel; GRAVADOR_TEMA=light para claro. */
-export const TEMA = process.env.GRAVADOR_TEMA ?? "dark";
+/** Tema do painel no vídeo: claro (verde-floresta, padrão desde 09/12); GRAVADOR_TEMA=dark para escuro. */
+export const TEMA = process.env.GRAVADOR_TEMA ?? "light";
 
 /** 1440×810 de tela, pintado a 4/3 → quadros 1920×1080 (16:9, texto nítido). */
 export const VIEWPORT = { width: 1440, height: 810 };
@@ -63,7 +63,7 @@ export async function novoContexto(browser: Browser, perfil: Perfil | null = pro
     colorScheme: "light",
     storageState: sessao ?? undefined,
   }).then(async (ctx) => {
-    await ctx.addInitScript((tema) => { try { localStorage.setItem("theme", tema); } catch {} }, TEMA);
+    await ctx.addInitScript((tema) => { try { localStorage.setItem("theme", tema); localStorage.setItem("panel-theme-default", "light"); } catch {} }, TEMA);
     return ctx;
   });
 }

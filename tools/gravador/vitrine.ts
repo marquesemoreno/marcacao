@@ -25,7 +25,7 @@ const videos = join(NARRACAO, "videos");
 const pasta = garantirPasta(join(videos, "video-0"));
 const duracao = (f: string) => parseFloat(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]).toString());
 const ff = (args: string[]) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...args], { stdio: "inherit" });
-const formato = `scale=${SAIDA.width}:${SAIDA.height}:force_original_aspect_ratio=decrease,pad=${SAIDA.width}:${SAIDA.height}:(ow-iw)/2:(oh-ih)/2:0x0b1220,fps=30,format=yuv420p,setsar=1`;
+const formato = `scale=${SAIDA.width}:${SAIDA.height}:force_original_aspect_ratio=decrease,pad=${SAIDA.width}:${SAIDA.height}:(ow-iw)/2:(oh-ih)/2:0x0B2417,fps=30,format=yuv420p,setsar=1`;
 
 // Tela final: logo + chamada, pintada pelo Chromium em 1920×1080.
 const final = join(pasta, "final.png");
@@ -33,9 +33,9 @@ const final = join(pasta, "final.png");
   const icone = readFileSync(join(RAIZ, "public", "logo-icon.svg"), "utf8");
   const browser = await abrirNavegador();
   const page = await browser.newPage({ viewport: { width: 1440, height: 810 }, deviceScaleFactor: 4 / 3 });
-  await page.setContent(`<html><body style="margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:radial-gradient(circle at 50% 40%,#123a37,#0b1220 70%);font-family:'Segoe UI',system-ui,sans-serif;color:#e2e8f0">
+  await page.setContent(`<html><body style="margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:radial-gradient(circle at 50% 40%,#11321F,#0B2417 70%);font-family:'Segoe UI',system-ui,sans-serif;color:#e2e8f0">
     <div style="display:flex;align-items:center;gap:28px"><div style="width:120px;height:120px">${icone.replace("<svg", '<svg width="120" height="120"')}</div>
-      <div style="font-size:84px;font-weight:800;letter-spacing:-1.5px;color:#fff">Conecta <span style="color:#2dd4bf">Saúde</span></div></div>
+      <div style="font-size:84px;font-weight:800;letter-spacing:-1.5px;color:#fff">Conecta <span style="color:#3DDC97">Saúde</span></div></div>
     <div style="font-size:40px;font-weight:600;color:#fff">Sua recepção, sem paciente esquecido.</div>
     <div style="display:flex;gap:40px;font-size:30px;margin-top:12px">
       <span style="background:#04865e;color:#fff;padding:14px 28px;border-radius:999px;font-weight:600">WhatsApp ${WHATSAPP}</span>
