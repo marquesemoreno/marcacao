@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { saveTvLogo, startTvLogoUpload } from "@/actions/tv-call";
 import { checkTvLogoUpload, TV_LOGO_ACCEPT } from "@/lib/tv-media";
 import { getSupabaseClient } from "@/lib/supabase-client";
-import { panel } from "./tv-ui";
+import { panel, SavedTick, useSavedFlash } from "./tv-ui";
 
 const BUCKET = "whatsapp-media";
 
@@ -15,6 +15,7 @@ export function TvLogoSettings({ initial }: { initial: string | null }) {
   const [url, setUrl] = useState<string | null>(initial);
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [tick, flash] = useSavedFlash();
 
   async function upload(file: File) {
     const check = checkTvLogoUpload(file);
@@ -28,7 +29,7 @@ export function TvLogoSettings({ initial }: { initial: string | null }) {
       if (error) throw new Error("Falha no envio do arquivo.");
       const res = await saveTvLogo(path);
       setUrl(res.url);
-      toast.success("Logo salva. A TV mostra na próxima vez que a página abrir (ou às 4 h).");
+      flash("logo");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Falha no envio.");
     } finally {
@@ -42,7 +43,7 @@ export function TvLogoSettings({ initial }: { initial: string | null }) {
     try {
       await saveTvLogo(null);
       setUrl(null);
-      toast.success("Logo removida. A TV volta a mostrar o nome da clínica.");
+      flash("logo");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível remover.");
     } finally {
@@ -52,7 +53,10 @@ export function TvLogoSettings({ initial }: { initial: string | null }) {
 
   return (
     <section className={panel} aria-labelledby="tv-logo">
-      <h3 id="tv-logo" className="text-sm font-semibold">Logo da clínica</h3>
+      <div className="flex items-center gap-2">
+        <h3 id="tv-logo" className="text-sm font-semibold">Logo da clínica</h3>
+        <SavedTick show={tick === "logo"} busy={busy !== null} />
+      </div>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
         Aparece no canto de cima da TV, numa placa branca, no lugar do nome. PNG com fundo transparente fica melhor (até 2 MB).
       </p>

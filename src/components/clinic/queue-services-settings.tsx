@@ -5,7 +5,7 @@ import { Plus, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { addQueueService, updateQueueService } from "@/actions/queue-ticket";
 import type { QueueServiceView } from "@/lib/queue-ticket-server";
-import { input, panel } from "./tv-ui";
+import { input, panel, SavedTick, useSavedFlash } from "./tv-ui";
 
 
 /** Serviços das senhas do totem (Consulta, Exame, Resultado…): nome, letra, ativo. */
@@ -14,12 +14,15 @@ export function QueueServicesSettings({ initial }: { initial: QueueServiceView[]
   const [name, setName] = useState("");
   const [letter, setLetter] = useState("");
   const [pending, start] = useTransition();
-  const act = (fn: () => Promise<QueueServiceView[]>, ok?: string) =>
+  const [tick, flash] = useSavedFlash();
+  const act = (fn: () => Promise<QueueServiceView[]>, ok?: string, onOk?: () => void, onFail?: () => void) =>
     start(async () => {
       try {
         setItems(await fn());
         if (ok) toast.success(ok);
+        onOk?.();
       } catch (e) {
+        onFail?.();
         toast.error(e instanceof Error ? e.message : "Não deu certo.");
       }
     });
@@ -37,9 +40,15 @@ export function QueueServicesSettings({ initial }: { initial: QueueServiceView[]
           <li key={sv.id} className={`flex items-center gap-3 py-2 text-sm ${sv.active ? "" : "opacity-50"}`}>
             <span className="inline-flex size-8 items-center justify-center rounded-md bg-slate-100 font-mono font-bold dark:bg-slate-800">{sv.letter}</span>
             <span className="min-w-0 flex-1 truncate font-medium">{sv.name}</span>
+            <SavedTick show={tick === sv.id} />
             <span className="text-xs text-slate-500 tabular-nums">{sv.letter}001 · {sv.letter}P001</span>
             <label className="inline-flex items-center gap-1.5 text-xs">
-              <input type="checkbox" className="size-4 accent-emerald-600" checked={sv.active} disabled={pending} onChange={(e) => act(() => updateQueueService(sv.id, { active: e.target.checked }))} />
+              <input type="checkbox" className="size-4 accent-emerald-600" checked={sv.active} disabled={pending} onChange={(e) => {
+                const active = e.target.checked;
+                const flip = (v: boolean) => setItems((all) => all.map((x) => (x.id === sv.id ? { ...x, active: v } : x)));
+                flip(active);
+                act(() => updateQueueService(sv.id, { active }), undefined, () => flash(sv.id), () => flip(!active));
+              }} />
               Ativo
             </label>
           </li>

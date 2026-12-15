@@ -5,7 +5,7 @@ import { Loader2, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { saveArrivalFence } from "@/actions/queue-ticket";
 import { boundedInt } from "@/lib/tv-media";
-import { input, panel } from "./tv-ui";
+import { input, panel, SavedTick, useSavedFlash } from "./tv-ui";
 
 const MAX_ACCURACY_M = 300;
 
@@ -17,11 +17,13 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
   const [radius, setRadius] = useState(String(initial.radiusM));
   const [locating, setLocating] = useState(false);
   const [pending, start] = useTransition();
-  const save = (next: Fence, ok: string) =>
+  const [tick, flash] = useSavedFlash();
+  const save = (next: Fence, ok?: string) =>
     start(async () => {
       try {
         setFence(await saveArrivalFence(next));
-        toast.success(ok);
+        if (ok) toast.success(ok);
+        else flash("radius");
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Não deu certo.");
       }
@@ -85,13 +87,14 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
               // Vazio volta ao salvo; fora de 50–1000 encaixa no limite (o que aparece é o que vale).
               const v = boundedInt(radius, 50, 1000) ?? fence.radiusM;
               setRadius(String(v));
-              if (has && v !== fence.radiusM) save({ ...fence, radiusM: v }, "Raio salvo");
+              if (has && v !== fence.radiusM) save({ ...fence, radiusM: v });
             }}
             className={`${input} w-24 px-2`}
             aria-describedby="fence-radius-hint"
           />
           m
         </label>
+        <SavedTick show={tick === "radius"} busy={pending && !locating} />
         <button
           type="button"
           disabled={locating || pending}

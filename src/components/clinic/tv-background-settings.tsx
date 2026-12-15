@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { saveTvBackgroundSetting } from "@/actions/tv-call";
 import { LANDSCAPES, TV_BACKGROUNDS, TV_BACKGROUND_LABEL, type TvBackground } from "@/lib/tv-background";
@@ -68,10 +67,10 @@ export function TvBackgroundSettings({ initial }: { initial: TvBackground }) {
 
   return (
     <section className={panel} aria-labelledby="tv-background">
-      <h3 id="tv-background" className="flex items-center gap-2 text-sm font-semibold">
-        Fundo do painel
-        {pending ? <Loader2 className="size-3.5 animate-spin text-slate-500" aria-hidden /> : <SavedTick show={tick === "bg"} />}
-      </h3>
+      <div className="flex items-center gap-2">
+        <h3 id="tv-background" className="text-sm font-semibold">Fundo do painel</h3>
+        <SavedTick show={tick === "bg"} busy={pending} />
+      </div>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
         No Branco a TV inteira fica clara. Nas opções com imagem, ela fica escurecida atrás das senhas, que continuam legíveis de longe.
       </p>

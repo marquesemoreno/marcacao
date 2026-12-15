@@ -35,8 +35,14 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
         onOk?.();
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Não deu certo.");
+        await refresh().catch(() => {});
       }
     });
+  // Ativo/Ativa: muda na hora (otimista) e confirma com "Salvo" na linha.
+  const toggle = (id: string, active: boolean) => {
+    setItems((all) => all.map((x) => (x.id === id ? { ...x, active } : x)));
+    act(() => updateTvMedia(id, { active }), undefined, () => flash(id));
+  };
 
   async function upload(file: File) {
     const check = checkTvUpload(file);
@@ -123,7 +129,7 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
                 <ArrowDown className="h-4 w-4" />
               </button>
               <label className="inline-flex items-center gap-1 text-xs">
-                <input type="checkbox" checked={m.active} onChange={(e) => act(() => updateTvMedia(m.id, { active: e.target.checked }))} className="size-4 accent-emerald-600" />
+                <input type="checkbox" checked={m.active} disabled={pending} onChange={(e) => toggle(m.id, e.target.checked)} className="size-4 accent-emerald-600" />
                 Ativo
               </label>
               {confirmDel === m.id ? (
@@ -186,8 +192,9 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
       {music ? (
         <div className="mt-2 flex items-center gap-2 text-sm">
           <span className="min-w-0 flex-1 truncate">{music.source.replace("https://open.spotify.com/embed/", "")}</span>
+          <SavedTick show={savedId === music.id} />
           <label className="inline-flex items-center gap-1 text-xs">
-            <input type="checkbox" checked={music.active} onChange={(e) => act(() => updateTvMedia(music.id, { active: e.target.checked }))} className="size-4 accent-emerald-600" />
+            <input type="checkbox" checked={music.active} disabled={pending} onChange={(e) => toggle(music.id, e.target.checked)} className="size-4 accent-emerald-600" />
             Ativa
           </label>
           <button type="button" onClick={() => (confirmDel === music.id ? act(async () => { await deleteTvMedia(music.id); setConfirmDel(null); }, "Música removida") : setConfirmDel(music.id))} className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40">

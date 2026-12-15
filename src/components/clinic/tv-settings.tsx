@@ -317,7 +317,7 @@ function RoomRow({ doctor, room, onSaved }: { doctor: string; room: string; onSa
   return (
     <li className="flex flex-wrap items-center gap-2 py-2 text-sm">
       <span className="min-w-0 flex-1 truncate font-medium">{toTitleCase(doctor)}</span>
-      {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" aria-hidden /> : <SavedTick show={saved === "room"} />}
+      <SavedTick show={saved === "room"} busy={pending} />
       <label className="sr-only" htmlFor={`room-${doctorKey(doctor)}`}>Sala de {doctor}</label>
       <input
         id={`room-${doctorKey(doctor)}`}

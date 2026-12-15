@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { saveTickerSettings } from "@/actions/tv-call";
 import { TICKER_MAX_NOTICES, TICKER_NOTICE_MAX_CHARS } from "@/lib/tv-ticker";
@@ -33,10 +32,10 @@ export function TvTickerSettings({ initial }: { initial: { notices: string; news
 
   return (
     <section className={panel} aria-labelledby="tv-ticker">
-      <h3 id="tv-ticker" className="flex items-center gap-2 text-sm font-semibold">
-        Letreiro de avisos e notícias
-        {pending ? <Loader2 className="size-3.5 animate-spin text-slate-500" aria-hidden /> : <SavedTick show={tick === "ticker"} />}
-      </h3>
+      <div className="flex items-center gap-2">
+        <h3 id="tv-ticker" className="text-sm font-semibold">Letreiro de avisos e notícias</h3>
+        <SavedTick show={tick === "ticker"} busy={pending} />
+      </div>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Passa no rodapé da TV o tempo todo. Quando chama uma senha, a chamada aparece por cima.</p>
 
       <label htmlFor="tv-ticker-notices" className="mt-3 block text-xs font-medium text-slate-600 dark:text-slate-300">
