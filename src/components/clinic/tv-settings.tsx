@@ -7,7 +7,7 @@ import { createTvLink, revokeTvLink, rotateTvLink, saveDoctorRoom } from "@/acti
 import { doctorKey } from "@/lib/tv-call";
 import { toTitleCase } from "@/lib/agenda-ui";
 import { QRCodeSVG } from "qrcode.react";
-import { input, panel } from "./tv-ui";
+import { input, panel, SavedTick, useSavedFlash } from "./tv-ui";
 
 /** QR Code pra imprimir e colar na recepção: o paciente avisa que chegou / pega senha pelo celular. */
 function ArrivalQr({ url, onPrint }: { url: string; onPrint: () => void }) {
@@ -46,12 +46,25 @@ type Settings = {
 
 const fmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
+type LinkKind = "TV" | "TOTEM" | "QR";
+const KINDS: Record<LinkKind, { label: string; name: string; icon: typeof MonitorPlay; hint: string }> = {
+  TV: { label: "TV", name: "TV da recepção", icon: MonitorPlay, hint: "Painel que chama os pacientes. Abra o link no navegador da TV ou do mini PC." },
+  TOTEM: { label: "Totem", name: "Totem de senhas", icon: Ticket, hint: "Tela de toque onde o paciente tira a senha e imprime." },
+  QR: { label: "QR Code", name: "QR Code da recepção", icon: QrCode, hint: "Cartaz para o balcão: o paciente avisa que chegou ou pega senha pelo celular." },
+};
+
 /** Configuração da TV: links (gerar/desligar) e sala fixa de cada médico. */
 export function TvSettings({ initial, doctors }: { initial: Settings; doctors: string[] }) {
   const [settings, setSettings] = useState(initial);
   const [newUrl, setNewUrl] = useState<{ url: string; kind: "TV" | "TOTEM" | "QR"; saved?: boolean } | null>(null);
   const [confirm, setConfirm] = useState<{ id: string; action: "off" | "new" } | null>(null);
-  const [tvName, setTvName] = useState("TV da recepção");
+  const [linkKind, setLinkKind] = useState<LinkKind>("TV");
+  const [tvName, setTvName] = useState(KINDS.TV.name);
+  // Trocar o tipo troca o nome sugerido, a menos que a pessoa já tenha escrito outro.
+  const pickKind = (k: LinkKind) => {
+    setTvName((n) => (Object.values(KINDS).some((K) => K.name === n) || !n.trim() ? KINDS[k].name : n));
+    setLinkKind(k);
+  };
   const [pending, start] = useTransition();
   // O link fica guardado só como hash: avisa antes de sair da página sem copiar.
   const unsaved = !!newUrl && !newUrl.saved;
@@ -157,52 +170,50 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
             </li>
           ))}
         </ul>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <label className="sr-only" htmlFor="tv-name">Nome da TV</label>
-          <input id="tv-name" value={tvName} onChange={(e) => setTvName(e.target.value)} className={`${input} w-56`} />
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() =>
-              run(async () => {
-                const { id, url } = await createTvLink(tvName);
-                setNewUrl({ url, kind: "TV" });
-                setSettings((s) => ({ ...s, displays: [...s.displays, { id, name: tvName, kind: "TV", lastSeenAt: null }] }));
-              })
-            }
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-          >
-            {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Gerar link da TV
-          </button>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() =>
-              run(async () => {
-                const { id, url } = await createTvLink("Totem de senhas", "TOTEM");
-                setNewUrl({ url, kind: "TOTEM" });
-                setSettings((s) => ({ ...s, displays: [...s.displays, { id, name: "Totem de senhas", kind: "TOTEM", lastSeenAt: null }] }));
-              })
-            }
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-slate-100 px-4 text-sm font-medium hover:bg-slate-200 disabled:opacity-60 dark:bg-white/10 dark:hover:bg-white/15"
-          >
-            <Ticket className="h-4 w-4" aria-hidden /> Gerar link do totem de senhas
-          </button>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() =>
-              run(async () => {
-                const { id, url } = await createTvLink("QR Code da recepção", "QR");
-                setNewUrl({ url, kind: "QR" });
-                setSettings((s) => ({ ...s, displays: [...s.displays, { id, name: "QR Code da recepção", kind: "QR", lastSeenAt: null }] }));
-              })
-            }
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-slate-100 px-4 text-sm font-medium hover:bg-slate-200 disabled:opacity-60 dark:bg-white/10 dark:hover:bg-white/15"
-          >
-            <QrCode className="h-4 w-4" aria-hidden /> Gerar QR Code da recepção
-          </button>
-        </div>
+        <fieldset className="mt-4 rounded-xl bg-slate-100/70 p-3 dark:bg-white/5">
+          <legend className="sr-only">Adicionar tela</legend>
+          <div role="radiogroup" aria-label="Tipo de tela" className="inline-flex rounded-full bg-white p-0.5 shadow-xs dark:bg-slate-900">
+            {(Object.keys(KINDS) as LinkKind[]).map((k) => {
+              const K = KINDS[k];
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={linkKind === k}
+                  onClick={() => pickKind(k)}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40 ${
+                    linkKind === k ? "bg-emerald-600 text-white" : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/10"
+                  }`}
+                >
+                  <K.icon className="h-4 w-4" aria-hidden /> {K.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">{KINDS[linkKind].hint}</p>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="grid gap-1 text-xs font-medium text-slate-600 dark:text-slate-300" htmlFor="tv-name">
+              Nome na lista
+              <input id="tv-name" value={tvName} onChange={(e) => setTvName(e.target.value)} maxLength={60} className={`${input} w-56 font-normal text-slate-900 dark:text-slate-100`} />
+            </label>
+            <button
+              type="button"
+              disabled={pending || !tvName.trim()}
+              onClick={() =>
+                run(async () => {
+                  const name = tvName.trim();
+                  const { id, url } = await createTvLink(name, linkKind);
+                  setNewUrl({ url, kind: linkKind });
+                  setSettings((s) => ({ ...s, displays: [...s.displays, { id, name, kind: linkKind, lastSeenAt: null }] }));
+                })
+              }
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Gerar link
+            </button>
+          </div>
+        </fieldset>
         {newUrl && (
           <div className="mt-3 rounded-xl bg-emerald-50 p-4 text-sm dark:bg-emerald-950/40">
             <p className="font-medium text-emerald-900 dark:text-emerald-200">
@@ -248,7 +259,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
       <section className={panel} aria-labelledby="tv-salas">
         <h3 id="tv-salas" className="text-sm font-semibold">Sala de cada médico</h3>
         <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-          Vale como padrão na chamada (dá pra trocar na hora pela tela do médico). Sem sala, a TV manda o paciente à recepção.
+          Vale como padrão na chamada (dá pra trocar na hora pela tela do médico). Sem sala, a TV manda o paciente à recepção. Salva sozinha ao sair do campo.
         </p>
         <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
           {doctorList.length === 0 && <li className="py-2 text-sm text-slate-500">Nenhum médico com agenda nas últimas/próximas 2 semanas.</li>}
@@ -271,37 +282,36 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
 function RoomRow({ doctor, room, onSaved }: { doctor: string; room: string; onSaved: (room: string) => void }) {
   const [value, setValue] = useState(room);
   const [pending, start] = useTransition();
-  const dirty = value.trim() !== room;
+  const [saved, flash] = useSavedFlash();
+  // Mesma regra do resto da tela: salva ao sair do campo (ou Enter) e mostra "Salvo" na linha.
+  const save = () => {
+    const next = value.trim();
+    if (next === room) return;
+    start(async () => {
+      try {
+        await saveDoctorRoom({ doctor, room: next });
+        onSaved(next);
+        flash("room");
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Não deu pra salvar a sala.");
+      }
+    });
+  };
   return (
     <li className="flex flex-wrap items-center gap-2 py-2 text-sm">
       <span className="min-w-0 flex-1 truncate font-medium">{toTitleCase(doctor)}</span>
+      {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" aria-hidden /> : <SavedTick show={saved === "room"} />}
       <label className="sr-only" htmlFor={`room-${doctorKey(doctor)}`}>Sala de {doctor}</label>
       <input
         id={`room-${doctorKey(doctor)}`}
         value={value}
         onChange={(e) => setValue(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         placeholder="ex.: Consultório 03"
         maxLength={40}
         className={`${input} w-48`}
       />
-      <button
-        type="button"
-        disabled={!dirty || pending}
-        onClick={() =>
-          start(async () => {
-            try {
-              await saveDoctorRoom({ doctor, room: value });
-              onSaved(value.trim());
-              toast.success(value.trim() ? `${toTitleCase(doctor)}: ${value.trim()}` : "Sala removida");
-            } catch (e) {
-              toast.error(e instanceof Error ? e.message : "Não deu pra salvar a sala.");
-            }
-          })
-        }
-        className="inline-flex h-9 items-center rounded-full bg-slate-100 px-4 text-sm font-medium hover:bg-slate-200 disabled:opacity-40 dark:bg-white/10 dark:hover:bg-white/15"
-      >
-        Salvar
-      </button>
     </li>
   );
 }

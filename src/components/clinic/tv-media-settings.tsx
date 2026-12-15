@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { addTvMediaLink, deleteTvMedia, finishTvMediaUpload, listTvMedia, startTvMediaUpload, updateTvMedia, type TvMediaView } from "@/actions/tv-call";
 import { checkTvUpload, TV_MEDIA_ACCEPT } from "@/lib/tv-media";
 import { getSupabaseClient } from "@/lib/supabase-client";
-import { input, panel } from "./tv-ui";
+import { input, panel, SavedTick, useSavedFlash } from "./tv-ui";
 
 const BUCKET = "whatsapp-media";
 
@@ -19,18 +19,20 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
   const [ytUrl, setYtUrl] = useState("");
   const [ytTitle, setYtTitle] = useState("");
   const [spUrl, setSpUrl] = useState("");
+  const [savedId, flash] = useSavedFlash();
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = async () => setItems(await listTvMedia());
-  const act = (fn: () => Promise<unknown>, ok?: string) =>
+  const act = (fn: () => Promise<unknown>, ok?: string, onOk?: () => void) =>
     start(async () => {
       try {
         await fn();
         await refresh();
         if (ok) toast.success(ok);
+        onOk?.();
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Não deu certo.");
       }
@@ -84,13 +86,14 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
                   onBlur={(e) => {
                     const v = e.target.value.trim();
                     if (!v) e.target.value = m.title;
-                    else if (v !== m.title) act(() => updateTvMedia(m.id, { title: v }), "Nome salvo");
+                    else if (v !== m.title) act(() => updateTvMedia(m.id, { title: v }), undefined, () => flash(m.id));
                   }}
                   className="h-8 min-w-0 flex-1 truncate rounded-md bg-transparent px-1.5 text-sm hover:bg-slate-100 focus:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40 dark:hover:bg-white/5 dark:focus:bg-white/5"
                   aria-label={`Nome de ${m.title} (clique para renomear)`}
                   title="Clique para renomear"
                 />
                 <span className="shrink-0 text-xs text-slate-500">{KIND_LABEL[m.kind]}</span>
+                <SavedTick show={savedId === m.id} />
               </span>
               {m.kind === "IMAGE" && (
                 <label className="inline-flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400">
@@ -99,7 +102,7 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
                     min={5}
                     max={120}
                     defaultValue={m.durationSec}
-                    onBlur={(e) => Number(e.target.value) !== m.durationSec && act(() => updateTvMedia(m.id, { durationSec: Number(e.target.value) }), "Tempo salvo")}
+                    onBlur={(e) => Number(e.target.value) !== m.durationSec && act(() => updateTvMedia(m.id, { durationSec: Number(e.target.value) }), undefined, () => flash(m.id))}
                     className={`${input} h-8 w-16 px-2`}
                     aria-label={`Segundos na tela: ${m.title}`}
                   />
