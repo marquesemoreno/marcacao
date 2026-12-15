@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Loader2, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { saveArrivalFence } from "@/actions/queue-ticket";
+import { boundedInt } from "@/lib/tv-media";
 import { input, panel } from "./tv-ui";
 
 const MAX_ACCURACY_M = 300;
@@ -38,7 +39,7 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
           toast.error(`Localização imprecisa (±${Math.round(p.coords.accuracy)} m) — não salvei. Abra esta tela no celular, perto da recepção, e tente de novo.`, { duration: 10_000 });
           return;
         }
-        save({ lat: p.coords.latitude, lng: p.coords.longitude, radiusM: Number(radius) || 150 }, "Ponto da clínica salvo");
+        save({ lat: p.coords.latitude, lng: p.coords.longitude, radiusM: boundedInt(radius, 50, 1000) ?? fence.radiusM }, "Ponto da clínica salvo");
       },
       () => {
         setLocating(false);
@@ -79,7 +80,13 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
             step={10}
             value={radius}
             onChange={(e) => setRadius(e.target.value)}
-            onBlur={() => has && Number(radius) !== fence.radiusM && save({ ...fence, radiusM: Number(radius) }, "Raio salvo")}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            onBlur={() => {
+              // Vazio volta ao salvo; fora de 50–1000 encaixa no limite (o que aparece é o que vale).
+              const v = boundedInt(radius, 50, 1000) ?? fence.radiusM;
+              setRadius(String(v));
+              if (has && v !== fence.radiusM) save({ ...fence, radiusM: v }, "Raio salvo");
+            }}
             className={`${input} w-24 px-2`}
             aria-describedby="fence-radius-hint"
           />

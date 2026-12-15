@@ -56,7 +56,7 @@ const KINDS: Record<LinkKind, { label: string; name: string; icon: typeof Monito
 /** Configuração da TV: links (gerar/desligar) e sala fixa de cada médico. */
 export function TvSettings({ initial, doctors }: { initial: Settings; doctors: string[] }) {
   const [settings, setSettings] = useState(initial);
-  const [newUrl, setNewUrl] = useState<{ url: string; kind: "TV" | "TOTEM" | "QR"; saved?: boolean } | null>(null);
+  const [newUrl, setNewUrl] = useState<{ url: string; kind: "TV" | "TOTEM" | "QR"; saved?: boolean; copied?: boolean } | null>(null);
   const [confirm, setConfirm] = useState<{ id: string; action: "off" | "new" } | null>(null);
   const [linkKind, setLinkKind] = useState<LinkKind>("TV");
   const [tvName, setTvName] = useState(KINDS.TV.name);
@@ -251,13 +251,13 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                 type="button"
                 onClick={() =>
                   void navigator.clipboard.writeText(newUrl.url).then(
-                    () => (markSaved(), toast.success("Link copiado")),
+                    () => (setNewUrl((u) => (u ? { ...u, saved: true, copied: true } : u)), toast.success("Link copiado")),
                     () => toast.error("Não deu pra copiar — selecione o endereço e copie à mão."),
                   )
                 }
                 className="inline-flex h-8 items-center gap-1 rounded-md bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
               >
-                <Copy className="h-3.5 w-3.5" aria-hidden /> {newUrl.saved ? "Copiado" : "Copiar"}
+                <Copy className="h-3.5 w-3.5" aria-hidden /> {newUrl.copied ? "Copiado" : "Copiar"}
               </button>
               <a
                 href={newUrl.url}

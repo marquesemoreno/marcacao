@@ -84,3 +84,12 @@ export function youtubeOembedUrl(yt: { videoId: string | null; playlistId: strin
   const page = yt.videoId ? `https://www.youtube.com/watch?v=${yt.videoId}` : `https://www.youtube.com/playlist?list=${yt.playlistId}`;
   return `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(page)}`;
 }
+
+/** Número digitado num campo com limites: null se vazio/inválido (volta ao salvo); senão
+ * arredonda e encaixa entre min e max. */
+export function boundedInt(raw: string, min: number, max: number): number | null {
+  if (!raw.trim()) return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(Math.max(Math.round(n), min), max);
+}

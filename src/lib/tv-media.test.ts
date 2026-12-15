@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextMediaIndex, parseSpotifyUrl, parseYoutubeUrl, TV_MEDIA_ACCEPT, checkTvUpload, checkTvLogoUpload, youtubeOembedUrl } from "./tv-media";
+import { boundedInt, nextMediaIndex, parseSpotifyUrl, parseYoutubeUrl, TV_MEDIA_ACCEPT, checkTvUpload, checkTvLogoUpload, youtubeOembedUrl } from "./tv-media";
 
 describe("parseYoutubeUrl", () => {
   it("vídeo em vários formatos", () => {
@@ -76,5 +76,19 @@ describe("youtubeOembedUrl", () => {
     expect(youtubeOembedUrl({ videoId: null, playlistId: "PLabc_123" })).toBe(
       "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fplaylist%3Flist%3DPLabc_123",
     );
+  });
+});
+
+describe("boundedInt (campos de número da tela da TV)", () => {
+  it("vazio ou não-número volta null (campo volta ao valor salvo)", () => {
+    expect(boundedInt("", 5, 120)).toBeNull();
+    expect(boundedInt("  ", 5, 120)).toBeNull();
+    expect(boundedInt("abc", 5, 120)).toBeNull();
+  });
+  it("ajusta para os limites e arredonda", () => {
+    expect(boundedInt("0", 5, 120)).toBe(5);
+    expect(boundedInt("500", 5, 120)).toBe(120);
+    expect(boundedInt("12.6", 5, 120)).toBe(13);
+    expect(boundedInt("30", 5, 120)).toBe(30);
   });
 });

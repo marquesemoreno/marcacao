@@ -4,7 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { ArrowDown, ArrowUp, Film, Image as ImageIcon, Loader2, Music, PlaySquare as Youtube, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { addTvMediaLink, deleteTvMedia, finishTvMediaUpload, listTvMedia, startTvMediaUpload, updateTvMedia, type TvMediaView } from "@/actions/tv-call";
-import { checkTvUpload, TV_MEDIA_ACCEPT } from "@/lib/tv-media";
+import { boundedInt, checkTvUpload, TV_MEDIA_ACCEPT } from "@/lib/tv-media";
 import { getSupabaseClient } from "@/lib/supabase-client";
 import { input, panel, SavedTick, useSavedFlash } from "./tv-ui";
 
@@ -101,8 +101,15 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
                     type="number"
                     min={5}
                     max={120}
+                    key={m.durationSec}
                     defaultValue={m.durationSec}
-                    onBlur={(e) => Number(e.target.value) !== m.durationSec && act(() => updateTvMedia(m.id, { durationSec: Number(e.target.value) }), undefined, () => flash(m.id))}
+                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                    onBlur={(e) => {
+                      // Vazio volta ao salvo; fora de 5–120 encaixa no limite (o que aparece é o que vale).
+                      const v = boundedInt(e.target.value, 5, 120);
+                      e.target.value = String(v ?? m.durationSec);
+                      if (v !== null && v !== m.durationSec) act(() => updateTvMedia(m.id, { durationSec: v }), undefined, () => flash(m.id));
+                    }}
                     className={`${input} h-8 w-16 px-2`}
                     aria-label={`Segundos na tela: ${m.title}`}
                   />
