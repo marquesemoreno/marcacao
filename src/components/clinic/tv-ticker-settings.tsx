@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { saveTickerSettings } from "@/actions/tv-call";
 import { TICKER_MAX_NOTICES, TICKER_NOTICE_MAX_CHARS } from "@/lib/tv-ticker";
@@ -12,13 +12,16 @@ const panel = "rounded-lg border border-slate-200 dark:border-slate-800 bg-white
 export function TvTickerSettings({ initial }: { initial: { notices: string; news: boolean } }) {
   const [notices, setNotices] = useState(initial.notices);
   const [news, setNews] = useState(initial.news);
+  const [saved, setSaved] = useState(initial);
   const [pending, start] = useTransition();
+  const dirty = notices !== saved.notices || news !== saved.news;
   const lines = notices.split(/\r?\n/).filter((l) => l.trim()).length;
 
   function save() {
     start(async () => {
       try {
         const r = await saveTickerSettings({ notices, news });
+        setSaved({ notices, news });
         toast.success(r.notices || news ? "Letreiro salvo. A TV atualiza em até 15 minutos." : "Letreiro desligado.");
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
@@ -28,7 +31,7 @@ export function TvTickerSettings({ initial }: { initial: { notices: string; news
 
   return (
     <section className={panel} aria-labelledby="tv-ticker">
-      <h2 id="tv-ticker" className="text-sm font-semibold">Letreiro de avisos e notícias</h2>
+      <h3 id="tv-ticker" className="text-sm font-semibold">Letreiro de avisos e notícias</h3>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Passa no rodapé da TV o tempo todo. Quando chama uma senha, a chamada aparece por cima.</p>
 
       <label htmlFor="tv-ticker-notices" className="mt-3 block text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -58,11 +61,11 @@ export function TvTickerSettings({ initial }: { initial: { notices: string; news
       <div className="mt-3 flex justify-end">
         <button
           type="button"
-          disabled={pending}
+          disabled={pending || !dirty}
           onClick={save}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:bg-transparent disabled:text-slate-500 dark:disabled:text-slate-400"
         >
-          {pending && <Loader2 className="size-4 animate-spin" aria-hidden />} Salvar letreiro
+          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : !dirty && <Check className="size-4" aria-hidden />} {dirty || pending ? "Salvar letreiro" : "Salvo"}
         </button>
       </div>
     </section>

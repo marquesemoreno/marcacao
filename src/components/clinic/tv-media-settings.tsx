@@ -63,7 +63,7 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
 
   return (
     <section className={panel} aria-labelledby="tv-media">
-      <h2 id="tv-media" className="text-sm font-semibold">Vídeos e propaganda</h2>
+      <h3 id="tv-media" className="text-sm font-semibold">Vídeos e propaganda</h3>
       <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
         Imagens, vídeos e links do YouTube, em sequência e com transição suave. Na chamada tudo some e o nome toma a tela. Globoplay, Netflix e
         outros streamings não permitem exibição em outro site.
@@ -100,7 +100,7 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
                     min={5}
                     max={120}
                     defaultValue={m.durationSec}
-                    onBlur={(e) => Number(e.target.value) !== m.durationSec && act(() => updateTvMedia(m.id, { durationSec: Number(e.target.value) }))}
+                    onBlur={(e) => Number(e.target.value) !== m.durationSec && act(() => updateTvMedia(m.id, { durationSec: Number(e.target.value) }), "Tempo salvo")}
                     className={`${input} h-8 w-16 px-2`}
                     aria-label={`Segundos na tela: ${m.title}`}
                   />
@@ -167,9 +167,9 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
       </div>
       <p className="mt-1 text-xs text-slate-500">Sem nome, usamos o título do YouTube. Clique no nome de um item para renomear. Vídeo MP4/WEBM até 200 MB · imagem JPG/PNG/WEBP até 10 MB.</p>
 
-      <h3 className="mt-5 flex items-center gap-2 text-sm font-semibold">
+      <h4 className="mt-5 flex items-center gap-2 text-sm font-semibold">
         <Music className="h-4 w-4 text-emerald-600" aria-hidden /> Música de fundo (Spotify)
-      </h3>
+      </h4>
       <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
         Pausa na chamada e volta depois. Música inteira só com conta Premium logada no navegador da TV (sem login, trechos de 30 s). Uso em estabelecimento
         comercial depende dos termos do Spotify e do ECAD — responsabilidade da clínica.

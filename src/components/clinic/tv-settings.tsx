@@ -84,9 +84,9 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
   return (
     <div className="space-y-4">
       <section className={panel} aria-labelledby="tv-links">
-        <h2 id="tv-links" className="flex items-center gap-2 text-sm font-semibold">
+        <h3 id="tv-links" className="flex items-center gap-2 text-sm font-semibold">
           <MonitorPlay className="h-4 w-4 text-emerald-600" aria-hidden /> Link da TV
-        </h2>
+        </h3>
         <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
           Quem tem o link vê os nomes chamados (primeiro nome + inicial). Não mande por WhatsApp a terceiros; se vazar, desligue e gere outro.
         </p>
@@ -239,7 +239,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
       </section>
 
       <section className={panel} aria-labelledby="tv-salas">
-        <h2 id="tv-salas" className="text-sm font-semibold">Sala de cada médico</h2>
+        <h3 id="tv-salas" className="text-sm font-semibold">Sala de cada médico</h3>
         <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
           Vale como padrão na chamada (dá pra trocar na hora pela tela do médico). Sem sala, a TV manda o paciente à recepção.
         </p>
@@ -282,9 +282,13 @@ function RoomRow({ doctor, room, onSaved }: { doctor: string; room: string; onSa
         disabled={!dirty || pending}
         onClick={() =>
           start(async () => {
-            await saveDoctorRoom({ doctor, room: value });
-            onSaved(value.trim());
-            toast.success(value.trim() ? `${toTitleCase(doctor)}: ${value.trim()}` : "Sala removida");
+            try {
+              await saveDoctorRoom({ doctor, room: value });
+              onSaved(value.trim());
+              toast.success(value.trim() ? `${toTitleCase(doctor)}: ${value.trim()}` : "Sala removida");
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : "Não deu pra salvar a sala.");
+            }
           })
         }
         className="inline-flex h-9 items-center rounded-lg border border-slate-200 px-3 text-sm font-medium disabled:opacity-40 dark:border-slate-700"

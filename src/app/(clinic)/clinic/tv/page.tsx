@@ -26,19 +26,39 @@ export default async function TvSettingsPage() {
   const doctors = [...new Set((agenda?.items ?? []).map((i) => i.doctor?.trim()).filter((d): d is string => !!d))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-4 p-4 md:p-6">
+      <div className="mx-auto max-w-3xl space-y-8 p-4 md:p-6">
         <PageHeader
           title="TV da sala de espera"
           subtitle="Painel que mostra e anuncia em voz alta o paciente chamado. Abra o link da TV num mini PC, Raspberry ou no navegador da Smart TV."
         />
-        <TvSettings initial={settings} doctors={doctors} />
-        <TvMediaSettings initial={media} />
-        {services && <QueueServicesSettings initial={services} />}
-        {fence && <ArrivalFenceSettings initial={fence} />}
-        <TvLogoSettings initial={logo} />
-        <TvTickerSettings initial={ticker} />
-        <TvBackgroundSettings initial={background} />
+        <Group id="grp-telas" title="Telas e salas" hint="Feito uma vez: o link de cada TV ou totem e a sala de cada médico.">
+          <TvSettings initial={settings} doctors={doctors} />
+        </Group>
+        <Group id="grp-conteudo" title="O que passa na TV" hint="Vídeos, música, logo, avisos e fundo entre uma chamada e outra.">
+          <TvMediaSettings initial={media} />
+          <TvLogoSettings initial={logo} />
+          <TvTickerSettings initial={ticker} />
+          <TvBackgroundSettings initial={background} />
+        </Group>
+        {(services || fence) && (
+          <Group id="grp-senhas" title="Senhas e chegada" hint="Só a gestão vê: serviços do totem e a trava de localização do QR Code.">
+            {services && <QueueServicesSettings initial={services} />}
+            {fence && <ArrivalFenceSettings initial={fence} />}
+          </Group>
+        )}
       </div>
     </div>
+  );
+}
+
+function Group({ id, title, hint, children }: { id: string; title: string; hint: string; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="space-y-3">
+      <div>
+        <h2 id={id} className="text-base font-semibold tracking-tight">{title}</h2>
+        <p className="text-xs text-slate-600 dark:text-slate-400">{hint}</p>
+      </div>
+      <div className="space-y-4">{children}</div>
+    </section>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { saveTvBackgroundSetting } from "@/actions/tv-call";
 import { LANDSCAPES, TV_BACKGROUNDS, TV_BACKGROUND_LABEL, type TvBackground } from "@/lib/tv-background";
@@ -64,7 +64,7 @@ export function TvBackgroundSettings({ initial }: { initial: TvBackground }) {
 
   return (
     <section className={panel} aria-labelledby="tv-background">
-      <h2 id="tv-background" className="text-sm font-semibold">Fundo do painel</h2>
+      <h3 id="tv-background" className="text-sm font-semibold">Fundo do painel</h3>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
         No Branco a TV inteira fica clara. Nas opções com imagem, ela fica escurecida atrás das senhas, que continuam legíveis de longe.
       </p>
@@ -91,9 +91,9 @@ export function TvBackgroundSettings({ initial }: { initial: TvBackground }) {
           type="button"
           disabled={pending || value === saved}
           onClick={save}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:bg-transparent disabled:text-slate-500 dark:disabled:text-slate-400"
         >
-          {pending && <Loader2 className="size-4 animate-spin" aria-hidden />} Salvar fundo
+          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : value === saved && <Check className="size-4" aria-hidden />} {value !== saved || pending ? "Salvar fundo" : "Salvo"}
         </button>
       </div>
     </section>

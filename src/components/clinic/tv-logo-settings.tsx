@@ -52,7 +52,7 @@ export function TvLogoSettings({ initial }: { initial: string | null }) {
 
   return (
     <section className={panel} aria-labelledby="tv-logo">
-      <h2 id="tv-logo" className="text-sm font-semibold">Logo da clínica</h2>
+      <h3 id="tv-logo" className="text-sm font-semibold">Logo da clínica</h3>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
         Aparece no canto de cima da TV, numa placa branca, no lugar do nome. PNG com fundo transparente fica melhor (até 2 MB).
       </p>

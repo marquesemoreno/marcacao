@@ -43,9 +43,9 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
   const has = fence.lat !== null && fence.lng !== null;
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900" aria-labelledby="fence">
-      <h2 id="fence" className="flex items-center gap-2 text-sm font-semibold">
+      <h3 id="fence" className="flex items-center gap-2 text-sm font-semibold">
         <MapPin className="h-4 w-4 text-emerald-600" aria-hidden /> Confirmar que o paciente está na clínica
-      </h2>
+      </h3>
       <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
         Com o ponto salvo, quem lê o QR Code da recepção precisa liberar a localização e estar perto da clínica para pegar senha. O totem físico não pede. Salve estando na recepção.
       </p>
@@ -72,7 +72,8 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
             value={radius}
             onChange={(e) => setRadius(e.target.value)}
             onBlur={() => has && Number(radius) !== fence.radiusM && save({ ...fence, radiusM: Number(radius) }, "Raio salvo")}
-            className="h-9 w-24 rounded-lg border border-slate-200 bg-white px-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+            className="h-9 w-24 rounded-lg border border-slate-200 bg-white px-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 dark:border-slate-700 dark:bg-slate-900"
+            aria-describedby="fence-radius-hint"
           />
           m
         </label>
@@ -90,6 +91,9 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
           </button>
         )}
       </div>
+      <p id="fence-radius-hint" className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        {has ? "O raio salva sozinho quando você sai do campo." : "O raio vale quando você salvar a localização."}
+      </p>
     </section>
   );
 }

@@ -26,9 +26,9 @@ export function QueueServicesSettings({ initial }: { initial: QueueServiceView[]
 
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900" aria-labelledby="queue-services">
-      <h2 id="queue-services" className="flex items-center gap-2 text-sm font-semibold">
+      <h3 id="queue-services" className="flex items-center gap-2 text-sm font-semibold">
         <Ticket className="h-4 w-4 text-emerald-600" aria-hidden /> Serviços das senhas
-      </h2>
+      </h3>
       <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
         No totem o paciente escolhe o serviço e depois Normal ou Preferencial. A senha leva a letra do serviço: C001 (normal), CP001 (preferencial). Desativado some do totem.
       </p>
