@@ -50,7 +50,7 @@ const fmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit",
 export function TvSettings({ initial, doctors }: { initial: Settings; doctors: string[] }) {
   const [settings, setSettings] = useState(initial);
   const [newUrl, setNewUrl] = useState<{ url: string; kind: "TV" | "TOTEM" | "QR"; saved?: boolean } | null>(null);
-  const [confirmOff, setConfirmOff] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; action: "off" | "new" } | null>(null);
   const [tvName, setTvName] = useState("TV da recepção");
   const [pending, start] = useTransition();
   // O link fica guardado só como hash: avisa antes de sair da página sem copiar.
@@ -92,30 +92,46 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
         <ul className="mt-3 space-y-2">
           {settings.displays.length === 0 && <li className="text-sm text-slate-500">Nenhuma TV ligada ainda.</li>}
           {settings.displays.map((d) => (
-            <li key={d.id} className="flex items-center gap-3 text-sm">
-              <span className="font-medium">{d.name}</span>
-              {d.kind === "QR" && <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-semibold text-violet-900 dark:bg-violet-950 dark:text-violet-200">QR</span>}
-              {d.kind === "TOTEM" && <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-900 dark:bg-sky-950 dark:text-sky-200">Totem</span>}
+            <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span className="min-w-0 truncate font-medium">{d.name}</span>
+              {d.kind === "QR" && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-900 dark:bg-violet-950 dark:text-violet-200">QR</span>}
+              {d.kind === "TOTEM" && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900 dark:bg-sky-950 dark:text-sky-200">Totem</span>}
               <span className="text-xs text-slate-500">{d.lastSeenAt ? `visto ${fmt.format(new Date(d.lastSeenAt))}` : "ainda não abriu"}</span>
-              {confirmOff === d.id ? (
-                <span className="ml-auto inline-flex items-center gap-1 text-xs">
-                  <span className="font-medium text-rose-700 dark:text-rose-300">{d.kind === "TV" ? "A TV para de chamar pacientes. Desligar?" : "Desligar este link?"}</span>
+              {confirm?.id === d.id ? (
+                <span className="ml-auto flex flex-wrap items-center justify-end gap-1 text-xs max-sm:w-full">
+                  <span className="font-medium text-rose-700 dark:text-rose-300">
+                    {confirm.action === "new"
+                      ? d.kind === "TV"
+                        ? "A TV atual para até você abrir o novo link nela. Gerar?"
+                        : "O link atual para de funcionar. Gerar outro?"
+                      : d.kind === "TV"
+                        ? "A TV para de chamar pacientes. Desligar?"
+                        : "Desligar este link?"}
+                  </span>
                   <button
                     type="button"
                     disabled={pending}
                     onClick={() =>
                       run(async () => {
-                        await revokeTvLink(d.id);
-                        setConfirmOff(null);
-                        setSettings((s) => ({ ...s, displays: s.displays.filter((x) => x.id !== d.id) }));
-                        toast.success(d.kind !== "TV" ? "Link desligado — o totem para de emitir senhas." : "Link desligado — a TV para de receber chamadas.");
+                        if (confirm.action === "new") {
+                          const { id, url } = await rotateTvLink(d.id);
+                          setNewUrl({ url, kind: d.kind === "TOTEM" || d.kind === "QR" ? d.kind : "TV" });
+                          setSettings((s) => ({ ...s, displays: s.displays.map((x) => (x.id === d.id ? { ...x, id, lastSeenAt: null } : x)) }));
+                          toast.success("Novo link gerado — o antigo foi desligado.");
+                        } else {
+                          await revokeTvLink(d.id);
+                          setSettings((s) => ({ ...s, displays: s.displays.filter((x) => x.id !== d.id) }));
+                          toast.success(d.kind !== "TV" ? "Link desligado — o totem para de emitir senhas." : "Link desligado — a TV para de receber chamadas.");
+                        }
+                        setConfirm(null);
                       })
                     }
                     className="inline-flex h-8 items-center rounded-md bg-rose-700 px-2 font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
                   >
-                    Sim, desligar
+                    {pending && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" aria-hidden />}
+                    {confirm.action === "new" ? "Sim, gerar" : "Sim, desligar"}
                   </button>
-                  <button type="button" onClick={() => setConfirmOff(null)} className="inline-flex h-8 items-center rounded-md px-2 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">
+                  <button type="button" onClick={() => setConfirm(null)} className="inline-flex h-8 items-center rounded-md px-2 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">
                     Cancelar
                   </button>
                 </span>
@@ -123,23 +139,15 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                 <span className="ml-auto inline-flex items-center gap-1">
                   <button
                     type="button"
-                    disabled={pending}
                     title="Perdeu o endereço? Gera outro e desliga o antigo."
-                    onClick={() =>
-                      run(async () => {
-                        const { id, url } = await rotateTvLink(d.id);
-                        setNewUrl({ url, kind: d.kind === "TOTEM" || d.kind === "QR" ? d.kind : "TV" });
-                        setSettings((s) => ({ ...s, displays: s.displays.map((x) => (x.id === d.id ? { ...x, id, lastSeenAt: null } : x)) }));
-                        toast.success("Novo link gerado — o antigo foi desligado.");
-                      })
-                    }
-                    className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-60 dark:hover:bg-slate-800"
+                    onClick={() => setConfirm({ id: d.id, action: "new" })}
+                    className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden /> Novo link
                   </button>
                   <button
                     type="button"
-                    onClick={() => setConfirmOff(d.id)}
+                    onClick={() => setConfirm({ id: d.id, action: "off" })}
                     className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden /> Desligar
