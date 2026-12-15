@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import { saveTvLogo, startTvLogoUpload } from "@/actions/tv-call";
 import { checkTvLogoUpload, TV_LOGO_ACCEPT } from "@/lib/tv-media";
 import { getSupabaseClient } from "@/lib/supabase-client";
+import { panel } from "./tv-ui";
 
-const panel = "rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4";
 const BUCKET = "whatsapp-media";
 
 /** Logo da clínica no topo do painel da TV (no lugar do nome). */
@@ -72,7 +72,7 @@ export function TvLogoSettings({ initial }: { initial: string | null }) {
           <input ref={fileRef} type="file" accept={TV_LOGO_ACCEPT} className="sr-only" id="tv-logo-file" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
           <label
             htmlFor="tv-logo-file"
-            className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 has-[:focus-visible]:ring-2 ${busy ? "pointer-events-none opacity-60" : ""}`}
+            className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 has-[:focus-visible]:ring-2 ${busy ? "pointer-events-none opacity-60" : ""}`}
           >
             {busy === "upload" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Upload className="size-4" aria-hidden />}
             {url ? "Trocar logo" : "Enviar logo"}
@@ -82,7 +82,7 @@ export function TvLogoSettings({ initial }: { initial: string | null }) {
               type="button"
               disabled={!!busy}
               onClick={remove}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-slate-100 px-4 text-sm text-slate-700 hover:bg-slate-200 disabled:opacity-60 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
             >
               {busy === "remove" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Trash2 className="size-4" aria-hidden />} Remover
             </button>

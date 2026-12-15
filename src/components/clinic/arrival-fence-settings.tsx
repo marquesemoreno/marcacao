@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Loader2, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { saveArrivalFence } from "@/actions/queue-ticket";
+import { input, panel } from "./tv-ui";
 
 type Fence = { lat: number | null; lng: number | null; radiusM: number };
 
@@ -42,7 +43,7 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
 
   const has = fence.lat !== null && fence.lng !== null;
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900" aria-labelledby="fence">
+    <section className={panel} aria-labelledby="fence">
       <h3 id="fence" className="flex items-center gap-2 text-sm font-semibold">
         <MapPin className="h-4 w-4 text-emerald-600" aria-hidden /> Confirmar que o paciente está na clínica
       </h3>
@@ -72,7 +73,7 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
             value={radius}
             onChange={(e) => setRadius(e.target.value)}
             onBlur={() => has && Number(radius) !== fence.radiusM && save({ ...fence, radiusM: Number(radius) }, "Raio salvo")}
-            className="h-9 w-24 rounded-lg border border-slate-200 bg-white px-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 dark:border-slate-700 dark:bg-slate-900"
+            className={`${input} w-24 px-2`}
             aria-describedby="fence-radius-hint"
           />
           m
@@ -81,7 +82,7 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
           type="button"
           disabled={locating || pending}
           onClick={useHere}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
         >
           {(locating || pending) && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Usar minha localização atual
         </button>

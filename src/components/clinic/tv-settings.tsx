@@ -7,6 +7,7 @@ import { createTvLink, revokeTvLink, rotateTvLink, saveDoctorRoom } from "@/acti
 import { doctorKey } from "@/lib/tv-call";
 import { toTitleCase } from "@/lib/agenda-ui";
 import { QRCodeSVG } from "qrcode.react";
+import { input, panel } from "./tv-ui";
 
 /** QR Code pra imprimir e colar na recepção: o paciente avisa que chegou / pega senha pelo celular. */
 function ArrivalQr({ url, onPrint }: { url: string; onPrint: () => void }) {
@@ -30,7 +31,7 @@ function ArrivalQr({ url, onPrint }: { url: string; onPrint: () => void }) {
       <div className="text-xs text-slate-700 dark:text-slate-300">
         <p className="font-semibold">QR Code da recepção (celular do paciente)</p>
         <p className="mt-1">Imprima e cole no balcão: o paciente avisa que chegou ou pega a senha pelo celular e acompanha a fila.</p>
-        <button type="button" onClick={print} className="mt-2 inline-flex h-8 items-center rounded-md border border-slate-300 px-2 font-semibold dark:border-slate-700">
+        <button type="button" onClick={print} className="mt-2 inline-flex h-8 items-center rounded-full bg-slate-100 px-3 font-semibold hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15">
           Imprimir cartaz
         </button>
       </div>
@@ -43,8 +44,6 @@ type Settings = {
   displays: { id: string; name: string; kind: string; lastSeenAt: string | null }[];
 };
 
-const panel = "rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4";
-const input = "h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50";
 const fmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
 /** Configuração da TV: links (gerar/desligar) e sala fixa de cada médico. */
@@ -163,7 +162,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                 setSettings((s) => ({ ...s, displays: [...s.displays, { id, name: tvName, kind: "TV", lastSeenAt: null }] }));
               })
             }
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Gerar link da TV
           </button>
@@ -177,7 +176,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                 setSettings((s) => ({ ...s, displays: [...s.displays, { id, name: "Totem de senhas", kind: "TOTEM", lastSeenAt: null }] }));
               })
             }
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium disabled:opacity-60 dark:border-slate-700"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-slate-100 px-4 text-sm font-medium hover:bg-slate-200 disabled:opacity-60 dark:bg-white/10 dark:hover:bg-white/15"
           >
             <Ticket className="h-4 w-4" aria-hidden /> Gerar link do totem de senhas
           </button>
@@ -191,13 +190,13 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                 setSettings((s) => ({ ...s, displays: [...s.displays, { id, name: "QR Code da recepção", kind: "QR", lastSeenAt: null }] }));
               })
             }
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium disabled:opacity-60 dark:border-slate-700"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-slate-100 px-4 text-sm font-medium hover:bg-slate-200 disabled:opacity-60 dark:bg-white/10 dark:hover:bg-white/15"
           >
             <QrCode className="h-4 w-4" aria-hidden /> Gerar QR Code da recepção
           </button>
         </div>
         {newUrl && (
-          <div className="mt-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/40">
+          <div className="mt-3 rounded-xl bg-emerald-50 p-4 text-sm dark:bg-emerald-950/40">
             <p className="font-medium text-emerald-900 dark:text-emerald-200">
               {newUrl.kind === "QR" ? "QR Code gerado — imprima o cartaz agora:" : newUrl.kind === "TOTEM" ? "Abra este endereço no totem:" : "Abra este endereço na TV:"}
             </p>
@@ -220,7 +219,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                     () => toast.error("Não deu pra copiar — selecione o endereço e copie à mão."),
                   )
                 }
-                className="inline-flex h-8 items-center gap-1 rounded-md bg-emerald-700 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                className="inline-flex h-8 items-center gap-1 rounded-md bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
               >
                 <Copy className="h-3.5 w-3.5" aria-hidden /> {newUrl.saved ? "Copiado" : "Copiar"}
               </button>
@@ -229,7 +228,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                 target="_blank"
                 rel="noreferrer"
                 onClick={markSaved}
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-emerald-300 px-2 text-xs font-semibold text-emerald-800 dark:border-emerald-700 dark:text-emerald-200"
+                className="inline-flex h-8 items-center gap-1 rounded-md bg-white px-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:bg-white/10 dark:text-emerald-200"
               >
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Abrir
               </a>
@@ -291,7 +290,7 @@ function RoomRow({ doctor, room, onSaved }: { doctor: string; room: string; onSa
             }
           })
         }
-        className="inline-flex h-9 items-center rounded-lg border border-slate-200 px-3 text-sm font-medium disabled:opacity-40 dark:border-slate-700"
+        className="inline-flex h-9 items-center rounded-full bg-slate-100 px-4 text-sm font-medium hover:bg-slate-200 disabled:opacity-40 dark:bg-white/10 dark:hover:bg-white/15"
       >
         Salvar
       </button>

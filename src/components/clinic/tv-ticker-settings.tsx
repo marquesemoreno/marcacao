@@ -5,8 +5,8 @@ import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { saveTickerSettings } from "@/actions/tv-call";
 import { TICKER_MAX_NOTICES, TICKER_NOTICE_MAX_CHARS } from "@/lib/tv-ticker";
+import { panel } from "./tv-ui";
 
-const panel = "rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4";
 
 /** Letreiro no rodapé da TV: avisos da clínica (um por linha) + notícias de saúde. */
 export function TvTickerSettings({ initial }: { initial: { notices: string; news: boolean } }) {
@@ -43,7 +43,7 @@ export function TvTickerSettings({ initial }: { initial: { notices: string; news
         value={notices}
         onChange={(e) => setNotices(e.target.value)}
         placeholder={"Dia 15/11 (feriado) não abriremos.\nTraga documento com foto e a carteirinha do convênio.\nVacinação contra a gripe: pergunte na recepção."}
-        className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 dark:border-slate-700 dark:bg-slate-900"
+        className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40 dark:border-slate-700 dark:bg-slate-900"
       />
       {lines > TICKER_MAX_NOTICES && <p className="text-xs text-amber-700 dark:text-amber-400">Só os {TICKER_MAX_NOTICES} primeiros avisos aparecem.</p>}
 
@@ -59,14 +59,20 @@ export function TvTickerSettings({ initial }: { initial: { notices: string; news
       </label>
 
       <div className="mt-3 flex justify-end">
-        <button
-          type="button"
-          disabled={pending || !dirty}
-          onClick={save}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:bg-transparent disabled:text-slate-500 dark:disabled:text-slate-400"
-        >
-          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : !dirty && <Check className="size-4" aria-hidden />} {dirty || pending ? "Salvar letreiro" : "Salvo"}
-        </button>
+        {!dirty && !pending ? (
+          <span className="inline-flex h-9 items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400" role="status">
+            <Check className="size-4" aria-hidden /> Salvo
+          </span>
+        ) : (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={save}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            {pending && <Loader2 className="size-4 animate-spin" aria-hidden />} Salvar letreiro
+          </button>
+        )}
       </div>
     </section>
   );

@@ -5,8 +5,8 @@ import { Plus, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { addQueueService, updateQueueService } from "@/actions/queue-ticket";
 import type { QueueServiceView } from "@/lib/queue-ticket-server";
+import { input, panel } from "./tv-ui";
 
-const input = "h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50";
 
 /** Serviços das senhas do totem (Consulta, Exame, Resultado…): nome, letra, ativo. */
 export function QueueServicesSettings({ initial }: { initial: QueueServiceView[] }) {
@@ -25,7 +25,7 @@ export function QueueServicesSettings({ initial }: { initial: QueueServiceView[]
     });
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900" aria-labelledby="queue-services">
+    <section className={panel} aria-labelledby="queue-services">
       <h3 id="queue-services" className="flex items-center gap-2 text-sm font-semibold">
         <Ticket className="h-4 w-4 text-emerald-600" aria-hidden /> Serviços das senhas
       </h3>
@@ -61,7 +61,7 @@ export function QueueServicesSettings({ initial }: { initial: QueueServiceView[]
         <input id="qs-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="ex.: Vacina" maxLength={30} className={`${input} min-w-0 flex-1`} />
         <label className="sr-only" htmlFor="qs-letter">Letra</label>
         <input id="qs-letter" value={letter} onChange={(e) => setLetter(e.target.value.toUpperCase().slice(0, 1))} placeholder="Letra" className={`${input} w-20 text-center font-mono`} />
-        <button type="submit" disabled={pending || !name.trim() || !letter} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
+        <button type="submit" disabled={pending || !name.trim() || !letter} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
           <Plus className="h-4 w-4" aria-hidden /> Adicionar
         </button>
       </form>

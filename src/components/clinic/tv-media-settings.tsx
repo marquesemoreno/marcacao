@@ -6,9 +6,8 @@ import { toast } from "sonner";
 import { addTvMediaLink, deleteTvMedia, finishTvMediaUpload, listTvMedia, startTvMediaUpload, updateTvMedia, type TvMediaView } from "@/actions/tv-call";
 import { checkTvUpload, TV_MEDIA_ACCEPT } from "@/lib/tv-media";
 import { getSupabaseClient } from "@/lib/supabase-client";
+import { input, panel } from "./tv-ui";
 
-const panel = "rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4";
-const input = "h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50";
 const BUCKET = "whatsapp-media";
 
 const ICON = { YOUTUBE: Youtube, VIDEO: Film, IMAGE: ImageIcon, SPOTIFY: Music } as const;
@@ -87,7 +86,7 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
                     if (!v) e.target.value = m.title;
                     else if (v !== m.title) act(() => updateTvMedia(m.id, { title: v }), "Nome salvo");
                   }}
-                  className="h-8 min-w-0 flex-1 truncate rounded-md border border-transparent bg-transparent px-1.5 text-sm hover:border-slate-200 focus:border-slate-200 focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 dark:hover:border-slate-700 dark:focus:border-slate-700 dark:focus:bg-slate-900"
+                  className="h-8 min-w-0 flex-1 truncate rounded-md bg-transparent px-1.5 text-sm hover:bg-slate-100 focus:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40 dark:hover:bg-white/5 dark:focus:bg-white/5"
                   aria-label={`Nome de ${m.title} (clique para renomear)`}
                   title="Clique para renomear"
                 />
@@ -150,7 +149,7 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
           type="button"
           disabled={pending || !ytUrl.trim()}
           onClick={() => act(async () => { await addTvMediaLink({ kind: "YOUTUBE", url: ytUrl, title: ytTitle }); setYtUrl(""); setYtTitle(""); }, "Vídeo adicionado")}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium disabled:opacity-40 dark:border-slate-700"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-slate-100 px-4 text-sm font-medium hover:bg-slate-200 disabled:opacity-40 dark:bg-white/10 dark:hover:bg-white/15"
         >
           <Youtube className="h-4 w-4" aria-hidden /> Adicionar
         </button>
@@ -159,7 +158,7 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
           type="button"
           disabled={!!uploading}
           onClick={() => fileRef.current?.click()}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
         >
           {uploading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Upload className="h-4 w-4" aria-hidden />}
           {uploading ? `Enviando ${uploading}…` : "Enviar vídeo ou imagem"}
@@ -193,7 +192,7 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
             type="button"
             disabled={pending || !spUrl.trim()}
             onClick={() => act(async () => { await addTvMediaLink({ kind: "SPOTIFY", url: spUrl }); setSpUrl(""); }, "Música adicionada")}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium disabled:opacity-40 dark:border-slate-700"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-slate-100 px-4 text-sm font-medium hover:bg-slate-200 disabled:opacity-40 dark:bg-white/10 dark:hover:bg-white/15"
           >
             <Music className="h-4 w-4" aria-hidden /> Adicionar
           </button>

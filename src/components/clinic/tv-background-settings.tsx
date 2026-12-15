@@ -5,8 +5,8 @@ import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { saveTvBackgroundSetting } from "@/actions/tv-call";
 import { LANDSCAPES, TV_BACKGROUNDS, TV_BACKGROUND_LABEL, type TvBackground } from "@/lib/tv-background";
+import { panel } from "./tv-ui";
 
-const panel = "rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4";
 
 const HELP: Record<TvBackground, string> = {
   LISO: "Fundo escuro, sem imagem.",
@@ -73,7 +73,7 @@ export function TvBackgroundSettings({ initial }: { initial: TvBackground }) {
         {TV_BACKGROUNDS.map((mode) => (
           <label
             key={mode}
-            className={`cursor-pointer rounded-lg border p-2 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-emerald-500/50 ${
+            className={`cursor-pointer rounded-lg border p-2 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-emerald-600/40 ${
               value === mode ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/30" : "border-slate-200 hover:border-slate-300 dark:border-slate-700"
             }`}
           >
@@ -87,14 +87,20 @@ export function TvBackgroundSettings({ initial }: { initial: TvBackground }) {
 
       <div className="mt-3 flex items-center justify-end gap-3">
         {value === "PAISAGENS" && <span className="mr-auto text-xs text-slate-500 dark:text-slate-400">Fotos do Unsplash, de uso livre.</span>}
-        <button
-          type="button"
-          disabled={pending || value === saved}
-          onClick={save}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:bg-transparent disabled:text-slate-500 dark:disabled:text-slate-400"
-        >
-          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : value === saved && <Check className="size-4" aria-hidden />} {value !== saved || pending ? "Salvar fundo" : "Salvo"}
-        </button>
+        {value === saved && !pending ? (
+          <span className="inline-flex h-9 items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400" role="status">
+            <Check className="size-4" aria-hidden /> Salvo
+          </span>
+        ) : (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={save}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            {pending && <Loader2 className="size-4 animate-spin" aria-hidden />} Salvar fundo
+          </button>
+        )}
       </div>
     </section>
   );
