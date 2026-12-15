@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClinicPermission } from "@/lib/session";
 import { tvTopicFor } from "@/lib/realtime-server";
-import { createPatientCall, issueTvDisplay, recentCalls, resolveTvDisplay, toTvCall } from "@/lib/tv-call-server";
+import { createPatientCall, issueTvDisplay, qrRawFor, recentCalls, resolveTvDisplay, toTvCall } from "@/lib/tv-call-server";
 import { doctorKey, type TvCall } from "@/lib/tv-call";
 import { getBaseUrl } from "@/lib/format";
 import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-server";
@@ -72,6 +72,14 @@ export async function revokeTvLink(id: string) {
   await prisma.tvDisplay.updateMany({ where: { id, clinicId, revokedAt: null }, data: { revokedAt: new Date() } });
   revalidatePath("/clinic/tv");
   return { success: true as const };
+}
+
+/** Cartaz do QR de novo, sem trocar o link (os cartazes já colados continuam valendo). */
+export async function getQrPosterUrl(id: string): Promise<{ url: string }> {
+  const { clinicId } = await requireClinicPermission("tv");
+  const raw = await qrRawFor(clinicId, id);
+  if (!raw) throw new Error("Este QR foi gerado antes da reimpressão existir. Use “Novo link” uma vez e imprima os cartazes de novo; depois dá pra reimprimir sempre.");
+  return { url: `${getBaseUrl()}/chegada/${raw}` };
 }
 
 /** Link perdido: desliga o antigo e gera outro com o mesmo nome e tipo. */

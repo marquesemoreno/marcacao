@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Copy, ExternalLink, Loader2, MonitorPlay, QrCode, RefreshCw, Ticket, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, Loader2, MonitorPlay, Printer, QrCode, RefreshCw, Ticket, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { createTvLink, revokeTvLink, rotateTvLink, saveDoctorRoom } from "@/actions/tv-call";
+import { createTvLink, getQrPosterUrl, revokeTvLink, rotateTvLink, saveDoctorRoom } from "@/actions/tv-call";
 import { doctorKey } from "@/lib/tv-call";
 import { toTitleCase } from "@/lib/agenda-ui";
 import { QRCodeSVG } from "qrcode.react";
@@ -128,7 +128,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                       run(async () => {
                         if (confirm.action === "new") {
                           const { id, url } = await rotateTvLink(d.id);
-                          setNewUrl({ url, kind: d.kind === "TOTEM" || d.kind === "QR" ? d.kind : "TV" });
+                          setNewUrl({ url, kind: d.kind === "TOTEM" || d.kind === "QR" ? d.kind : "TV", saved: d.kind === "QR" });
                           setSettings((s) => ({ ...s, displays: s.displays.map((x) => (x.id === d.id ? { ...x, id, lastSeenAt: null } : x)) }));
                           toast.success("Novo link gerado — o antigo foi desligado.");
                         } else {
@@ -150,6 +150,21 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                 </span>
               ) : (
                 <span className="ml-auto inline-flex items-center gap-1">
+                  {d.kind === "QR" && (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() =>
+                        run(async () => {
+                          const { url } = await getQrPosterUrl(d.id);
+                          setNewUrl({ url, kind: "QR", saved: true });
+                        })
+                      }
+                      className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-60 dark:hover:bg-slate-800"
+                    >
+                      <Printer className="h-3.5 w-3.5" aria-hidden /> Cartaz
+                    </button>
+                  )}
                   <button
                     type="button"
                     title="Perdeu o endereço? Gera outro e desliga o antigo."
@@ -204,7 +219,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                 run(async () => {
                   const name = tvName.trim();
                   const { id, url } = await createTvLink(name, linkKind);
-                  setNewUrl({ url, kind: linkKind });
+                  setNewUrl({ url, kind: linkKind, saved: linkKind === "QR" });
                   setSettings((s) => ({ ...s, displays: [...s.displays, { id, name, kind: linkKind, lastSeenAt: null }] }));
                 })
               }
@@ -217,10 +232,12 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
         {newUrl && (
           <div className="mt-3 rounded-xl bg-emerald-50 p-4 text-sm dark:bg-emerald-950/40">
             <p className="font-medium text-emerald-900 dark:text-emerald-200">
-              {newUrl.kind === "QR" ? "QR Code gerado — imprima o cartaz agora:" : newUrl.kind === "TOTEM" ? "Abra este endereço no totem:" : "Abra este endereço na TV:"}
+              {newUrl.kind === "QR" ? "Cartaz do QR Code da recepção:" : newUrl.kind === "TOTEM" ? "Abra este endereço no totem:" : "Abra este endereço na TV:"}
             </p>
             <p className="mt-0.5 text-xs text-emerald-900/80 dark:text-emerald-200/80">
-              Por segurança ele só aparece agora. Copie antes de sair; se perder, use “Novo link” na lista.
+              {newUrl.kind === "QR"
+                ? "Imprima quantas cópias quiser — dá pra reimprimir depois pelo botão Cartaz, sem trocar o link."
+                : "Por segurança ele só aparece agora. Copie antes de sair; se perder, use “Novo link” na lista."}
             </p>
             {newUrl.kind === "QR" && <ArrivalQr url={newUrl.url} onPrint={markSaved} />}
             {newUrl.kind === "TOTEM" && (

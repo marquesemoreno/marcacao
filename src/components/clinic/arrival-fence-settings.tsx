@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { saveArrivalFence } from "@/actions/queue-ticket";
 import { input, panel } from "./tv-ui";
 
+const MAX_ACCURACY_M = 300;
+
 type Fence = { lat: number | null; lng: number | null; radiusM: number };
 
 /** Ponto da clínica pro QR do celular: a gestão salva estando NA clínica. */
@@ -30,7 +32,12 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
     navigator.geolocation.getCurrentPosition(
       (p) => {
         setLocating(false);
-        if (p.coords.accuracy > 300) toast.warning(`Localização imprecisa (±${Math.round(p.coords.accuracy)} m). Se puder, salve pelo celular perto da recepção.`);
+        // Computador sem GPS costuma achar a posição pela internet, com erro de quilômetros:
+        // salvar isso barraria o paciente que está no balcão.
+        if (p.coords.accuracy > MAX_ACCURACY_M) {
+          toast.error(`Localização imprecisa (±${Math.round(p.coords.accuracy)} m) — não salvei. Abra esta tela no celular, perto da recepção, e tente de novo.`, { duration: 10_000 });
+          return;
+        }
         save({ lat: p.coords.latitude, lng: p.coords.longitude, radiusM: Number(radius) || 150 }, "Ponto da clínica salvo");
       },
       () => {
@@ -48,7 +55,7 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
         <MapPin className="h-4 w-4 text-emerald-600" aria-hidden /> Confirmar que o paciente está na clínica
       </h3>
       <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-        Com o ponto salvo, quem lê o QR Code da recepção precisa liberar a localização e estar perto da clínica para pegar senha. O totem físico não pede. Salve estando na recepção.
+        Com o ponto salvo, quem lê o QR Code da recepção precisa liberar a localização e estar perto da clínica para pegar senha. O totem físico não pede. Salve pelo celular, estando na recepção (computador costuma errar a localização).
       </p>
       <p className="mt-3 text-sm">
         {has ? (
