@@ -1,18 +1,17 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { Copy, ExternalLink, Loader2, MonitorPlay, Printer, QrCode, RefreshCw, Ticket, Trash2 } from "lucide-react";
+import { useState, useTransition } from "react";
+import { Copy, ExternalLink, Link2, Loader2, MonitorPlay, Printer, QrCode, RefreshCw, Ticket, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { createTvLink, getQrPosterUrl, revokeTvLink, rotateTvLink, saveDoctorRoom } from "@/actions/tv-call";
+import { createTvLink, getDisplayUrl, revokeTvLink, rotateTvLink, saveDoctorRoom } from "@/actions/tv-call";
 import { doctorKey } from "@/lib/tv-call";
 import { toTitleCase } from "@/lib/agenda-ui";
 import { QRCodeSVG } from "qrcode.react";
 import { input, panel, SavedTick, useSavedFlash } from "./tv-ui";
 
 /** QR Code pra imprimir e colar na recepção: o paciente avisa que chegou / pega senha pelo celular. */
-function ArrivalQr({ url, onPrint }: { url: string; onPrint: () => void }) {
+function ArrivalQr({ url }: { url: string }) {
   const print = () => {
-    onPrint();
     const svg = document.getElementById("arrival-qr")?.outerHTML ?? "";
     const w = window.open("", "_blank", "width=600,height=800");
     if (!w) return;
@@ -41,7 +40,7 @@ function ArrivalQr({ url, onPrint }: { url: string; onPrint: () => void }) {
 
 type Settings = {
   rooms: { doctor: string; room: string }[];
-  displays: { id: string; name: string; kind: string; lastSeenAt: string | null }[];
+  displays: { id: string; name: string; kind: string; lastSeenAt: string | null; fixed: boolean }[];
 };
 
 const fmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -56,7 +55,7 @@ const KINDS: Record<LinkKind, { label: string; name: string; icon: typeof Monito
 /** Configuração da TV: links (gerar/desligar) e sala fixa de cada médico. */
 export function TvSettings({ initial, doctors }: { initial: Settings; doctors: string[] }) {
   const [settings, setSettings] = useState(initial);
-  const [newUrl, setNewUrl] = useState<{ url: string; kind: "TV" | "TOTEM" | "QR"; saved?: boolean; copied?: boolean } | null>(null);
+  const [newUrl, setNewUrl] = useState<{ url: string; kind: "TV" | "TOTEM" | "QR"; name: string; copied?: boolean } | null>(null);
   const [confirm, setConfirm] = useState<{ id: string; action: "off" | "new" } | null>(null);
   const [linkKind, setLinkKind] = useState<LinkKind>("TV");
   const [tvName, setTvName] = useState(KINDS.TV.name);
@@ -66,14 +65,6 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
     setLinkKind(k);
   };
   const [pending, start] = useTransition();
-  // O link fica guardado só como hash: avisa antes de sair da página sem copiar.
-  const unsaved = !!newUrl && !newUrl.saved;
-  useEffect(() => {
-    if (!unsaved) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
   const run = (fn: () => Promise<void>) =>
     start(async () => {
       try {
@@ -82,7 +73,6 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
         toast.error(e instanceof Error ? e.message : "Não deu certo. Tente de novo.");
       }
     });
-  const markSaved = () => setNewUrl((u) => (u ? { ...u, saved: true } : u));
   const roomOf = new Map(settings.rooms.map((r) => [doctorKey(r.doctor), r.room]));
   const allDoctors = [...new Set([...doctors, ...settings.rooms.map((r) => r.doctor)].map((d) => d.trim()))];
   const seenKeys = new Set<string>();
@@ -128,8 +118,8 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                       run(async () => {
                         if (confirm.action === "new") {
                           const { id, url } = await rotateTvLink(d.id);
-                          setNewUrl({ url, kind: d.kind === "TOTEM" || d.kind === "QR" ? d.kind : "TV", saved: d.kind === "QR" });
-                          setSettings((s) => ({ ...s, displays: s.displays.map((x) => (x.id === d.id ? { ...x, id, lastSeenAt: null } : x)) }));
+                          setNewUrl({ url, kind: d.kind === "TOTEM" || d.kind === "QR" ? d.kind : "TV", name: d.name });
+                          setSettings((s) => ({ ...s, displays: s.displays.map((x) => (x.id === d.id ? { ...x, id, lastSeenAt: null, fixed: true } : x)) }));
                           toast.success("Novo link gerado — o antigo foi desligado.");
                         } else {
                           await revokeTvLink(d.id);
@@ -150,24 +140,29 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                 </span>
               ) : (
                 <span className="ml-auto inline-flex items-center gap-1">
-                  {d.kind === "QR" && (
+                  {d.fixed ? (
                     <button
                       type="button"
                       disabled={pending}
                       onClick={() =>
                         run(async () => {
-                          const { url } = await getQrPosterUrl(d.id);
-                          setNewUrl({ url, kind: "QR", saved: true });
+                          const { url } = await getDisplayUrl(d.id);
+                          setNewUrl({ url, kind: d.kind === "TOTEM" || d.kind === "QR" ? d.kind : "TV", name: d.name });
                         })
                       }
-                      className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-slate-100 disabled:opacity-60 dark:hover:bg-slate-800"
+                      className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-emerald-800 hover:bg-emerald-50 disabled:opacity-60 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
                     >
-                      <Printer className="h-3.5 w-3.5" aria-hidden /> Cartaz
+                      {d.kind === "QR" ? <Printer className="h-3.5 w-3.5" aria-hidden /> : <Link2 className="h-3.5 w-3.5" aria-hidden />}
+                      {d.kind === "QR" ? "Cartaz" : "Ver link"}
                     </button>
+                  ) : (
+                    <span className="text-xs text-slate-500" title="Gerado antes de o link ficar fixo. Use Novo link uma vez para poder ver o endereço sempre.">
+                      link antigo
+                    </span>
                   )}
                   <button
                     type="button"
-                    title="Perdeu o endereço? Gera outro e desliga o antigo."
+                    title="O link vazou? Gera outro endereço e desliga o antigo."
                     onClick={() => setConfirm({ id: d.id, action: "new" })}
                     className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
@@ -219,8 +214,8 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                 run(async () => {
                   const name = tvName.trim();
                   const { id, url } = await createTvLink(name, linkKind);
-                  setNewUrl({ url, kind: linkKind, saved: linkKind === "QR" });
-                  setSettings((s) => ({ ...s, displays: [...s.displays, { id, name, kind: linkKind, lastSeenAt: null }] }));
+                  setNewUrl({ url, kind: linkKind, name });
+                  setSettings((s) => ({ ...s, displays: [...s.displays, { id, name, kind: linkKind, lastSeenAt: null, fixed: true }] }));
                 })
               }
               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
@@ -232,26 +227,26 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
         {newUrl && (
           <div className="mt-3 rounded-xl bg-emerald-50 p-4 text-sm dark:bg-emerald-950/40">
             <p className="font-medium text-emerald-900 dark:text-emerald-200">
-              {newUrl.kind === "QR" ? "Cartaz do QR Code da recepção:" : newUrl.kind === "TOTEM" ? "Abra este endereço no totem:" : "Abra este endereço na TV:"}
+              {newUrl.kind === "QR" ? `Cartaz de “${newUrl.name}”:` : newUrl.kind === "TOTEM" ? `Abra este endereço no totem “${newUrl.name}”:` : `Abra este endereço na TV “${newUrl.name}”:`}
             </p>
             <p className="mt-0.5 text-xs text-emerald-900/80 dark:text-emerald-200/80">
               {newUrl.kind === "QR"
-                ? "Imprima quantas cópias quiser — dá pra reimprimir depois pelo botão Cartaz, sem trocar o link."
-                : "Por segurança ele só aparece agora. Copie antes de sair; se perder, use “Novo link” na lista."}
+                ? "Imprima quantas cópias quiser. O endereço é fixo: dá pra reimprimir pelo botão Cartaz na lista."
+                : "O endereço é fixo: se fechar esta página, é só clicar em “Ver link” na lista. Quem tem o link vê as chamadas — não mande a terceiros."}
             </p>
-            {newUrl.kind === "QR" && <ArrivalQr url={newUrl.url} onPrint={markSaved} />}
+            {newUrl.kind === "QR" && <ArrivalQr url={newUrl.url} />}
             {newUrl.kind === "TOTEM" && (
               <p className="mt-1 text-xs text-emerald-900/80 dark:text-emerald-200/80">
                 Impressão sem janela: Chrome com --kiosk --kiosk-printing e a impressora térmica (80 mm) como padrão. Sem impressora, coloque ?imprimir=0 no fim do link — o QR Code aparece na tela.
               </p>
             )}
             <div className="mt-2 flex items-center gap-2">
-              <code onCopy={markSaved} className="min-w-0 flex-1 select-all truncate rounded bg-white px-2 py-1 text-xs dark:bg-slate-900">{newUrl.url}</code>
+              <code className="min-w-0 flex-1 select-all truncate rounded bg-white px-2 py-1 text-xs dark:bg-slate-900">{newUrl.url}</code>
               <button
                 type="button"
                 onClick={() =>
                   void navigator.clipboard.writeText(newUrl.url).then(
-                    () => (setNewUrl((u) => (u ? { ...u, saved: true, copied: true } : u)), toast.success("Link copiado")),
+                    () => (setNewUrl((u) => (u ? { ...u, copied: true } : u)), toast.success("Link copiado")),
                     () => toast.error("Não deu pra copiar — selecione o endereço e copie à mão."),
                   )
                 }
@@ -263,7 +258,6 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
                 href={newUrl.url}
                 target="_blank"
                 rel="noreferrer"
-                onClick={markSaved}
                 className="inline-flex h-8 items-center gap-1 rounded-md bg-white px-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:bg-white/10 dark:text-emerald-200"
               >
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Abrir

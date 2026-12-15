@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClinicPermission } from "@/lib/session";
 import { tvTopicFor } from "@/lib/realtime-server";
-import { createPatientCall, issueTvDisplay, qrRawFor, recentCalls, resolveTvDisplay, toTvCall } from "@/lib/tv-call-server";
+import { createPatientCall, issueTvDisplay, recentCalls, recoverDisplayRaw, resolveTvDisplay, toTvCall } from "@/lib/tv-call-server";
 import { doctorKey, TV_PREVIEW_TOKEN, type TvCall } from "@/lib/tv-call";
 import { getBaseUrl } from "@/lib/format";
 import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-server";
@@ -35,7 +35,7 @@ export async function getTvSettings() {
   ]);
   return {
     rooms: rooms.map((r) => ({ doctor: r.doctor, room: r.room })),
-    displays: displays.map((d) => ({ id: d.id, name: d.name, kind: d.kind, lastSeenAt: d.lastSeenAt?.toISOString() ?? null })),
+    displays: displays.map((d) => ({ id: d.id, name: d.name, kind: d.kind, lastSeenAt: d.lastSeenAt?.toISOString() ?? null, fixed: !!recoverDisplayRaw(d) })),
   };
 }
 
@@ -58,13 +58,17 @@ export async function saveDoctorRoom(input: { doctor: string; room: string }) {
   return { success: true as const };
 }
 
-/** Gera o link da TV. O endereço completo só aparece agora — guarde ou gere outro. */
+/** Gera o link da TV, totem ou QR (dá pra copiar de novo depois pelo getDisplayUrl). */
 export async function createTvLink(name: string, kind: "TV" | "TOTEM" | "QR" = "TV"): Promise<{ id: string; url: string }> {
   const { clinicId } = await requireClinicPermission("tv");
   const k = kind === "TOTEM" || kind === "QR" ? kind : "TV";
   const { id, raw } = await issueTvDisplay(clinicId, name, k);
   revalidatePath("/clinic/tv");
-  return { id, url: `${getBaseUrl()}/${k === "TOTEM" ? "totem" : k === "QR" ? "chegada" : "tv"}/${raw}` };
+  return { id, url: displayUrl(k, raw) };
+}
+
+function displayUrl(kind: string, raw: string) {
+  return `${getBaseUrl()}/${kind === "TOTEM" ? "totem" : kind === "QR" ? "chegada" : "tv"}/${raw}`;
 }
 
 export async function revokeTvLink(id: string) {
@@ -74,12 +78,13 @@ export async function revokeTvLink(id: string) {
   return { success: true as const };
 }
 
-/** Cartaz do QR de novo, sem trocar o link (os cartazes já colados continuam valendo). */
-export async function getQrPosterUrl(id: string): Promise<{ url: string }> {
+/** Link de uma tela já gerada, sem trocá-lo (a TV ligada e os cartazes continuam valendo). */
+export async function getDisplayUrl(id: string): Promise<{ url: string }> {
   const { clinicId } = await requireClinicPermission("tv");
-  const raw = await qrRawFor(clinicId, id);
-  if (!raw) throw new Error("Este QR foi gerado antes da reimpressão existir. Use “Novo link” uma vez e imprima os cartazes de novo; depois dá pra reimprimir sempre.");
-  return { url: `${getBaseUrl()}/chegada/${raw}` };
+  const row = await prisma.tvDisplay.findFirst({ where: { id, clinicId, revokedAt: null } });
+  const raw = row && recoverDisplayRaw(row);
+  if (!row || !raw) throw new Error("Este link foi gerado antes de 15/12 e não dá pra mostrar de novo. Use “Novo link” uma vez; depois ele fica fixo.");
+  return { url: displayUrl(row.kind, raw) };
 }
 
 /** Link perdido: desliga o antigo e gera outro com o mesmo nome e tipo. */

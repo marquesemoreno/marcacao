@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes, randomUUID } from "crypto";
-import { qrTokenFor } from "@/lib/tv-qr-token";
+import { displayTokenFor } from "@/lib/tv-display-token";
 import { prisma } from "@/lib/prisma";
 import { hashPatientToken } from "@/lib/patient-token";
 import { notifyTvCall } from "@/lib/realtime-server";
@@ -66,23 +66,22 @@ export async function recentCalls(clinicId: string, take = 6): Promise<TvCall[]>
   return rows.map(toTvCall);
 }
 
-/** Link novo da TV: devolve o token cru (só aparece uma vez). */
+/** Link novo da TV, totem ou QR. O endereço é derivado do id: dá pra copiar de novo depois. */
 export async function issueTvDisplay(clinicId: string, name: string, kind: "TV" | "TOTEM" | "QR" = "TV"): Promise<{ id: string; raw: string }> {
-  // QR: endereço derivado do id (dá pra reimprimir o cartaz); TV/totem: aleatório, aparece uma vez só.
   const id = randomUUID();
   const secret = process.env.NEXTAUTH_SECRET ?? "";
-  const raw = kind === "QR" && secret ? qrTokenFor(id, secret) : randomBytes(24).toString("base64url");
+  // Sem segredo (só em dev mal configurado) cai no aleatório, que não dá pra recuperar.
+  const raw = secret ? displayTokenFor(id, secret) : randomBytes(24).toString("base64url");
   const row = await prisma.tvDisplay.create({ data: { id, clinicId, name: name.trim() || (kind === "TOTEM" ? "Totem de senhas" : kind === "QR" ? "QR Code da recepção" : "TV da recepção"), kind, tokenHash: hashPatientToken(raw) } });
   return { id: row.id, raw };
 }
 
-/** Endereço do QR para reimprimir; null se for um QR antigo (aleatório) ou desligado. */
-export async function qrRawFor(clinicId: string, id: string): Promise<string | null> {
+/** Endereço de um link já gerado; null se for antigo (aleatório, de antes de 15/12). */
+export function recoverDisplayRaw(row: { id: string; tokenHash: string }): string | null {
   const secret = process.env.NEXTAUTH_SECRET ?? "";
-  const tv = await prisma.tvDisplay.findFirst({ where: { id, clinicId, kind: "QR", revokedAt: null } });
-  if (!tv || !secret) return null;
-  const raw = qrTokenFor(id, secret);
-  return hashPatientToken(raw) === tv.tokenHash ? raw : null;
+  if (!secret) return null;
+  const raw = displayTokenFor(row.id, secret);
+  return hashPatientToken(raw) === row.tokenHash ? raw : null;
 }
 
 /** TV pelo token (null = link inválido ou revogado). Marca "visto agora" no máximo 1×/min. */
