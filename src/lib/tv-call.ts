@@ -73,3 +73,7 @@ export type TvCall = {
   /** Chamada de senha do totem (ex.: "N012"); a TV mostra a senha em destaque. */
   ticketCode?: string | null;
 };
+
+/** Token da prévia (/tv/previa): só vale com login da clínica; mais curto que os tokens reais,
+ * então nunca colide com um link de TV. */
+export const TV_PREVIEW_TOKEN = "previa";

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireClinicPermission } from "@/lib/session";
 import { tvTopicFor } from "@/lib/realtime-server";
 import { createPatientCall, issueTvDisplay, qrRawFor, recentCalls, resolveTvDisplay, toTvCall } from "@/lib/tv-call-server";
-import { doctorKey, type TvCall } from "@/lib/tv-call";
+import { doctorKey, TV_PREVIEW_TOKEN, type TvCall } from "@/lib/tv-call";
 import { getBaseUrl } from "@/lib/format";
 import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-server";
 import { checkTvLogoUpload, checkTvUpload, parseSpotifyUrl, parseYoutubeUrl, youtubeOembedUrl, TV_LOGO_KIND, TV_MEDIA_KINDS, type TvMediaKind } from "@/lib/tv-media";
@@ -100,17 +100,30 @@ export async function getDoctorRooms(): Promise<{ doctor: string; room: string }
 
 // ── Lado da TV (sem login, só o token do link) ──────────────────────────────────
 
-export async function getTvState(token: string): Promise<{ clinicName: string; topic: string | null; calls: TvCall[] } | null> {
+/** Clínica da TV pelo token do link, ou pela sessão quando é a prévia (/tv/previa). */
+async function tvForToken(token: string): Promise<{ clinicId: string; preview: boolean } | null> {
+  if (token === TV_PREVIEW_TOKEN) {
+    const ctx = await requireClinicPermission("tv").catch(() => null);
+    return ctx ? { clinicId: ctx.clinicId, preview: true } : null;
+  }
   const tv = await resolveTvDisplay(token);
-  if (!tv || tv.kind !== "TV") return null;
+  return tv && tv.kind === "TV" ? { clinicId: tv.clinicId, preview: false } : null;
+}
+
+export async function getTvState(token: string): Promise<{ clinicName: string; topic: string | null; calls: TvCall[] } | null> {
+  const tv = await tvForToken(token);
+  if (!tv) return null;
   const clinic = await prisma.clinic.findUnique({ where: { id: tv.clinicId }, select: { name: true, tradeName: true } });
-  return { clinicName: clinic?.tradeName || clinic?.name || "", topic: tvTopicFor(tv.clinicId), calls: await recentCalls(tv.clinicId) };
+  const name = clinic?.tradeName || clinic?.name || "";
+  // Prévia: sem chamadas reais nem canal ao vivo (não fala nomes de pacientes no computador da recepção).
+  if (tv.preview) return { clinicName: name, topic: null, calls: [] };
+  return { clinicName: name, topic: tvTopicFor(tv.clinicId), calls: await recentCalls(tv.clinicId) };
 }
 
 /** Lado da TV: logo da clínica (só ao abrir a página — a TV recarrega às 4 h; 12 h cobre o dia). */
 export async function getTvLogo(token: string): Promise<string | null> {
-  const tv = await resolveTvDisplay(token);
-  if (!tv || tv.kind !== "TV") return null;
+  const tv = await tvForToken(token);
+  if (!tv) return null;
   return tvLogoUrl(tv.clinicId, 12);
 }
 
@@ -158,8 +171,8 @@ export async function saveTvLogo(path: string | null): Promise<{ url: string | n
 }
 
 export async function getTvCall(token: string, id: string): Promise<TvCall | null> {
-  const tv = await resolveTvDisplay(token);
-  if (!tv || tv.kind !== "TV") return null;
+  const tv = await tvForToken(token);
+  if (!tv) return null;
   const row = await prisma.patientCall.findFirst({ where: { id, clinicId: tv.clinicId } });
   return row ? toTvCall(row) : null;
 }
@@ -303,8 +316,8 @@ export async function deleteTvMedia(id: string) {
 
 /** Lado da TV: só itens ativos, URLs assinadas por 12 h (a TV recarrega às 4 h). */
 export async function getTvMedia(token: string): Promise<TvMediaView[] | null> {
-  const tv = await resolveTvDisplay(token);
-  if (!tv || tv.kind !== "TV") return null;
+  const tv = await tvForToken(token);
+  if (!tv) return null;
   const rows = await prisma.tvMediaItem.findMany({ where: { clinicId: tv.clinicId, active: true, kind: { in: TV_MEDIA_KINDS } }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
   return mediaView(rows, 12);
 }
@@ -356,8 +369,8 @@ export async function saveTickerSettings(input: { notices: string; news: boolean
 
 /** Lado da TV: avisos + manchetes (se ligadas). Vazio = sem letreiro. */
 export async function getTvTicker(token: string): Promise<TickerItem[] | null> {
-  const tv = await resolveTvDisplay(token);
-  if (!tv || tv.kind !== "TV") return null;
+  const tv = await tvForToken(token);
+  if (!tv) return null;
   const rows = await prisma.tvMediaItem.findMany({ where: { clinicId: tv.clinicId, kind: { in: [NOTICE_KIND, NEWS_KIND] } }, orderBy: { position: "asc" } });
   const notices = rows.filter((r) => r.kind === NOTICE_KIND && r.active).map((r) => r.source);
   const news = rows.some((r) => r.kind === NEWS_KIND && r.active) ? await healthHeadlines() : [];
@@ -385,8 +398,8 @@ export async function saveTvBackgroundSetting(value: TvBackground) {
 
 /** Lado da TV. */
 export async function getTvBackground(token: string): Promise<TvBackground | null> {
-  const tv = await resolveTvDisplay(token);
-  if (!tv || tv.kind !== "TV") return null;
+  const tv = await tvForToken(token);
+  if (!tv) return null;
   const row = await prisma.tvMediaItem.findFirst({ where: { clinicId: tv.clinicId, kind: TV_BACKGROUND_KIND } });
   return parseTvBackground(row?.source);
 }

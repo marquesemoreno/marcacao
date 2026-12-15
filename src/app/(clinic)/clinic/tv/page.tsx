@@ -1,5 +1,6 @@
 import { ManagerOnly, currentUserCan, currentUserIsManager } from "@/components/clinic/manager-only";
 import { PageHeader } from "@/components/clinic/page-header";
+import { Eye } from "lucide-react";
 import { TvSettings } from "@/components/clinic/tv-settings";
 import { getTickerSettings, getTvBackgroundSetting, getTvLogoSetting, getTvSettings, listTvMedia } from "@/actions/tv-call";
 import { TvLogoSettings } from "@/components/clinic/tv-logo-settings";
@@ -30,11 +31,21 @@ export default async function TvSettingsPage() {
         <PageHeader
           title="TV da sala de espera"
           subtitle="Painel que mostra e anuncia em voz alta o paciente chamado. Abra o link da TV num mini PC, Raspberry ou no navegador da Smart TV."
+          actions={
+            <a
+              href="/tv/previa"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-slate-100 px-4 text-sm font-medium hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15"
+            >
+              <Eye className="h-4 w-4" aria-hidden /> Ver prévia da TV
+            </a>
+          }
         />
         <Group id="grp-telas" title="Telas e salas" hint="Feito uma vez: o link de cada TV ou totem e a sala de cada médico.">
           <TvSettings initial={settings} doctors={doctors} />
         </Group>
-        <Group id="grp-conteudo" title="O que passa na TV" hint="Vídeos, música, logo, avisos e fundo entre uma chamada e outra.">
+        <Group id="grp-conteudo" title="O que passa na TV" hint="Vídeos, música, logo, avisos e fundo entre uma chamada e outra. Tudo salva sozinho e chega à TV em até 15 minutos; a logo, quando a TV recarregar (ou às 4 h).">
           <TvMediaSettings initial={media} />
           <TvLogoSettings initial={logo} />
           <TvTickerSettings initial={ticker} />
