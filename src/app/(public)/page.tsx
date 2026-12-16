@@ -220,10 +220,10 @@ export default function HomePage() {
               id="titulo"
               className="min-w-0 font-display text-5xl font-semibold tracking-tight text-[#0B2417] text-balance [overflow-wrap:break-word] sm:text-7xl dark:text-slate-100"
             >
-              Sua recepção, sem paciente esquecido.
+              O WhatsApp da sua clínica, sem paciente esquecido.
             </h1>
             <p className="max-w-xl text-lg text-slate-600 text-balance sm:text-xl dark:text-slate-400">
-              WhatsApp, Instagram, agenda e IA da sua clínica num só lugar.
+              Conversas do WhatsApp e do Instagram, agenda, confirmação de consultas e IA num só lugar, para a recepção inteira.
             </p>
             <Ctas origin="hero" />
           </div>
