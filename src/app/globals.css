@@ -271,3 +271,100 @@ html[data-fin-privacidade="on"] .fin-area :is(.tabular-nums, [data-valor], .rech
     animation: none;
   }
 }
+
+/* ── Site: cenas 3D (16/12/2026, components/public/landing/scene3d.tsx) ─────────────────
+   Variáveis vindas da cena: --p (scroll 0..1), --mx/--my (mouse -1..1). Sem JS ficam nos
+   valores de repouso; com movimento reduzido a cena não registra e fica assentada. */
+.token3d {
+  position: absolute;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+.token3d-spin {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.token3d-layer,
+.token3d-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 30%;
+}
+.token3d-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateZ(0.5px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 -2px 6px rgb(0 0 0 / 0.12);
+}
+
+/* Abertura: --u vai de 0 (deitado) a 1 (de frente) no começo do scroll. */
+.hero-scene {
+  --u: clamp(0, calc((var(--p, 0.6) - 0.28) * 4), 1);
+  perspective: 1800px;
+  perspective-origin: 50% 15%;
+}
+.hero-group {
+  transform-style: preserve-3d;
+  transform-origin: 50% 35%;
+  transform: translateY(calc((1 - var(--u)) * -20px))
+    rotateX(calc((1 - var(--u)) * 26deg + var(--my, 0) * -4deg))
+    rotateY(calc(var(--mx, 0) * 7deg));
+  will-change: transform;
+}
+.hero-glow { transform: translateZ(-320px) scale(1.25); }
+.hero-main { transform: translateZ(0); }
+.hero-tv {
+  left: -16%;
+  top: -8%;
+  width: 40%;
+  transform: translate3d(calc(var(--u) * -12%), calc(var(--u) * -10%), calc(-150px - var(--u) * 140px)) rotateY(20deg);
+}
+.hero-phone {
+  right: -6%;
+  bottom: -16%;
+  width: 15%;
+  transform: translate3d(calc(var(--u) * 14%), calc(var(--u) * 6%), calc(80px + var(--u) * 90px)) rotateY(-16deg) rotateX(4deg);
+}
+.hero-chip-a { left: -9%; top: 34%; transform: translateZ(calc(170px + var(--u) * 80px)); }
+.hero-chip-b { right: -6%; top: 9%; transform: translateZ(calc(120px + var(--u) * 60px)); }
+.hero-token-a { left: -5%; top: -9%; transform: translateZ(240px); }
+.hero-token-b { right: -9%; top: 44%; transform: translateZ(140px); }
+.hero-token-c { left: 18%; bottom: -12%; transform: translateZ(210px); }
+.hero-token-d { right: 24%; bottom: -9%; transform: translateZ(300px); }
+
+/* Recepção: palco preso na tela; transform de cada tela vem do JS (day-journey.tsx). */
+.day-stage {
+  perspective: 1600px;
+  perspective-origin: 25% 35%;
+}
+.day-group {
+  transform-style: preserve-3d;
+  transform: rotateY(calc(var(--mx, 0) * -8deg)) rotateX(calc(var(--my, 0) * 5deg));
+  will-change: transform;
+}
+.day-panel { will-change: transform, opacity; }
+
+/* Cena genérica com ladrilhos (segurança, chamada final). */
+.float-scene {
+  perspective: 1400px;
+}
+.float-group {
+  transform-style: preserve-3d;
+  transform: rotateX(calc((var(--p, 0.5) - 0.5) * -18deg + var(--my, 0) * -5deg)) rotateY(calc(var(--mx, 0) * 8deg));
+  will-change: transform;
+}
+
+/* Troca de aba do tour: a tela gira para dentro. */
+.tour-enter {
+  animation: tour-enter 650ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transform-origin: 50% 50%;
+}
+@keyframes tour-enter {
+  from { opacity: 0; transform: perspective(1400px) rotateY(-14deg) translate3d(40px, 0, -120px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-enter { animation: none; }
+}

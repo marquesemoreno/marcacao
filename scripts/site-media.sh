@@ -2,9 +2,10 @@
 # Gera as prévias, posters e imagens da home a partir de narracao/ (fora do git).
 # Uso: bash scripts/site-media.sh   (precisa de ffmpeg no PATH)
 # Trechos escolhidos para não mostrar a tela de configuração do WhatsApp (IDs da conta) nem o Faturamento.
+# Desde 16/12/2026 usa os vídeos do design novo (tema claro verde-floresta), gravados em 15/12.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SRC=narracao/videos
+SRC="narracao/videos/Design novo 1512"
 OUT=public/site
 mkdir -p "$OUT/video" "$OUT/img"
 
@@ -20,20 +21,19 @@ preview() { # nome arquivo inicio duracao
 
 preview hero       video-0  0.5 13
 preview chat       video-1  19  15
-preview confirmacao video-2 12  14
-preview recepcao   video-3  40  15
+preview confirmacao video-2 10  14
+preview recepcao   video-3  36  15
 preview crm        video-4  0   14
-preview disparos   video-5  4   14
+preview disparos   video-5  0   14
 preview relatorios video-6  0   14
 
 still() { # nome arquivo segundo filtro
   ffmpeg -v error -y -ss "$3" -i "$SRC/$2.mp4" -frames:v 1 -vf "$4" -c:v libwebp -quality 80 "$OUT/img/$1.webp"
 }
-still dia-confirma video-2 16 "scale=1280:-2"
-still dia-cheguei  video-3 20 "crop=498:1080:708:0,scale=420:-2"
-still dia-tv       video-3 50 "scale=1280:-2"
-
-ffmpeg -v error -y -i narracao/explorar/clinic_acessos.png -vf "scale=1600:-2" -c:v libwebp -quality 80 "$OUT/img/acessos.webp"
+still dia-confirma video-2 20 "scale=1280:-2"
+still dia-cheguei  video-3 25 "crop=498:1080:708:0,scale=420:-2"
+still dia-tv       video-3 47 "scale=1280:-2"
+still acessos      video-7 25 "crop=1440:810:0:0"
 
 # Apresentação completa (vídeo 0, narrado) em 720p + poster (cena do Chat).
 ffmpeg -v error -y -i "$SRC/video-0.mp4" -vf "scale=1280:-2" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \

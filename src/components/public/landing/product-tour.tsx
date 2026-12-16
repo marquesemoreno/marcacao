@@ -101,7 +101,7 @@ export function ProductTour() {
 
       <div id="tour-panel" role="tabpanel" aria-labelledby={`tour-tab-${tab.id}`} className="grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)]">
         <div className="flex flex-col gap-4">
-          <h3 className="text-2xl font-semibold tracking-tight text-slate-900 text-balance dark:text-slate-100">{tab.title}</h3>
+          <h3 className="font-display text-2xl font-semibold tracking-tight text-[#0B2417] text-balance dark:text-slate-100">{tab.title}</h3>
           <p className="text-base leading-relaxed text-slate-600 dark:text-slate-400">{tab.text}</p>
           <Link
             href={DEMO_PATH}
@@ -110,8 +110,10 @@ export function ProductTour() {
             Ver na demonstração
           </Link>
         </div>
-        <Depth tilt={4} scrollTilt={6}>
-          <PreviewVideo key={tab.id} name={tab.id} alt={tab.alt} sizes="(min-width: 1024px) 760px, 100vw" />
+        <Depth tilt={6} scrollTilt={8}>
+          <div key={tab.id} className="tour-enter">
+            <PreviewVideo name={tab.id} alt={tab.alt} sizes="(min-width: 1024px) 760px, 100vw" />
+          </div>
         </Depth>
       </div>
     </div>
