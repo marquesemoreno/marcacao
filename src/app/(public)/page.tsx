@@ -9,6 +9,7 @@ import { Scene } from "@/components/public/landing/scene3d";
 import { Token3D } from "@/components/public/landing/token3d";
 import { VideoFacade } from "@/components/public/landing/video-facade";
 import { DEMO_PATH, LOGIN_PATH, salesWhatsappUrl } from "@/lib/site-links";
+import { SITE_URL } from "@/lib/site-url";
 
 /** Vitrine SaaS B2B (redesenho de 05/12/2026, regras da skill hallmark adaptadas ao DESIGN.md).
  * Fala só com donos e gestores de clínica; o marketplace de pacientes está desligado.
@@ -159,8 +160,8 @@ const jsonLd = [
     "@context": "https://schema.org",
     "@type": "Organization",
     name: "Conecta Saúde",
-    url: "https://conectasaudevc.com.br",
-    logo: "https://conectasaudevc.com.br/icon.svg",
+    url: SITE_URL,
+    logo: `${SITE_URL}/icon.svg`,
     email: "suporte@tivdc.com.br",
   },
   {
@@ -170,10 +171,27 @@ const jsonLd = [
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",
     description: metadata.description,
+    url: SITE_URL,
+    inLanguage: "pt-BR",
+    audience: { "@type": "BusinessAudience", audienceType: "Clínicas e consultórios" },
+    publisher: { "@type": "Organization", name: "Conecta Saúde", url: SITE_URL },
     offers: [
-      { "@type": "Offer", name: "Essencial", price: "497", priceCurrency: "BRL" },
-      { "@type": "Offer", name: "Completo", price: "797", priceCurrency: "BRL" },
-    ],
+      { name: "Essencial", price: 497 },
+      { name: "Completo", price: 797 },
+    ].map((o) => ({
+      "@type": "Offer",
+      name: o.name,
+      price: String(o.price),
+      priceCurrency: "BRL",
+      url: `${SITE_URL}/#planos`,
+      // Valor mensal por clínica: sem isso buscadores e IAs citam "R$ 497" sem o "/mês".
+      priceSpecification: {
+        "@type": "UnitPriceSpecification",
+        price: o.price,
+        priceCurrency: "BRL",
+        referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode: "MON" },
+      },
+    })),
   },
   {
     "@context": "https://schema.org",

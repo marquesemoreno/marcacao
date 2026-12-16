@@ -1,0 +1,38 @@
+# Conecta Saúde
+
+> CRM de atendimento para clínicas e consultórios no Brasil: chat do WhatsApp oficial e do Instagram Direct para a equipe toda, IA que sugere respostas, confirmação de consultas, senhas e painel de chamada na TV. Valor fixo por clínica, sem cobrança por usuário.
+
+O Conecta Saúde é feito para donos e gestores de clínicas. Ele trabalha junto do sistema de agenda que a clínica já usa; não é preciso trocar de sistema. A implantação é feita pela equipe do Conecta Saúde.
+
+## O que o sistema faz
+
+- Chat: todas as conversas de WhatsApp (API oficial da Meta) e Instagram Direct num lugar só, para a recepção inteira.
+- Confirmação de consultas: o paciente confirma pelo WhatsApp na véspera e a agenda se atualiza.
+- Recepção: ficha prévia, chegada por QR code, senha e chamada do paciente no painel da TV da sala de espera.
+- CRM: etapas e etiquetas do primeiro contato ao agendamento, com acompanhamento de orçamentos.
+- Disparos e réguas: campanhas, retorno, aniversário e reativação, com consentimento de marketing por canal (LGPD).
+- Relatórios: o dono vê o que aconteceu no atendimento.
+- IA: sugere respostas à equipe, entende confirmações e pode atender fora do horário. Não dá diagnóstico, não indica remédio e não promete resultado.
+
+## Planos (valor mensal por clínica)
+
+- Essencial: R$ 497 por mês. Chat do WhatsApp para a equipe, CRM, agenda ligada ao sistema da clínica, lembretes e confirmação de consulta, relatórios e 1.000 respostas de IA por mês.
+- Completo: R$ 797 por mês. Tudo do Essencial, mais ficha prévia, chegada por QR e senhas, painel de chamada na TV, régua de retorno, aniversário e reativação, acompanhamento de orçamentos, disparos, Instagram Direct e 3.000 respostas de IA por mês.
+- Rede: sob consulta, para grupos com várias unidades (valor por unidade com desconto, relatórios consolidados e franquia de IA compartilhada).
+- Implantação: valor combinado na demonstração, conforme o que a clínica precisa (só o sistema, ou também site, anúncios no Google e na Meta, Google Meu Negócio e Instagram).
+- Mensagens cobradas pela Meta, SMS e e-mail são pagos só pelo que a clínica usar.
+
+## Privacidade e LGPD
+
+Os dados de cada clínica ficam isolados, todo acesso a conversa e ficha é registrado, o consentimento de marketing é guardado por canal e o paciente pode pedir a cópia ou a exclusão dos seus dados.
+
+## Páginas
+
+- [Página inicial](https://www.conectasaudevc.com.br/): recursos, planos e perguntas frequentes.
+- [Solicitar demonstração](https://www.conectasaudevc.com.br/demonstracao): agende uma demonstração com a rotina da sua clínica.
+- [Política de privacidade](https://www.conectasaudevc.com.br/privacidade)
+- [Termos de uso](https://www.conectasaudevc.com.br/termos)
+
+## Contato
+
+- E-mail: suporte@tivdc.com.br
