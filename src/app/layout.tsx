@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
+import { SITE_URL } from "@/lib/site-url";
 import { Toaster } from "@/components/ui/sonner";
 import { SessionProvider } from "@/components/session-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -20,7 +21,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://conectasaudevc.com.br"),
+  metadataBase: new URL(SITE_URL),
   title: "Conecta Saúde | CRM de atendimento, IA e gestão para clínicas",
   description:
     "WhatsApp oficial, Instagram, IA, confirmação de consultas, senhas e painel na TV em uma só plataforma para clínicas e consultórios.",
@@ -28,7 +29,7 @@ export const metadata: Metadata = {
     title: "Conecta Saúde | CRM de atendimento, IA e gestão para clínicas",
     description:
       "WhatsApp oficial, Instagram, IA, confirmação de consultas, senhas e painel na TV em uma só plataforma para clínicas e consultórios.",
-    url: "https://conectasaudevc.com.br",
+    url: SITE_URL,
     siteName: "Conecta Saúde",
     locale: "pt_BR",
     type: "website",
