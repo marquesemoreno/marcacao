@@ -15,6 +15,8 @@ const config: Config = {
       fontFamily: {
         sans: ["var(--font-inter)", "-apple-system", "BlinkMacSystemFont", "system-ui", "Segoe UI", "sans-serif"],
         mono: ["var(--font-geist-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
+        // Títulos do site em Geist (brand/GUIA-DE-MARCA.md §6); a fonte só é carregada nas páginas públicas.
+        display: ["var(--font-geist)", "var(--font-inter)", "-apple-system", "system-ui", "sans-serif"],
       },
       // Sombras bem suaves, sem contorno escuro.
       boxShadow: {

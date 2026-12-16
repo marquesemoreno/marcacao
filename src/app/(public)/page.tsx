@@ -1,17 +1,21 @@
 import Image from "next/image";
 import Link from "next/link";
-import { CalendarCheck, Check, ClipboardList, FileLock2, MessageCircle, ShieldCheck, type LucideIcon } from "lucide-react";
+import { CalendarCheck, Check, ClipboardList, FileLock2, KeyRound, Lock, MessageCircle, ShieldCheck, Sparkles, type LucideIcon } from "lucide-react";
 import { Depth, Reveal } from "@/components/public/landing/motion";
-import { layer } from "@/components/public/landing/motion-layer";
-import { PreviewVideo } from "@/components/public/landing/preview-video";
+import { DayJourney } from "@/components/public/landing/day-journey";
+import { HeroStage } from "@/components/public/landing/hero-stage";
 import { ProductTour } from "@/components/public/landing/product-tour";
+import { Scene } from "@/components/public/landing/scene3d";
+import { Token3D } from "@/components/public/landing/token3d";
 import { VideoFacade } from "@/components/public/landing/video-facade";
 import { DEMO_PATH, LOGIN_PATH, salesWhatsappUrl } from "@/lib/site-links";
 
 /** Vitrine SaaS B2B (redesenho de 05/12/2026, regras da skill hallmark adaptadas ao DESIGN.md).
  * Fala só com donos e gestores de clínica; o marketplace de pacientes está desligado.
  * Imagens e vídeos vêm da clínica demo (scripts/site-media.sh). Sem números de resultado
- * até haver dado real autorizado; preços aprovados em site/index.html. */
+ * até haver dado real autorizado; preços aprovados em site/index.html.
+ * 16/12/2026: marca nova (Floresta, Verde Conecta, Coral só em detalhe; títulos em Geist), mídia
+ * do design novo (vídeos de 15/12) e cenas 3D que reagem ao scroll e ao mouse (scene3d.tsx). */
 export const metadata = {
   title: "Conecta Saúde | CRM com WhatsApp e IA para clínicas",
   description:
@@ -34,13 +38,13 @@ function Ctas({ origin, center = true }: { origin: string; center?: boolean }) {
         href={salesWhatsappUrl(origin)}
         target="_blank"
         rel="noopener noreferrer"
-        className={`inline-flex h-12 items-center rounded-full bg-slate-100 px-6 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 ${FOCUS}`}
+        className={`inline-flex h-12 items-center rounded-full bg-slate-100 px-6 text-sm font-semibold text-[#0B2417] transition-colors hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 ${FOCUS}`}
       >
         Falar com especialista
       </a>
       <Link
         href={LOGIN_PATH}
-        className={`rounded-full px-2 text-sm font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-400 dark:hover:text-white ${FOCUS}`}
+        className={`rounded-full px-2 text-sm font-medium text-slate-600 underline-offset-4 hover:text-[#0B2417] hover:underline dark:text-slate-400 dark:hover:text-white ${FOCUS}`}
       >
         Acessar plataforma
       </Link>
@@ -51,40 +55,13 @@ function Ctas({ origin, center = true }: { origin: string; center?: boolean }) {
 function SectionHead({ title, text, id }: { title: string; text?: string; id: string }) {
   return (
     <Reveal className="flex max-w-2xl flex-col gap-3">
-      <h2 id={id} className="text-3xl font-semibold tracking-tight text-slate-900 text-balance sm:text-4xl dark:text-slate-100">
+      <h2 id={id} className="font-display text-3xl font-semibold tracking-tight text-[#0B2417] text-balance sm:text-4xl dark:text-slate-100">
         {title}
       </h2>
       {text && <p className="text-lg leading-relaxed text-slate-600 dark:text-slate-400">{text}</p>}
     </Reveal>
   );
 }
-
-const day = [
-  {
-    src: "/site/img/dia-confirma.webp",
-    w: 1280,
-    h: 720,
-    alt: "Conversa no Chat: lembrete da consulta enviado na véspera e o paciente respondendo que confirma",
-    title: "Na véspera",
-    text: "O paciente recebe o lembrete e confirma pelo WhatsApp.",
-  },
-  {
-    src: "/site/img/dia-cheguei.webp",
-    w: 420,
-    h: 911,
-    alt: "Tela do celular do paciente com o botão Cheguei e a ficha antes da consulta",
-    title: "Na chegada",
-    text: "Avisa pelo celular que chegou e preenche a ficha antes de entrar.",
-  },
-  {
-    src: "/site/img/dia-tv.webp",
-    w: 1280,
-    h: 720,
-    alt: "Painel de chamada na TV da sala de espera mostrando o nome do paciente, o consultório e as últimas chamadas",
-    title: "Na chamada",
-    text: "A recepção chama e a TV da sala de espera mostra o nome e a sala.",
-  },
-];
 
 const services = [
   "Site da clínica",
@@ -207,16 +184,23 @@ const jsonLd = [
 
 export default function HomePage() {
   return (
-    <main className="flex flex-col overflow-x-clip bg-slate-100 dark:bg-slate-950">
+    <main className="flex flex-col overflow-x-clip bg-[#F6F7F5] dark:bg-slate-950">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
       {/* Abertura */}
-      <section aria-labelledby="titulo" className="bg-white dark:bg-slate-900">
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-10 px-4 pb-16 pt-14 sm:px-6 sm:pt-20">
+      <section
+        aria-labelledby="titulo"
+        className="bg-white bg-[radial-gradient(60rem_30rem_at_50%_-10%,#DDF3E8,transparent_70%)] dark:bg-slate-900 dark:bg-[radial-gradient(60rem_30rem_at_50%_-10%,rgb(4_134_94/0.25),transparent_70%)]"
+      >
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-14 px-4 pb-28 pt-14 sm:px-6 sm:gap-16 sm:pt-20">
           <div className="flex max-w-3xl flex-col items-center gap-5 text-center">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-xs font-medium text-[#036B4B] shadow-xs ring-1 ring-[#0B2417]/5 dark:bg-white/[0.06] dark:text-[#3DDC97] dark:ring-white/10">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-[#E5553A]" />
+              WhatsApp oficial, Instagram e IA para clínicas
+            </span>
             <h1
               id="titulo"
-              className="min-w-0 text-5xl font-semibold tracking-tight text-slate-900 text-balance [overflow-wrap:break-word] sm:text-7xl dark:text-slate-100"
+              className="min-w-0 font-display text-5xl font-semibold tracking-tight text-[#0B2417] text-balance [overflow-wrap:break-word] sm:text-7xl dark:text-slate-100"
             >
               Sua recepção, sem paciente esquecido.
             </h1>
@@ -225,45 +209,7 @@ export default function HomePage() {
             </p>
             <Ctas origin="hero" />
           </div>
-          <Depth tilt={5} scrollTilt={9} className="relative isolate w-full max-w-5xl">
-            <div
-              aria-hidden="true"
-              style={layer(-12, 24)}
-              className="pointer-events-none absolute -inset-x-10 -bottom-10 top-10 -z-10 rounded-[3rem] bg-emerald-400/25 blur-3xl dark:bg-emerald-500/15"
-            />
-            <PreviewVideo
-              name="hero"
-              priority
-              alt="Chat do Conecta Saúde: fila de atendimento com conversas de WhatsApp e Instagram, conversa aberta e ficha do paciente"
-              sizes="(min-width: 1024px) 1024px, 100vw"
-            />
-            <div
-              aria-hidden="true"
-              style={layer(14, -40)}
-              className="pointer-events-none absolute -left-10 top-1/3 hidden items-center gap-3 rounded-2xl bg-white/90 px-4 py-3 shadow-xl shadow-slate-900/15 ring-1 ring-slate-900/5 backdrop-blur lg:flex dark:bg-slate-800/90 dark:ring-white/10"
-            >
-              <span className="flex size-9 items-center justify-center rounded-full bg-emerald-600 text-white">
-                <CalendarCheck className="size-4" />
-              </span>
-              <span className="text-left">
-                <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">Consulta confirmada</span>
-                <span className="block text-xs text-slate-600 dark:text-slate-300">Carolina respondeu ao lembrete</span>
-              </span>
-            </div>
-            <div
-              aria-hidden="true"
-              style={layer(22, -70)}
-              className="pointer-events-none absolute -right-8 bottom-16 hidden items-center gap-3 rounded-2xl bg-white/90 px-4 py-3 shadow-xl shadow-slate-900/15 ring-1 ring-slate-900/5 backdrop-blur lg:flex dark:bg-slate-800/90 dark:ring-white/10"
-            >
-              <span className="flex size-9 items-center justify-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900">
-                <MessageCircle className="size-4" />
-              </span>
-              <span className="text-left">
-                <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">2 esperando você</span>
-                <span className="block text-xs text-slate-600 dark:text-slate-300">WhatsApp e Instagram na mesma fila</span>
-              </span>
-            </div>
-          </Depth>
+          <HeroStage />
         </div>
       </section>
 
@@ -281,37 +227,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Um dia na recepção */}
+      {/* Um dia na recepção: palco 3D preso na tela no desktop */}
       <section id="recepcao" aria-labelledby="recepcao-titulo" className="scroll-mt-20 bg-white dark:bg-slate-900">
-        <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-20 sm:px-6">
-          <SectionHead
-            id="recepcao-titulo"
-            title="Do lembrete à sala do médico."
-            text="O caminho do paciente no dia da consulta, sem fila no balcão."
-          />
-          <Reveal>
-          <ol className="grid grid-cols-1 items-center gap-8 md:grid-cols-[minmax(0,1.6fr)_minmax(0,0.7fr)_minmax(0,1.6fr)]">
-            {day.map((d) => (
-              <li key={d.title} className="flex flex-col gap-4">
-                <Depth tilt={5} scrollTilt={6} className={d.w < d.h ? "mx-auto w-full max-w-[16rem]" : "w-full"}>
-                  <Image
-                    src={d.src}
-                    width={d.w}
-                    height={d.h}
-                    alt={d.alt}
-                    sizes="(min-width: 768px) 40vw, 100vw"
-                    className="w-full rounded-[1.25rem] bg-slate-900 shadow-xl shadow-slate-900/15"
-                  />
-                </Depth>
-                <div>
-                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{d.title}</h3>
-                  <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{d.text}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-          </Reveal>
-        </div>
+        <DayJourney />
       </section>
 
       {/* Implantação e jornada */}
@@ -360,7 +278,7 @@ export default function HomePage() {
                   {i + 1}
                 </span>
                 <div>
-                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{j.title}</h3>
+                  <h3 className="text-base font-semibold text-[#0B2417] dark:text-slate-100">{j.title}</h3>
                   <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{j.text}</p>
                 </div>
               </Depth>
@@ -374,16 +292,42 @@ export default function HomePage() {
       {/* Segurança e LGPD */}
       <section id="seguranca" aria-labelledby="seguranca-titulo" className="scroll-mt-20 bg-white dark:bg-slate-900">
         <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-          <Depth tilt={4} scrollTilt={7}>
-          <Image
-            src="/site/img/acessos.webp"
-            width={1600}
-            height={900}
+          <Scene className="float-scene relative">
+            <div className="float-group relative">
+              <Image
+                src="/site/img/acessos.webp"
+                width={1440}
+                height={810}
             alt="Tela Acessos a pacientes: lista de quem abriu cada conversa e ficha, com data, hora e ação"
             sizes="(min-width: 1024px) 640px, 100vw"
-            className="w-full rounded-[1.25rem] bg-slate-900 shadow-xl shadow-slate-900/15"
-          />
-          </Depth>
+                className="w-full rounded-[1.25rem] bg-white shadow-2xl shadow-[#0B2417]/15 ring-1 ring-[#0B2417]/5"
+              />
+              <Token3D
+                icon={ShieldCheck}
+                tone="floresta"
+                size={84}
+                depth={20}
+                style={{ left: "-6%", top: "-14%", transform: "translateZ(160px)" }}
+                spin="rotateY(calc(var(--p) * 300deg - 150deg + var(--mx, 0) * 30deg)) rotateX(calc(12deg + var(--my, 0) * -20deg))"
+              />
+              <Token3D
+                icon={Lock}
+                tone="verde"
+                size={56}
+                className="hidden sm:block"
+                style={{ right: "4%", bottom: "-10%", transform: "translateZ(220px)" }}
+                spin="rotateY(calc(var(--p) * -360deg + var(--mx, 0) * 30deg)) rotateX(calc(-14deg + var(--my, 0) * -20deg))"
+              />
+              <Token3D
+                icon={KeyRound}
+                tone="menta"
+                size={46}
+                className="hidden sm:block"
+                style={{ left: "58%", top: "-11%", transform: "translateZ(110px)" }}
+                spin="rotateY(calc(var(--p) * 420deg + var(--mx, 0) * 30deg)) rotateX(calc(18deg + var(--my, 0) * -20deg))"
+              />
+            </div>
+          </Scene>
           <div className="flex flex-col gap-8">
             <SectionHead id="seguranca-titulo" title="Dado de saúde tratado como dado de saúde." />
             <ul className="flex flex-col gap-5">
@@ -393,7 +337,7 @@ export default function HomePage() {
                     <Icon className="size-5" aria-hidden="true" />
                   </span>
                   <div>
-                    <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
+                    <h3 className="text-base font-semibold text-[#0B2417] dark:text-slate-100">{title}</h3>
                     <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{text}</p>
                   </div>
                 </li>
@@ -404,13 +348,13 @@ export default function HomePage() {
       </section>
 
       {/* Apresentação narrada */}
-      <section id="apresentacao" aria-labelledby="apresentacao-titulo" className="scroll-mt-20 bg-slate-950">
+      <section id="apresentacao" aria-labelledby="apresentacao-titulo" className="scroll-mt-20 bg-[#0B2417] bg-[radial-gradient(50rem_28rem_at_50%_0%,#1d4a33,transparent_70%)]">
         <div className="mx-auto flex max-w-5xl flex-col items-center gap-10 px-4 py-20 text-center sm:px-6">
           <div className="flex max-w-2xl flex-col gap-3">
-            <h2 id="apresentacao-titulo" className="text-3xl font-semibold tracking-tight text-white text-balance sm:text-4xl">
+            <h2 id="apresentacao-titulo" className="font-display text-3xl font-semibold tracking-tight text-white text-balance sm:text-4xl">
               O Conecta Saúde em 1 minuto.
             </h2>
-            <p className="text-lg text-slate-400">Com narração e legenda.</p>
+            <p className="text-lg text-emerald-50/70">Com narração e legenda.</p>
           </div>
           <Depth tilt={3} scrollTilt={7} className="w-full">
             <VideoFacade />
@@ -430,11 +374,11 @@ export default function HomePage() {
             {plans.map((p) => (
               <Depth key={p.name} tilt={3} className="flex flex-col gap-6 rounded-[1.75rem] bg-white p-7 shadow-xs dark:bg-slate-900">
                 <div>
-                  <h3 className="text-xl font-semibold text-slate-900 dark:text-slate-100">{p.name}</h3>
+                  <h3 className="text-xl font-semibold text-[#0B2417] dark:text-slate-100">{p.name}</h3>
                   <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{p.for}</p>
                 </div>
                 <p className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="text-4xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">{p.price}</span>
+                  <span className="text-4xl font-semibold tracking-tight text-[#0B2417] dark:text-slate-100">{p.price}</span>
                   <span className="text-sm text-slate-600 dark:text-slate-400">{p.unit}</span>
                 </p>
                 <ul className="flex flex-1 flex-col gap-2.5">
@@ -449,7 +393,7 @@ export default function HomePage() {
                   href={salesWhatsappUrl(p.origin, `Olá! Quero saber do plano ${p.name} do Conecta Saúde.`)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`inline-flex h-11 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 ${FOCUS}`}
+                  className={`inline-flex h-11 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-[#0B2417] transition-colors hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 ${FOCUS}`}
                 >
                   Falar sobre o {p.name}
                 </a>
@@ -473,7 +417,7 @@ export default function HomePage() {
           <div className="flex flex-col gap-2">
             {faq.map((f) => (
               <details key={f.q} className="group rounded-2xl bg-slate-100 dark:bg-slate-800">
-                <summary className={`flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 text-base font-semibold text-slate-900 dark:text-slate-100 [&::-webkit-details-marker]:hidden ${FOCUS}`}>
+                <summary className={`flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 text-base font-semibold text-[#0B2417] dark:text-slate-100 [&::-webkit-details-marker]:hidden ${FOCUS}`}>
                   {f.q}
                   <span aria-hidden="true" className="text-xl leading-none text-slate-500 transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none">
                     +
@@ -487,8 +431,39 @@ export default function HomePage() {
       </section>
 
       <section aria-labelledby="final-titulo">
-        <div className="mx-auto flex max-w-3xl flex-col items-center gap-6 px-4 py-20 text-center sm:px-6">
-          <h2 id="final-titulo" className="text-3xl font-semibold tracking-tight text-slate-900 text-balance sm:text-4xl dark:text-slate-100">
+        <Scene className="float-scene relative mx-auto max-w-4xl">
+        <div className="float-group relative mx-auto flex max-w-3xl flex-col items-center gap-6 px-4 py-28 text-center sm:px-6">
+          <Token3D
+            icon={MessageCircle}
+            tone="verde"
+            size={64}
+            style={{ left: "2%", top: "14%", transform: "translateZ(120px)" }}
+            spin="rotateY(calc(var(--p) * 420deg + var(--mx, 0) * 30deg)) rotateX(calc(14deg + var(--my, 0) * -20deg))"
+          />
+          <Token3D
+            icon={CalendarCheck}
+            tone="menta"
+            size={54}
+            className="hidden sm:block"
+            style={{ right: "4%", top: "8%", transform: "translateZ(80px)" }}
+            spin="rotateY(calc(var(--p) * -380deg + var(--mx, 0) * 30deg)) rotateX(calc(-12deg + var(--my, 0) * -20deg))"
+          />
+          <Token3D
+            icon={Sparkles}
+            tone="floresta"
+            size={58}
+            className="hidden sm:block"
+            style={{ left: "10%", bottom: "6%", transform: "translateZ(60px)" }}
+            spin="rotateY(calc(var(--p) * 300deg + var(--mx, 0) * 30deg)) rotateX(calc(20deg + var(--my, 0) * -20deg))"
+          />
+          <Token3D
+            icon={Check}
+            tone="coral"
+            size={40}
+            style={{ right: "12%", bottom: "12%", transform: "translateZ(140px)" }}
+            spin="rotateY(calc(var(--p) * -520deg + var(--mx, 0) * 30deg)) rotateX(calc(-16deg + var(--my, 0) * -20deg))"
+          />
+          <h2 id="final-titulo" className="relative font-display text-3xl font-semibold tracking-tight text-[#0B2417] text-balance sm:text-4xl dark:text-slate-100">
             Veja com a rotina da sua clínica.
           </h2>
           <p className="text-base text-slate-600 dark:text-slate-400">
@@ -496,6 +471,7 @@ export default function HomePage() {
           </p>
           <Ctas origin="rodape-cta" />
         </div>
+        </Scene>
       </section>
     </main>
   );
