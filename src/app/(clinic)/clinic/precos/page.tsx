@@ -9,7 +9,8 @@ import { PageHeader } from "@/components/clinic/page-header";
 import { SettingsSectionNav } from "@/components/clinic/settings-section-nav";
 import { PrecosPageTabs } from "@/components/clinic/precos-page-tabs";
 import { toPlainClinicProcedureItem } from "@/lib/serialize";
-import { buildWhatsAppLink } from "@/lib/format";
+import { buildWhatsAppLink, getBaseUrl } from "@/lib/format";
+import { listShortLinks } from "@/actions/short-links";
 import type { BusinessHours } from "@/lib/schemas/clinic";
 
 export const metadata = { title: "Preços e Horários" };
@@ -19,11 +20,12 @@ export const revalidate = 0;
 
 export default async function ClinicSettingsPage() {
   if (!(await currentUserIsManager())) return <ManagerOnly />;
-  const [clinic, clinicProcedures, availableProcedures, acquisitionRules] = await Promise.all([
+  const [clinic, clinicProcedures, availableProcedures, acquisitionRules, shortLinks] = await Promise.all([
     getClinicInfo(),
     listClinicProcedures(),
     listProceduresNotOffered(),
     listAcquisitionRules(),
+    listShortLinks(),
   ]);
 
   const businessHours = (clinic.businessHours as BusinessHours | null) ?? ({} as Partial<BusinessHours>);
@@ -56,6 +58,8 @@ export default async function ClinicSettingsPage() {
         technicalDirectorName={clinic.technicalDirectorName}
         technicalDirectorCrm={clinic.technicalDirectorCrm}
         googleReviewUrl={clinic.googleReviewUrl}
+        shortLinks={shortLinks}
+        baseUrl={getBaseUrl()}
         />
       </div>
     </div>

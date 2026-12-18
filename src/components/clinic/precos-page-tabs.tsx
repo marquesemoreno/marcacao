@@ -6,6 +6,8 @@ import { ProceduresTable } from "@/components/clinic/procedures-table";
 import { ReportSettingsForm } from "@/components/clinic/report-settings-form";
 import { TrackedLinksCard } from "@/components/clinic/tracked-links-card";
 import { CampaignExclusionsCard } from "@/components/clinic/campaign-exclusions-card";
+import { ShortLinksCard } from "@/components/clinic/short-links-card";
+import type { ShortLinkView } from "@/actions/short-links";
 import type { BusinessHours } from "@/lib/schemas/clinic";
 import type { PlainClinicProcedureItem } from "@/lib/serialize";
 import type { Procedure } from "@prisma/client";
@@ -28,6 +30,8 @@ export function PrecosPageTabs({
   technicalDirectorName = null,
   technicalDirectorCrm = null,
   googleReviewUrl = null,
+  shortLinks = [],
+  baseUrl = "",
 }: {
   businessHours: Partial<BusinessHours>;
   clinicProcedures: PlainClinicProcedureItem[];
@@ -39,6 +43,8 @@ export function PrecosPageTabs({
   technicalDirectorName?: string | null;
   technicalDirectorCrm?: string | null;
   googleReviewUrl?: string | null;
+  shortLinks?: ShortLinkView[];
+  baseUrl?: string;
 }) {
   return (
     <Tabs defaultValue="horarios" className="gap-4 min-w-0">
@@ -59,6 +65,7 @@ export function PrecosPageTabs({
 
       <TabsContent value="parametros" className="min-w-0 !outline-none focus:!outline-none focus-visible:!ring-0 space-y-3">
         <ReportSettingsForm defaultTicket={defaultTicket} rules={acquisitionRules} technicalDirectorName={technicalDirectorName} technicalDirectorCrm={technicalDirectorCrm} googleReviewUrl={googleReviewUrl} />
+        <ShortLinksCard links={shortLinks} baseUrl={baseUrl} hasWhatsapp={!!whatsapp} />
         {trackedLinks.length > 0 && <TrackedLinksCard links={trackedLinks} whatsapp={whatsapp} />}
         <CampaignExclusionsCard />
       </TabsContent>

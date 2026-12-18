@@ -262,6 +262,7 @@ model Clinic {
   automationRules      AutomationRule[]
   tagAutomations       TagAutomation[]
   adAccountConnections AdAccountConnection[]
+  shortLinks           ShortLink[]
   adSyncLogs           AdSyncLog[]
   receptionTasks       ReceptionTask[]
   phoneCalls           PhoneCall[]
@@ -3254,4 +3255,24 @@ model FinMetaConta {
 
   @@unique([entidadeId, mes, contaCodigo])
   @@map("fin_metas_contas")
+}
+
+/// Link curto rastreado /r/<slug> (Preços e horários › Links): conta o clique e abre o
+/// WhatsApp da clínica com o código #<origem>-<campanha>. Só contador — sem IP nem aparelho.
+model ShortLink {
+  id          String    @id @default(cuid())
+  clinicId    String    @map("clinic_id")
+  slug        String    @unique
+  label       String
+  /// Código da origem em src/lib/short-links.ts (ig, gmn, site, fb, gads, igads, fbads).
+  source      String
+  campaign    String    @default("")
+  clicks      Int       @default(0)
+  lastClickAt DateTime? @map("last_click_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId])
+  @@map("short_links")
 }
