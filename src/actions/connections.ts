@@ -9,6 +9,8 @@ import { checkBridge, checkEvolutionWhatsapp, checkInstagram, type CheckResult }
 import { getPhoneNumberInfo } from "@/lib/whatsapp-cloud";
 import { isDemoEvolutionUrl } from "@/lib/whatsapp";
 import { syncConnectionMetrics } from "@/lib/ads/ad-accounts-server";
+import { trackingHealth, type TrackingHealthItem } from "@/lib/tracking-health";
+import { DIRECT_CHANNEL, UNKNOWN_CHANNEL } from "@/lib/acquisition";
 
 /** Configurações › Conexões (só gestão). A clínica vem sempre da sessão; a tela recebe só a
  * situação de cada conexão — nunca token, URL da ponte ou dado de paciente. */
@@ -112,4 +114,35 @@ async function runTest(clinicId: string, key: ConnectionKey): Promise<CheckResul
     return r.ok ? { healthy: true, detail: "Gasto das campanhas atualizado agora" } : { healthy: false, detail: r.error };
   }
   return { healthy: false, detail: "Esta conexão é da plataforma — fale com a TIVDC" };
+}
+
+/** Saúde do rastreamento, últimos 30 dias (só contagens). */
+export async function getTrackingHealth(): Promise<TrackingHealthItem[]> {
+  const { clinicId } = await requireClinicManager();
+  const now = new Date();
+  const since = new Date(now.getTime() - 30 * 86_400_000);
+  const conv = { clinicId, channel: "WHATSAPP" as const, createdAt: { gte: since } };
+  const ofClinic = { adClick: { conversation: { clinicId } }, createdAt: { gte: since } };
+  const [conversations, withOrigin, paidClicksMatched, lastPaid, metaSent, metaFailed, metaErr, googleSent, googleFailed, googleErr, ads] = await Promise.all([
+    prisma.conversation.count({ where: conv }),
+    prisma.conversation.count({ where: { ...conv, acquisitionChannel: { notIn: [UNKNOWN_CHANNEL, DIRECT_CHANNEL] } } }),
+    prisma.adClick.count({ where: { conversation: { clinicId }, matchedAt: { gte: since } } }),
+    prisma.adClick.findFirst({ where: { conversation: { clinicId } }, orderBy: { matchedAt: "desc" }, select: { matchedAt: true } }),
+    prisma.adConversion.count({ where: { ...ofClinic, metaSentAt: { not: null } } }),
+    prisma.adConversion.count({ where: { ...ofClinic, metaSentAt: null, metaError: { not: null } } }),
+    prisma.adConversion.findFirst({ where: { ...ofClinic, metaSentAt: null, metaError: { not: null } }, orderBy: { createdAt: "desc" }, select: { metaError: true } }),
+    prisma.adConversion.count({ where: { ...ofClinic, googleSentAt: { not: null } } }),
+    prisma.adConversion.count({ where: { ...ofClinic, googleSentAt: null, googleError: { not: null } } }),
+    prisma.adConversion.findFirst({ where: { ...ofClinic, googleSentAt: null, googleError: { not: null } }, orderBy: { createdAt: "desc" }, select: { googleError: true } }),
+    prisma.adAccountConnection.findMany({ where: { clinicId, status: "ACTIVE" }, select: { provider: true } }),
+  ]);
+  return trackingHealth({
+    now,
+    conversations,
+    withOrigin,
+    paidClicksMatched,
+    lastPaidClickAt: lastPaid?.matchedAt ?? null,
+    conversions: { metaSent, metaFailed, metaLastError: metaErr?.metaError ?? null, googleSent, googleFailed, googleLastError: googleErr?.googleError ?? null },
+    adsConnected: { meta: ads.some((a) => a.provider === "META_ADS"), google: ads.some((a) => a.provider === "GOOGLE_ADS") },
+  });
 }

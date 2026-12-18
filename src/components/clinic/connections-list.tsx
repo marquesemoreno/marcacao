@@ -6,14 +6,9 @@ import { ChevronRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { testConnection } from "@/actions/connections";
-import type { ConnectionCard, ConnectionState } from "@/lib/connections";
+import type { ConnectionCard } from "@/lib/connections";
+import { BADGE } from "@/components/clinic/connection-badge";
 
-const BADGE: Record<ConnectionState, { text: string; className: string }> = {
-  ok: { text: "Funcionando", className: "bg-emerald-600/10 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-300" },
-  atencao: { text: "Atenção", className: "bg-amber-500/15 text-amber-800 dark:text-amber-300" },
-  erro: { text: "Com erro", className: "bg-red-600/10 text-red-700 dark:text-red-300" },
-  desligado: { text: "Desligado", className: "bg-slate-500/10 text-slate-600 dark:text-slate-400" },
-};
 
 function when(d: Date | null): string | null {
   if (!d) return null;
