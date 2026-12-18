@@ -6,14 +6,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { createChatAutomation, updateChatAutomation } from "@/actions/chat-automations";
 import { toast } from "sonner";
 
-type AutomationRecord = { id: string; keyword: string; responseText: string; active: boolean };
+type AutomationRecord = { id: string; clinicId: string; keyword: string; responseText: string; active: boolean; clinic: { tradeName: string } };
 
 type AutomationModalProps = {
   automation?: AutomationRecord;
+  clinics: { id: string; tradeName: string }[];
   onSaved?: (automation: AutomationRecord) => void;
 };
 
-export function AutomationModal({ automation, onSaved }: AutomationModalProps) {
+export function AutomationModal({ automation, clinics, onSaved }: AutomationModalProps) {
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isEditing = Boolean(automation);
@@ -23,6 +24,7 @@ export function AutomationModal({ automation, onSaved }: AutomationModalProps) {
     setIsSubmitting(true);
     const formData = new FormData(event.currentTarget);
     const input = {
+      clinicId: String(formData.get("clinicId") ?? ""),
       keyword: String(formData.get("keyword") ?? ""),
       responseText: String(formData.get("responseText") ?? ""),
     };
@@ -65,12 +67,30 @@ export function AutomationModal({ automation, onSaved }: AutomationModalProps) {
             {isEditing ? "Editar Automação" : "Nova Automação por Palavra-Chave"}
           </DialogTitle>
           <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-            Quando o paciente mandar uma mensagem contendo essa palavra, a resposta abaixo é enviada
-            automaticamente pelo WhatsApp.
+            Quando um paciente desta clínica mandar uma mensagem com essa palavra, a resposta abaixo sai
+            pelo WhatsApp. Não responde em conversa que já tem atendente nem repete a mesma resposta em 12 h.
           </p>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 mt-4">
+          <div>
+            <label htmlFor="automation-clinic" className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 block mb-1">
+              Clínica *
+            </label>
+            <select
+              id="automation-clinic"
+              name="clinicId"
+              required
+              defaultValue={automation?.clinicId ?? ""}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+            >
+              <option value="" disabled>Escolha a clínica</option>
+              {clinics.map((c) => (
+                <option key={c.id} value={c.id}>{c.tradeName}</option>
+              ))}
+            </select>
+          </div>
+
           <div>
             <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 block mb-1">
               Palavra-chave *
@@ -83,7 +103,7 @@ export function AutomationModal({ automation, onSaved }: AutomationModalProps) {
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
             />
             <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
-              Não diferencia maiúsculas/minúsculas. Dispara se a palavra aparecer em qualquer parte da mensagem do paciente.
+              Não diferencia maiúsculas nem acentos. Dispara quando a palavra inteira aparece na mensagem ("oi" não dispara com "boi").
             </p>
           </div>
 

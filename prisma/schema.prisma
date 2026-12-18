@@ -252,6 +252,7 @@ model Clinic {
   conversations        Conversation[]
   cannedResponses      CannedResponse[]
   whatsappInstance     WhatsappInstance?
+  chatAutomations      ChatAutomation[]
   whatsappCloudAccount WhatsappCloudAccount?
   campaignSpends       CampaignSpend[]
   contactProfiles      ContactClinicProfile[]
@@ -1217,14 +1218,19 @@ model BroadcastRecipient {
   @@map("broadcast_recipients")
 }
 
+/// Resposta automática por palavra-chave, sempre de uma clínica (src/lib/chat-automation-match.ts).
 model ChatAutomation {
   id           String   @id @default(cuid())
-  keyword      String   @unique
+  clinicId     String   @map("clinic_id")
+  keyword      String
   responseText String   @map("response_text")
   active       Boolean  @default(true)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
+  clinic Clinic @relation(fields: [clinicId], references: [id])
+
+  @@unique([clinicId, keyword])
   @@map("chat_automations")
 }
 

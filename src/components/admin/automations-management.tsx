@@ -8,12 +8,20 @@ import { toast } from "sonner";
 
 export type AutomationItem = {
   id: string;
+  clinicId: string;
+  clinic: { tradeName: string };
   keyword: string;
   responseText: string;
   active: boolean;
 };
 
-export function AutomationsManagement({ automations: initialAutomations }: { automations: AutomationItem[] }) {
+export function AutomationsManagement({
+  automations: initialAutomations,
+  clinics,
+}: {
+  automations: AutomationItem[];
+  clinics: { id: string; tradeName: string }[];
+}) {
   const [automations, setAutomations] = useState<AutomationItem[]>(initialAutomations);
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "paused">("all");
 
@@ -66,12 +74,12 @@ export function AutomationsManagement({ automations: initialAutomations }: { aut
             Automações de Resposta no WhatsApp
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">
-            Palavras-chave que disparam uma resposta automática assim que o paciente escreve — vale pra
-            qualquer clínica da rede.
+            Palavras-chave que disparam uma resposta automática assim que o paciente escreve — cada uma vale só
+            para a clínica escolhida.
           </p>
         </div>
 
-        <AutomationModal onSaved={handleSaved} />
+        <AutomationModal clinics={clinics} onSaved={handleSaved} />
       </div>
 
       <div className="flex items-center gap-1.5 overflow-x-auto bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
@@ -135,6 +143,7 @@ export function AutomationsManagement({ automations: initialAutomations }: { aut
                 <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-mono font-bold">
                   {automation.keyword}
                 </span>
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{automation.clinic.tradeName}</span>
               </div>
 
               <p className="flex-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -165,7 +174,7 @@ export function AutomationsManagement({ automations: initialAutomations }: { aut
                   )}
                 </button>
 
-                <AutomationModal automation={automation} onSaved={handleSaved} />
+                <AutomationModal automation={automation} clinics={clinics} onSaved={handleSaved} />
 
                 <button
                   type="button"

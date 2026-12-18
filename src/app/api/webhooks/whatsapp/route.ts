@@ -18,6 +18,7 @@ import { sendAppointmentConfirmation, sendWhatsAppMessage, formatToWhatsAppNumbe
 import { detectAcquisition } from "@/lib/acquisition";
 import { extractClickRef } from "@/lib/ad-tracking";
 import { fetchMediaBase64, uploadWhatsAppMedia, formatDuration } from "@/lib/whatsapp-media";
+import { CHAT_AUTOMATION_COOLDOWN_MS, pickChatAutomation } from "@/lib/chat-automation-match";
 import { formatFileSize } from "@/lib/format";
 import { notifyInboxRealtime } from "@/lib/supabase-server";
 import { MEDIA_DOWNLOAD_FAILED_PREFIX } from "@/lib/chat-messages";
@@ -1310,14 +1311,27 @@ async function processWhatsappWebhook(body: Prisma.InputJsonValue, forcedClinicI
       });
     }
 
-    if (!aiHandled) {
+    if (!aiHandled && incoming.text) {
+      // Só as palavras-chave desta clínica; não responde por cima do atendente nem repete
+      // a mesma resposta em 12 h (src/lib/chat-automation-match.ts).
       const activeAutomations = await prisma.chatAutomation.findMany({
-        where: { active: true },
+        where: { clinicId: conversation.clinicId, active: true },
       });
-      const textLower = incoming.text.toLowerCase();
-      const matchedAutomation = activeAutomations.find((auto) =>
-        textLower.includes(auto.keyword.toLowerCase())
-      );
+      const recentOutbound = activeAutomations.length
+        ? (
+            await prisma.message.findMany({
+              where: { conversationId: conversation.id, direction: "OUTBOUND", createdAt: { gte: new Date(Date.now() - CHAT_AUTOMATION_COOLDOWN_MS) } },
+              select: { content: true },
+              take: 50,
+            })
+          ).map((m) => m.content ?? "")
+        : [];
+      const matchedAutomation = pickChatAutomation({
+        text: incoming.text,
+        automations: activeAutomations,
+        assigned: !!conversation.assignedUserId,
+        recentOutbound,
+      });
 
       if (matchedAutomation) {
         const result = await sendWhatsAppMessage(incoming.phone, matchedAutomation.responseText, "chat_automation.triggered", resolvedClinicId);

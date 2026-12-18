@@ -7,13 +7,13 @@ import { chatAutomationSchema, type ChatAutomationInput } from "@/lib/schemas/ch
 
 export async function listChatAutomations() {
   await requireAdminSession();
-  return prisma.chatAutomation.findMany({ orderBy: { createdAt: "desc" } });
+  return prisma.chatAutomation.findMany({ orderBy: { createdAt: "desc" }, include: { clinic: { select: { tradeName: true } } } });
 }
 
 export async function createChatAutomation(input: ChatAutomationInput) {
   await requireAdminSession();
   const data = chatAutomationSchema.parse(input);
-  const automation = await prisma.chatAutomation.create({ data });
+  const automation = await prisma.chatAutomation.create({ data, include: { clinic: { select: { tradeName: true } } } });
   revalidatePath("/admin/automacoes");
   return automation;
 }
@@ -21,7 +21,7 @@ export async function createChatAutomation(input: ChatAutomationInput) {
 export async function updateChatAutomation(id: string, input: ChatAutomationInput) {
   await requireAdminSession();
   const data = chatAutomationSchema.parse(input);
-  const automation = await prisma.chatAutomation.update({ where: { id }, data });
+  const automation = await prisma.chatAutomation.update({ where: { id }, data, include: { clinic: { select: { tradeName: true } } } });
   revalidatePath("/admin/automacoes");
   return automation;
 }
