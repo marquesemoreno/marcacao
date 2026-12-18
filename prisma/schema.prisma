@@ -258,6 +258,7 @@ model Clinic {
   contactProfiles      ContactClinicProfile[]
   hospitalIntegration  HospitalIntegration?
   aiAttendantConfig    AiAttendantConfig?
+  googlePlace          ClinicGooglePlace?
   broadcastCampaigns   BroadcastCampaign[]
   automationRules      AutomationRule[]
   tagAutomations       TagAutomation[]
@@ -3215,6 +3216,19 @@ model PreviewSite {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("preview_sites")
+}
+
+/// Presença no Google (src/lib/google-places.ts): só o placeId da clínica e o termo da
+/// busca das vizinhas. Nota e avaliações NÃO são guardadas (termos do Google). Sem dado de paciente.
+model ClinicGooglePlace {
+  clinicId   String   @id @map("clinic_id")
+  placeId    String   @map("place_id")
+  searchTerm String   @map("search_term")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@map("clinic_google_places")
 }
 
 /// Funil clínico (09/12/2026): indicação de exame/procedimento/cirurgia anotada pela recepção na

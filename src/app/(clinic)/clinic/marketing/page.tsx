@@ -4,12 +4,15 @@ import { Suspense } from "react";
 import { requireClinicManager, requireClinicPermission } from "@/lib/session";
 import { AdAccountsCard } from "@/components/clinic/ad-accounts-card";
 import { getAdAccountsView } from "@/actions/ad-accounts";
+import { GooglePresenceCard } from "@/components/clinic/google-presence-card";
+import { getGooglePresenceSetup } from "@/actions/google-presence";
 
 export const metadata = { title: "Assistente de Marketing" };
 export const dynamic = "force-dynamic";
 
 export default async function MarketingPage() {
   const allowed = await requireClinicPermission("relatorios").then(() => true, () => false);
+  const presence = allowed ? await getGooglePresenceSetup() : null;
   // Contas de anúncio: só a gestão conecta e vê (tokens e investimento).
   const manager = allowed && (await requireClinicManager().then(() => true, () => false));
   const adAccounts = manager ? await getAdAccountsView() : null;
@@ -21,6 +24,7 @@ export default async function MarketingPage() {
       />
       {allowed ? (
         <>
+          {presence && <GooglePresenceCard setup={presence} />}
           {adAccounts && (
             <Suspense>
               <AdAccountsCard view={adAccounts} />
