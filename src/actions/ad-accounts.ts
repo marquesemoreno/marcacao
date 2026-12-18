@@ -39,14 +39,29 @@ export type AdAccountsView = {
 
 const PATH = "/clinic/marketing";
 
+/** Aviso para a pessoa. Volta como valor: o Next esconde o texto das exceções em produção.
+ * Qualquer outro erro (banco, permissão) continua exceção e a tela mostra um texto genérico. */
+class Notice extends Error {}
+export type AdActionResult = { ok: true } | { ok: false; error: string };
+
+async function withNotices(fn: () => Promise<void>): Promise<AdActionResult> {
+  try {
+    await fn();
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof Notice) return { ok: false, error: e.message };
+    throw e;
+  }
+}
+
 function parseProvider(p: unknown): AdProvider {
   if (p === "META_ADS" || p === "GOOGLE_ADS") return p;
-  throw new Error("Plataforma inválida.");
+  throw new Notice("Plataforma inválida.");
 }
 
 async function assertNotDemo(clinicId: string) {
   const clinic = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { cnpj: true } });
-  if (isDemoClinicCnpj(clinic?.cnpj)) throw new Error("A clínica de demonstração não conecta conta de anúncios real.");
+  if (isDemoClinicCnpj(clinic?.cnpj)) throw new Notice("A clínica de demonstração não conecta conta de anúncios real.");
 }
 
 export async function getAdAccountsView(): Promise<AdAccountsView> {
@@ -103,123 +118,133 @@ export async function getAdAccountsView(): Promise<AdAccountsView> {
 }
 
 /** Meta: token de usuário do sistema (Gerenciador de Negócios da clínica) colado pela gestão. */
-export async function connectMetaAds(input: { accountId: string; pixelId: string; token: string }) {
+export async function connectMetaAds(input: { accountId: string; pixelId: string; token: string }): Promise<AdActionResult> {
   const { clinicId, userId } = await requireClinicManager();
-  await assertNotDemo(clinicId);
-  const accountId = normalizeMetaAdAccountId(String(input.accountId ?? ""));
-  const pixelId = String(input.pixelId ?? "").trim();
-  const token = String(input.token ?? "").trim();
-  if (!accountId) throw new Error("ID da conta de anúncios inválido (só números, com ou sem act_).");
-  if (!isValidMetaPixelId(pixelId)) throw new Error("ID do pixel / conjunto de dados inválido (só números).");
-  if (token.length < 20 || token.length > 1000 || /\s/.test(token)) throw new Error("Cole o token de acesso completo, sem espaços.");
+  return withNotices(async () => {
+    await assertNotDemo(clinicId);
+    const accountId = normalizeMetaAdAccountId(String(input.accountId ?? ""));
+    const pixelId = String(input.pixelId ?? "").trim();
+    const token = String(input.token ?? "").trim();
+    if (!accountId) throw new Notice("ID da conta de anúncios inválido (só números, com ou sem act_).");
+    if (!isValidMetaPixelId(pixelId)) throw new Notice("ID do pixel / conjunto de dados inválido (só números).");
+    if (token.length < 20 || token.length > 1000 || /\s/.test(token)) throw new Notice("Cole o token de acesso completo, sem espaços.");
 
-  let info;
-  try {
-    info = await verifyMetaConnection({ accountId, pixelId, token });
-  } catch (e) {
-    await logAdSync({ clinicId, provider: "META_ADS", kind: "CONNECT", ok: false, detail: errorText(e) });
-    throw new Error(`A Meta recusou: ${errorText(e)}`);
-  }
-  const data = {
-    accountId,
-    pixelId,
-    accountName: info.accountName,
-    currency: info.currency || null,
-    accessToken: encryptToken(token),
-    tokenHint: tokenHint(token),
-    status: "ACTIVE",
-    lastError: null,
-    connectedByUserId: userId,
-  };
-  const conn = await prisma.adAccountConnection.upsert({
-    where: { clinicId_provider: { clinicId, provider: "META_ADS" } },
-    update: data,
-    create: { clinicId, provider: "META_ADS", ...data },
+    let info;
+    try {
+      info = await verifyMetaConnection({ accountId, pixelId, token });
+    } catch (e) {
+      await logAdSync({ clinicId, provider: "META_ADS", kind: "CONNECT", ok: false, detail: errorText(e) });
+      throw new Notice(`A Meta recusou: ${errorText(e)}`);
+    }
+    const data = {
+      accountId,
+      pixelId,
+      accountName: info.accountName,
+      currency: info.currency || null,
+      accessToken: encryptToken(token),
+      tokenHint: tokenHint(token),
+      status: "ACTIVE",
+      lastError: null,
+      connectedByUserId: userId,
+    };
+    const conn = await prisma.adAccountConnection.upsert({
+      where: { clinicId_provider: { clinicId, provider: "META_ADS" } },
+      update: data,
+      create: { clinicId, provider: "META_ADS", ...data },
+    });
+    await logAdSync({ clinicId, provider: "META_ADS", kind: "CONNECT", ok: true, detail: info.accountName });
+    await syncConnectionMetrics({ ...conn, accountId, accessToken: data.accessToken, refreshToken: null, loginCustomerId: null, status: "ACTIVE" });
+    revalidatePath(PATH);
   });
-  await logAdSync({ clinicId, provider: "META_ADS", kind: "CONNECT", ok: true, detail: info.accountName });
-  await syncConnectionMetrics({ ...conn, accountId, accessToken: data.accessToken, refreshToken: null, loginCustomerId: null, status: "ACTIVE" });
-  revalidatePath(PATH);
 }
 
 /** Google: depois do OAuth (/api/ads/google/connect), a gestão diz qual conta e quais ações de conversão. */
-export async function saveGoogleAdsAccount(input: { customerId: string; loginCustomerId: string; scheduledActionId: string; attendedActionId: string }) {
+export async function saveGoogleAdsAccount(input: { customerId: string; loginCustomerId: string; scheduledActionId: string; attendedActionId: string }): Promise<AdActionResult> {
   const { clinicId } = await requireClinicManager();
-  const conn = await prisma.adAccountConnection.findUnique({ where: { clinicId_provider: { clinicId, provider: "GOOGLE_ADS" } } });
-  if (!conn?.refreshToken) throw new Error("Conecte a conta Google primeiro.");
-  const customerId = normalizeGoogleCustomerId(String(input.customerId ?? ""));
-  if (!customerId) throw new Error("ID do cliente inválido (10 dígitos, ex.: 123-456-7890).");
-  const loginRaw = String(input.loginCustomerId ?? "").trim();
-  const loginCustomerId = loginRaw ? normalizeGoogleCustomerId(loginRaw) : null;
-  if (loginRaw && !loginCustomerId) throw new Error("ID da conta administradora inválido (10 dígitos).");
-  const action = (v: unknown) => {
-    const s = String(v ?? "").trim();
-    if (!s) return null;
-    if (!isValidConversionActionId(s)) throw new Error("ID da ação de conversão inválido (só números).");
-    return s;
-  };
-  const scheduled = action(input.scheduledActionId);
-  const attended = action(input.attendedActionId);
+  return withNotices(async () => {
+    const conn = await prisma.adAccountConnection.findUnique({ where: { clinicId_provider: { clinicId, provider: "GOOGLE_ADS" } } });
+    if (!conn?.refreshToken) throw new Notice("Conecte a conta Google primeiro.");
+    const customerId = normalizeGoogleCustomerId(String(input.customerId ?? ""));
+    if (!customerId) throw new Notice("ID do cliente inválido (10 dígitos, ex.: 123-456-7890).");
+    const loginRaw = String(input.loginCustomerId ?? "").trim();
+    const loginCustomerId = loginRaw ? normalizeGoogleCustomerId(loginRaw) : null;
+    if (loginRaw && !loginCustomerId) throw new Notice("ID da conta administradora inválido (10 dígitos).");
+    const action = (v: unknown) => {
+      const s = String(v ?? "").trim();
+      if (!s) return null;
+      if (!isValidConversionActionId(s)) throw new Notice("ID da ação de conversão inválido (só números).");
+      return s;
+    };
+    const scheduled = action(input.scheduledActionId);
+    const attended = action(input.attendedActionId);
 
-  let info;
-  try {
-    const auth = await googleApiAuthFor({ ...conn, loginCustomerId });
-    info = await verifyGoogleCustomer({ ...auth, customerId });
-  } catch (e) {
-    await logAdSync({ clinicId, provider: "GOOGLE_ADS", kind: "CONNECT", ok: false, detail: errorText(e) });
-    throw new Error(`O Google recusou: ${errorText(e)}`);
-  }
-  const updated = await prisma.adAccountConnection.update({
-    where: { id: conn.id },
-    data: {
-      accountId: customerId,
-      loginCustomerId,
-      accountName: info.accountName,
-      currency: info.currency || null,
-      conversionActionScheduled: scheduled,
-      conversionActionAttended: attended,
-      status: "ACTIVE",
-      lastError: null,
-    },
+    let info;
+    try {
+      const auth = await googleApiAuthFor({ ...conn, loginCustomerId });
+      info = await verifyGoogleCustomer({ ...auth, customerId });
+    } catch (e) {
+      await logAdSync({ clinicId, provider: "GOOGLE_ADS", kind: "CONNECT", ok: false, detail: errorText(e) });
+      throw new Notice(`O Google recusou: ${errorText(e)}`);
+    }
+    const updated = await prisma.adAccountConnection.update({
+      where: { id: conn.id },
+      data: {
+        accountId: customerId,
+        loginCustomerId,
+        accountName: info.accountName,
+        currency: info.currency || null,
+        conversionActionScheduled: scheduled,
+        conversionActionAttended: attended,
+        status: "ACTIVE",
+        lastError: null,
+      },
+    });
+    await logAdSync({ clinicId, provider: "GOOGLE_ADS", kind: "CONNECT", ok: true, detail: info.accountName });
+    await syncConnectionMetrics({ ...conn, ...updated, accountId: customerId, loginCustomerId, status: "ACTIVE" });
+    revalidatePath(PATH);
   });
-  await logAdSync({ clinicId, provider: "GOOGLE_ADS", kind: "CONNECT", ok: true, detail: info.accountName });
-  await syncConnectionMetrics({ ...conn, ...updated, accountId: customerId, loginCustomerId, status: "ACTIVE" });
-  revalidatePath(PATH);
 }
 
-export async function setAdConsentMode(provider: AdProvider, onlyWithConsent: boolean) {
+export async function setAdConsentMode(provider: AdProvider, onlyWithConsent: boolean): Promise<AdActionResult> {
   const { clinicId } = await requireClinicManager();
-  const p = parseProvider(provider);
-  await prisma.adAccountConnection.update({
-    where: { clinicId_provider: { clinicId, provider: p } },
-    data: { onlyWithConsent: onlyWithConsent === true },
+  return withNotices(async () => {
+    const p = parseProvider(provider);
+    await prisma.adAccountConnection.update({
+      where: { clinicId_provider: { clinicId, provider: p } },
+      data: { onlyWithConsent: onlyWithConsent === true },
+    });
+    revalidatePath(PATH);
   });
-  revalidatePath(PATH);
 }
 
-export async function refreshAdMetrics(provider: AdProvider) {
+export async function refreshAdMetrics(provider: AdProvider): Promise<AdActionResult> {
   const { clinicId } = await requireClinicManager();
-  const p = parseProvider(provider);
-  const conn = await prisma.adAccountConnection.findUnique({ where: { clinicId_provider: { clinicId, provider: p } } });
-  if (!conn || !conn.accountId) throw new Error("Conta não conectada.");
-  const r = await syncConnectionMetrics(conn);
-  revalidatePath(PATH);
-  if (!r.ok) throw new Error(r.error);
+  return withNotices(async () => {
+    const p = parseProvider(provider);
+    const conn = await prisma.adAccountConnection.findUnique({ where: { clinicId_provider: { clinicId, provider: p } } });
+    if (!conn || !conn.accountId) throw new Notice("Conta não conectada.");
+    const r = await syncConnectionMetrics(conn);
+    revalidatePath(PATH);
+    if (!r.ok) throw new Notice(r.error);
+  });
 }
 
-export async function disconnectAdAccount(provider: AdProvider) {
+export async function disconnectAdAccount(provider: AdProvider): Promise<AdActionResult> {
   const { clinicId } = await requireClinicManager();
-  const p = parseProvider(provider);
-  const conn = await prisma.adAccountConnection.findUnique({ where: { clinicId_provider: { clinicId, provider: p } } });
-  // Google: revoga a autorização também do lado do Google (melhor esforço).
-  if (p === "GOOGLE_ADS" && conn?.refreshToken) {
-    await fetch("https://oauth2.googleapis.com/revoke", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ token: decryptToken(conn.refreshToken) }).toString(),
-      signal: AbortSignal.timeout(10_000),
-    }).catch(() => null);
-  }
-  await prisma.adAccountConnection.deleteMany({ where: { clinicId, provider: p } });
-  await logAdSync({ clinicId, provider: p, kind: "DISCONNECT", ok: true });
-  revalidatePath(PATH);
+  return withNotices(async () => {
+    const p = parseProvider(provider);
+    const conn = await prisma.adAccountConnection.findUnique({ where: { clinicId_provider: { clinicId, provider: p } } });
+    // Google: revoga a autorização também do lado do Google (melhor esforço).
+    if (p === "GOOGLE_ADS" && conn?.refreshToken) {
+      await fetch("https://oauth2.googleapis.com/revoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: decryptToken(conn.refreshToken) }).toString(),
+        signal: AbortSignal.timeout(10_000),
+      }).catch(() => null);
+    }
+    await prisma.adAccountConnection.deleteMany({ where: { clinicId, provider: p } });
+    await logAdSync({ clinicId, provider: p, kind: "DISCONNECT", ok: true });
+    revalidatePath(PATH);
+  });
 }
