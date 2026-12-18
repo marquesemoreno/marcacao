@@ -59,6 +59,7 @@ import {
   matchEscalationTrigger,
   generateAiReply,
 } from "@/lib/ai-attendant";
+import { AI_REPLY_WAIT_MS, shouldAiReplyAfterWait } from "@/lib/ai-reply-wait";
 import { CLINICAL_CLAIM_LABELS } from "@/lib/clinical-claim-guard";
 import { lateDeliveryHours, lateDeliveryNote } from "@/lib/late-delivery";
 
@@ -1264,34 +1265,56 @@ async function processWhatsappWebhook(body: Prisma.InputJsonValue, forcedClinicI
           });
           await logAiAction({ clinicId: conversation.clinicId, conversationId: conversation.id, kind: "AI_ESCALATED", summary: escalationReason });
         } else {
-          const reply = await generateAiReply(conversation.id, clinicName, aiConfig.instructions, conversation.clinicId);
-          if (reply.text) {
-            const result = await sendWhatsAppMessage(incoming.phone, reply.text, "ai_attendant.replied", resolvedClinicId);
-            await prisma.message.create({
-              data: { conversationId: conversation.id, direction: "OUTBOUND", content: reply.text, status: result.success ? "DELIVERED" : "FAILED" },
-            });
-            await prisma.aiInteractionLog.create({
-              data: { conversationId: conversation.id, userMessage: incoming.text, aiResponse: reply.text },
-            });
-            const rewritten = reply.firstBlock ? ` (reescrita: a 1ª resposta tinha ${CLINICAL_CLAIM_LABELS[reply.firstBlock]})` : "";
-            await logAiAction({ clinicId: conversation.clinicId, conversationId: conversation.id, kind: "AI_REPLIED", summary: `${incoming.text}${rewritten}` });
-          } else {
-            // Falha ao gerar resposta (sem API key, erro da OpenAI etc) ou resposta barrada
-            // pela trava clínica mesmo depois de reescrita: escala pra humano em vez de
-            // deixar o paciente sem nenhuma resposta.
-            const failReason = reply.finalBlock
-              ? `Resposta da IA barrada: ${CLINICAL_CLAIM_LABELS[reply.finalBlock]}`
-              : "Falha ao gerar resposta da IA";
-            await prisma.conversation.update({ where: { id: conversation.id }, data: { aiEnabled: false } });
-            const result = await sendWhatsAppMessage(incoming.phone, AI_HANDOFF_MESSAGE, "ai_attendant.failed_escalated", resolvedClinicId);
-            await prisma.message.create({
-              data: { conversationId: conversation.id, direction: "OUTBOUND", content: AI_HANDOFF_MESSAGE, status: result.success ? "DELIVERED" : "FAILED" },
-            });
-            await prisma.aiInteractionLog.create({
-              data: { conversationId: conversation.id, userMessage: incoming.text, escalated: true, escalationReason: failReason },
-            });
-            await logAiAction({ clinicId: conversation.clinicId, conversationId: conversation.id, kind: "AI_ESCALATED", summary: failReason });
-          }
+          // Espera o paciente terminar de escrever (src/lib/ai-reply-wait.ts): só a última
+          // mensagem da sequência responde, e nada sai se a recepção assumiu na espera.
+          // Consentimento e escalação acima continuam na hora.
+          const keyId = incoming.keyId ?? null;
+          after(async () => {
+            try {
+              await new Promise((resolve) => setTimeout(resolve, AI_REPLY_WAIT_MS));
+              const [latest, current] = await Promise.all([
+                prisma.message.findFirst({
+                  // Qualquer direção: resposta digitada no celular da clínica não desliga a IA,
+                  // mas entra aqui como OUTBOUND e passa a ser a última.
+                  where: { conversationId: conversation.id, type: { not: "INTERNAL_NOTE" } },
+                  orderBy: { createdAt: "desc" },
+                  select: { whatsappKeyId: true },
+                }),
+                prisma.conversation.findUnique({ where: { id: conversation.id }, select: { aiEnabled: true } }),
+              ]);
+              if (!shouldAiReplyAfterWait({ keyId, latestKeyId: latest?.whatsappKeyId, aiEnabled: !!current?.aiEnabled })) return;
+              const reply = await generateAiReply(conversation.id, clinicName, aiConfig.instructions, conversation.clinicId);
+              if (reply.text) {
+                const result = await sendWhatsAppMessage(incoming.phone, reply.text, "ai_attendant.replied", resolvedClinicId);
+                await prisma.message.create({
+                  data: { conversationId: conversation.id, direction: "OUTBOUND", content: reply.text, status: result.success ? "DELIVERED" : "FAILED" },
+                });
+                await prisma.aiInteractionLog.create({
+                  data: { conversationId: conversation.id, userMessage: incoming.text, aiResponse: reply.text },
+                });
+                const rewritten = reply.firstBlock ? ` (reescrita: a 1ª resposta tinha ${CLINICAL_CLAIM_LABELS[reply.firstBlock]})` : "";
+                await logAiAction({ clinicId: conversation.clinicId, conversationId: conversation.id, kind: "AI_REPLIED", summary: `${incoming.text}${rewritten}` });
+              } else {
+                // Falha ao gerar resposta (sem API key, erro da OpenAI etc) ou resposta barrada
+                // pela trava clínica mesmo depois de reescrita: escala pra humano em vez de
+                // deixar o paciente sem nenhuma resposta.
+                const failReason = reply.finalBlock
+                  ? `Resposta da IA barrada: ${CLINICAL_CLAIM_LABELS[reply.finalBlock]}`
+                  : "Falha ao gerar resposta da IA";
+                await prisma.conversation.update({ where: { id: conversation.id }, data: { aiEnabled: false } });
+                const result = await sendWhatsAppMessage(incoming.phone, AI_HANDOFF_MESSAGE, "ai_attendant.failed_escalated", resolvedClinicId);
+                await prisma.message.create({
+                  data: { conversationId: conversation.id, direction: "OUTBOUND", content: AI_HANDOFF_MESSAGE, status: result.success ? "DELIVERED" : "FAILED" },
+                });
+                await prisma.aiInteractionLog.create({
+                  data: { conversationId: conversation.id, userMessage: incoming.text, escalated: true, escalationReason: failReason },
+                });
+                await logAiAction({ clinicId: conversation.clinicId, conversationId: conversation.id, kind: "AI_ESCALATED", summary: failReason });
+              }
+            } catch (error) {
+              console.error("[atendente IA] resposta depois da espera falhou:", errorSummary(error));
+            }
+          });
         }
         aiHandled = true;
       }

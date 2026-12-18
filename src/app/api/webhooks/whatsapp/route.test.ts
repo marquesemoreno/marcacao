@@ -6,14 +6,23 @@ const { prismaMock, sendMock } = vi.hoisted(() => ({
     webhookLog: { create: vi.fn() },
     message: { findUnique: vi.fn(), create: vi.fn(), findFirst: vi.fn() },
     contact: { upsert: vi.fn() },
-    conversation: { findFirst: vi.fn(), update: vi.fn() },
+    conversation: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     clinic: { findUnique: vi.fn() },
     broadcastRecipient: { findMany: vi.fn() },
+    aiInteractionLog: { create: vi.fn() },
     $executeRaw: vi.fn(),
     $transaction: vi.fn(),
   },
   sendMock: vi.fn(),
 }));
+const { aiMock } = vi.hoisted(() => ({
+  aiMock: { getAiAttendantConfig: vi.fn(), generateAiReply: vi.fn() },
+}));
+vi.mock("@/lib/ai-attendant", async (orig) => ({ ...(await orig<typeof import("@/lib/ai-attendant")>()), ...aiMock }));
+vi.mock("@/lib/msp-lead-outreach", () => ({ isKnownMspLeadPhone: vi.fn().mockResolvedValue(false) }));
+vi.mock("@/lib/ai-lead-outreach", () => ({ isKnownPartnerLeadPhone: vi.fn().mockResolvedValue(false) }));
+vi.mock("@/lib/ai-action-log-server", () => ({ logAiAction: vi.fn() }));
+vi.mock("@/lib/ai-reply-wait", async (orig) => ({ ...(await orig<typeof import("@/lib/ai-reply-wait")>()), AI_REPLY_WAIT_MS: 0 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/supabase-server", () => ({ notifyInboxRealtime: vi.fn().mockResolvedValue(undefined) }));
@@ -22,6 +31,7 @@ vi.mock("@/lib/patient-intent-server", () => ({ classifyAndStorePatientIntent: v
 vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: vi.fn() }));
 vi.mock("@/lib/whatsapp", async (orig) => ({ ...(await orig<typeof import("@/lib/whatsapp")>()), sendWhatsAppMessage: sendMock }));
 
+import { after } from "next/server";
 import { POST } from "./route";
 
 /** Mensagem de texto recebida pela instância exclusiva da clínica, no formato da Evolution. */
@@ -165,6 +175,68 @@ describe("POST /api/webhooks/whatsapp (Evolution)", () => {
       const notes = prismaMock.message.create.mock.calls.filter((c) => c[0].data.type === "INTERNAL_NOTE");
       expect(notes).toEqual([]);
       expect(prismaMock.clinic.findUnique).toHaveBeenCalled();
+    });
+  });
+
+  describe("atendente de IA ligado na conversa", () => {
+    beforeEach(() => {
+      prismaMock.contact.upsert.mockResolvedValue({ id: "contact1", phone: "5577988887777", name: "Maria" });
+      prismaMock.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(prismaMock));
+      prismaMock.conversation.findFirst.mockResolvedValue({
+        id: "conv1", clinicId: "clinic1", status: "OPEN", lastMessageAt: new Date(), tags: [],
+        aiEnabled: true, aiConsentStatus: "ACCEPTED", marcadorId: null,
+      });
+      prismaMock.broadcastRecipient.findMany.mockResolvedValue([]);
+      prismaMock.message.create.mockResolvedValue({});
+      prismaMock.message.findFirst.mockResolvedValue(null);
+      prismaMock.conversation.update.mockResolvedValue({});
+      prismaMock.clinic.findUnique.mockResolvedValue({ tradeName: "Clínica" });
+      sendMock.mockResolvedValue({ success: true });
+      aiMock.getAiAttendantConfig.mockResolvedValue({ active: true, instructions: "", assistantName: null });
+      aiMock.generateAiReply.mockResolvedValue({ text: "Olá, posso ajudar." });
+    });
+
+    /** Roda o que o webhook deixou para depois da resposta (after), como a Vercel faz. */
+    const runAfter = async () => {
+      for (const [fn] of vi.mocked(after).mock.calls) await (fn as () => Promise<void>)();
+    };
+    /** Última mensagem recebida da conversa, como o banco responde depois da espera. */
+    const latestInbound = (keyId: string) =>
+      prismaMock.message.findFirst.mockImplementation(async (args?: { select?: { whatsappKeyId?: boolean } }) =>
+        args?.select?.whatsappKeyId ? { whatsappKeyId: keyId } : null
+      );
+
+    it("não responde na hora: espera o paciente terminar e responde à última mensagem", async () => {
+      latestInbound("KEY1");
+      prismaMock.conversation.findUnique.mockResolvedValue({ aiEnabled: true });
+      await POST(evolutionRequest(upsertBody));
+      expect(aiMock.generateAiReply).not.toHaveBeenCalled();
+      await runAfter();
+      expect(aiMock.generateAiReply).toHaveBeenCalledWith("conv1", "Clínica", "", "clinic1");
+      expect(sendMock).toHaveBeenCalledWith("5577988887777", "Olá, posso ajudar.", "ai_attendant.replied", "clinic1");
+    });
+
+    it("o paciente mandou outra mensagem durante a espera: esta não responde (a última responde por todas)", async () => {
+      latestInbound("KEY2");
+      prismaMock.conversation.findUnique.mockResolvedValue({ aiEnabled: true });
+      await POST(evolutionRequest(upsertBody));
+      await runAfter();
+      expect(aiMock.generateAiReply).not.toHaveBeenCalled();
+      expect(sendMock).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), "ai_attendant.replied", expect.anything());
+    });
+
+    it("a recepção assumiu durante a espera: a IA não responde por cima", async () => {
+      latestInbound("KEY1");
+      prismaMock.conversation.findUnique.mockResolvedValue({ aiEnabled: false });
+      await POST(evolutionRequest(upsertBody));
+      await runAfter();
+      expect(aiMock.generateAiReply).not.toHaveBeenCalled();
+    });
+
+    it("pedido de humano escala na hora, sem esperar", async () => {
+      await POST(evolutionRequest({ ...upsertBody, data: { ...upsertBody.data, message: { conversation: "quero falar com um atendente" } } }));
+      expect(sendMock).toHaveBeenCalledWith("5577988887777", expect.any(String), "ai_attendant.escalated", "clinic1");
+      expect(aiMock.generateAiReply).not.toHaveBeenCalled();
     });
   });
 
