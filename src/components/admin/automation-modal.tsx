@@ -103,7 +103,7 @@ export function AutomationModal({ automation, clinics, onSaved }: AutomationModa
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
             />
             <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
-              Não diferencia maiúsculas nem acentos. Dispara quando a palavra inteira aparece na mensagem ("oi" não dispara com "boi").
+              Não diferencia maiúsculas nem acentos. Dispara quando a palavra inteira aparece na mensagem (“oi” não dispara com “boi”).
             </p>
           </div>
 
