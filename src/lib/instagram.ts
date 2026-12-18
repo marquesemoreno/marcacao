@@ -1,4 +1,5 @@
 import "server-only";
+import { MAX_INCOMING_MEDIA_BYTES, readLimited } from "@/lib/file-content";
 import { prisma } from "@/lib/prisma";
 import { decryptToken } from "@/lib/token-crypto";
 import { uploadWhatsAppMedia } from "@/lib/whatsapp-media";
@@ -85,7 +86,7 @@ export async function storeInstagramMedia(conversationId: string, url: string) {
     const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
     if (!res.ok) return null;
     const mimeType = res.headers.get("content-type")?.split(";")[0].trim() || "application/octet-stream";
-    const buffer = Buffer.from(await res.arrayBuffer());
+    const buffer = Buffer.from(await readLimited(res, MAX_INCOMING_MEDIA_BYTES));
     const uploaded = await uploadWhatsAppMedia(conversationId, buffer, mimeType);
     return uploaded ? { ...uploaded, mimeType } : null;
   } catch {

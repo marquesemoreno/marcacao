@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkFileContent, sniffFileType, storedContentType } from "./file-content";
+import { checkFileContent, readLimited, sniffFileType, storedContentType } from "./file-content";
 
 const bytes = (...parts: (number[] | string)[]) =>
   new Uint8Array(parts.flatMap((p) => (typeof p === "string" ? [...Buffer.from(p, "latin1")] : p)));
@@ -101,5 +101,21 @@ describe("storedContentType (arquivo que chega do paciente: nunca recusa)", () =
     expect(storedContentType("image/png", SVG)).toBe("application/octet-stream");
     expect(storedContentType("image/svg+xml", PNG)).toBe("application/octet-stream");
     expect(storedContentType("application/pdf", EXE)).toBe("application/octet-stream");
+  });
+});
+
+describe("readLimited", () => {
+  const streamOf = (chunks: number[]) =>
+    new Response(new ReadableStream({ start(c) { for (const n of chunks) c.enqueue(new Uint8Array(n)); c.close(); } }));
+
+  it("devolve os bytes quando cabem no limite", async () => {
+    expect((await readLimited(streamOf([3, 4]), 10)).byteLength).toBe(7);
+  });
+  it("para de ler quando passa do limite, mesmo sem Content-Length", async () => {
+    await expect(readLimited(streamOf([6, 6]), 10)).rejects.toThrow(/maior que o limite/);
+  });
+  it("recusa logo pelo Content-Length declarado", async () => {
+    const res = new Response("x", { headers: { "content-length": "999" } });
+    await expect(readLimited(res, 10)).rejects.toThrow(/maior que o limite/);
   });
 });

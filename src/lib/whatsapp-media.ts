@@ -1,6 +1,6 @@
 import "server-only";
 import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-server";
-import { checkFileContent, storedContentType } from "@/lib/file-content";
+import { checkFileContent, MAX_INCOMING_MEDIA_BYTES, readLimited, storedContentType } from "@/lib/file-content";
 
 type EvolutionConfig = { apiUrl?: string; apiKey?: string; instanceName?: string };
 
@@ -39,7 +39,8 @@ export async function fetchMediaBase64(
       body: JSON.stringify({ message: { key: messageKey }, convertToMp4: false }),
       signal: AbortSignal.timeout(30000),
     });
-    const rawText = await response.text();
+    // A Evolution devolve o arquivo em base64 dentro de um JSON (~4/3 do tamanho real).
+    const rawText = new TextDecoder().decode(await readLimited(response, Math.ceil(MAX_INCOMING_MEDIA_BYTES * 1.4)));
     if (!response.ok) {
       return { success: false, error: `HTTP ${response.status}: ${rawText.slice(0, 300)}` };
     }

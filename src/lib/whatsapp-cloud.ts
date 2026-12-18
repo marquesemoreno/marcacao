@@ -1,4 +1,5 @@
 import "server-only";
+import { MAX_INCOMING_MEDIA_BYTES, readLimited } from "@/lib/file-content";
 
 /** Cliente da API oficial do WhatsApp (Cloud API, Graph). Enquanto a conta da clínica
  * estiver com `active: false`, nada aqui é chamado pelo Chat — só pela tela de admin e
@@ -46,7 +47,7 @@ export async function downloadCloudMedia(mediaId: string, token: string): Promis
   try {
     const res = await fetch(meta.data.url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30000) });
     if (!res.ok) return { success: false, error: `HTTP ${res.status} ao baixar mídia` };
-    const base64 = Buffer.from(await res.arrayBuffer()).toString("base64");
+    const base64 = Buffer.from(await readLimited(res, MAX_INCOMING_MEDIA_BYTES)).toString("base64");
     return { success: true, data: { base64, mimeType: meta.data.mime_type } };
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : String(error) };

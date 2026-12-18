@@ -73,3 +73,33 @@ export function storedContentType(declaredMime: string, b: Uint8Array): string {
   if (!declared || RISKY_DECLARED.test(declared) || (real && DANGEROUS_SNIFF.has(real))) return DOWNLOAD;
   return declared;
 }
+
+/** Teto do que se baixa de mídia recebida (exame, foto, áudio): o WhatsApp aceita documento
+ * de até 100 MB, mas a função da Vercel guarda tudo em memória. */
+export const MAX_INCOMING_MEDIA_BYTES = 32 * 1024 * 1024;
+
+/** Lê o corpo da resposta parando assim que passa de `maxBytes` (confere o Content-Length
+ * antes e conta os bytes de verdade durante). Ideia do midia-recebida.mjs do ZapFlow OS
+ * (MIT © 2026 Matheus Mongarde). */
+export async function readLimited(res: Response, maxBytes: number): Promise<Uint8Array> {
+  const tooBig = () => new Error(`Arquivo maior que o limite de ${Math.round(maxBytes / 1024 / 1024)} MB`);
+  if (Number(res.headers.get("content-length") ?? 0) > maxBytes) throw tooBig();
+  if (!res.body) return new Uint8Array(await res.arrayBuffer());
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw tooBig();
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.byteLength; }
+  return out;
+}
