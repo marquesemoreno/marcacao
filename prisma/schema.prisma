@@ -2141,6 +2141,9 @@ model FinEntidade {
   materialidadeCentavos BigInt    @default(100000) @map("materialidade_centavos")
   /// Alerta das 13 semanas quando o saldo projetado fica abaixo disto.
   saldoMinimoCentavos   BigInt?   @map("saldo_minimo_centavos")
+  /// Chave Pix já normalizada (lib/fin/pix.ts) e o nome de quem recebe, até 25 letras. Nunca CPF.
+  pixChave              String?   @map("pix_chave")
+  pixNome               String?   @map("pix_nome")
   /// Filial com CNPJ, banco e fechamento próprios: aponta para a matriz (§4.9 a).
   grupoId               String?   @map("grupo_id")
   ativo                 Boolean   @default(true)

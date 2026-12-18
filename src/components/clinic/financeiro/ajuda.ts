@@ -111,6 +111,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       { nome: "Cobrar hoje", texto: "Mostra as contas em aberto que chegaram a um passo da régua de cobrança, com a mensagem pronta e o valor que falta." },
       { nome: "Cobrar no WhatsApp", texto: "Abre o WhatsApp de quem está cobrando, com a mensagem escrita (dá para mudar o texto antes de enviar), e registra o passo." },
       { nome: "Cobrar por e-mail", texto: "Mostra a mensagem, pede confirmação e envia pelo e-mail da plataforma, com o nome da clínica e o WhatsApp ou telefone dela no fim." },
+      { nome: "Copiar Pix", texto: "Copia o Pix copia e cola com o valor que falta, para colar onde quiser. Aparece quando a chave Pix está em Cadastros." },
       { nome: "Pular", texto: "Registra o passo sem cobrar: a conta sai da fila até o próximo passo." },
     ],
     regras: [
@@ -122,6 +123,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       "Mês fechado: conta nova com competência nele entra no primeiro mês aberto, marcada como ajuste. Aprovar ou cancelar conta que tem parte num mês fechado, e pagar ou estornar com data nele, só depois de reabrir o mês.",
       "Régua de cobrança: 3 dias antes do vencimento (lembrete) e 1, 7 e 15 dias depois. Vencimento no sábado ou domingo conta a partir da segunda. Só aparece o passo mais recente que chegou; os anteriores ficam para trás. Conta recebida toda sai da fila.",
       "Nada sai sozinho: cada cobrança é um clique de quem cobra e fica registrada na linha da conta (cobrada 2× · última em…). Duas pessoas não cobram o mesmo passo.",
+      "Com a chave Pix cadastrada, a mensagem termina com o copia e cola do valor que falta, sem juros nem multa. O sistema não sabe sozinho que o Pix foi pago: registre o recebimento ou use a Conciliação.",
     ],
   },
 
@@ -313,6 +315,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       { nome: "Centros de custo › Novo centro, + dentro, Renomear, Desativar", texto: "Árvore empresa → filial → setor; o total de uma filial soma os setores. Centro não se apaga, fica inativo." },
       { nome: "Filiais com CNPJ próprio › Nova filial", texto: "Aparece com escritório de BPO ou quando já há filial: cada filial com CNPJ tem banco e fechamento próprios e usa o plano de contas da matriz." },
       { nome: "Contas bancárias e caixas › Nova conta", texto: "Conta corrente, poupança, caixa físico, maquininha, aplicação ou cartão de crédito. Cada uma vira um extrato a conciliar; o saldo inicial é o da data em que o controle começa. Conta corrente pode ter limite e taxa do cheque especial; cartão tem dia de fechamento, de vencimento e a conta que paga." },
+      { nome: "Chave Pix para receber", texto: "A chave que vai nas cobranças: CNPJ, celular, e-mail ou chave aleatória (CPF não). Trocar pede o código do app de verificação e fica registrado. Confira o nome que aparece no banco antes de cobrar." },
       { nome: "Contrapartes › Nova contraparte", texto: "Fornecedores, convênios, clientes, órgãos públicos, sócios e funcionários. Conta e centro padrão já vêm preenchidos na conta a pagar." },
       { nome: "Contrapartes › Importar planilha", texto: "Traz vários contatos de uma vez de uma planilha CSV (Baixar modelo mostra as colunas: nome, tipo, CNPJ/CPF, e-mail, telefone). A tela mostra o que entra, o que já está cadastrado e o que tem erro, linha por linha; só grava ao clicar em Importar." },
       { nome: "Papéis das contas do plano", texto: "Dizem às automações (imposto do mês, retenções, tarifas) qual conta usar. Papel sem conta deixa a automação daquele item parada." },

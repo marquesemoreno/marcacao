@@ -8,6 +8,7 @@ import { Loader2 } from "lucide-react";
 import {
   createFilial,
   saveCentroCusto,
+  saveChavePix,
   saveContaBancaria,
   saveContraparte,
   setCentroAtivo,
@@ -64,10 +65,56 @@ export function CadastrosEditor({ dados, entidadeId }: { dados: Dados; entidadeI
     <div className="space-y-5">
       <CentrosCusto dados={dados} entidadeId={entidadeId} />
       <ContasBancarias dados={dados} entidadeId={entidadeId} />
+      <ChavePix key={dados.entidade.pixChave ?? ""} dados={dados} entidadeId={entidadeId} />
       <Contrapartes dados={dados} entidadeId={entidadeId} />
       <Filiais dados={dados} entidadeId={entidadeId} />
       <Papeis dados={dados} />
     </div>
+  );
+}
+
+// ───────────── Chave Pix ─────────────
+
+function ChavePix({ dados, entidadeId }: { dados: Dados; entidadeId?: string }) {
+  const { pending, rodar } = useAcao();
+  const { pixChave, pixNome, nome: empresa } = dados.entidade;
+  const [chave, setChave] = useState(pixChave ?? "");
+  const [nome, setNome] = useState(pixNome ?? "");
+  const salvar = async (): Promise<Res> => {
+    const r = await saveChavePix({ chave, nome }, undefined, entidadeId);
+    if (r.ok || !r.precisa2fa) return r;
+    const codigo = window.prompt("Para trocar a chave Pix, digite o código do app de verificação.")?.trim();
+    return codigo ? saveChavePix({ chave, nome }, codigo, entidadeId) : { ok: false, error: "A chave não foi trocada." };
+  };
+  return (
+    <section className={card}>
+      <Cabecalho
+        titulo="Chave Pix para receber"
+        texto="Com a chave, a cobrança das contas a receber leva o Pix copia e cola com o valor que falta. CNPJ, celular com DDD, e-mail ou chave aleatória; CPF não, porque apareceria na mensagem. Deixe vazia para tirar o Pix das cobranças."
+      />
+      {dados.podeEditarPix ? (
+        <form
+          className="mt-3 flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            rodar(salvar, chave.trim() ? "Chave Pix salva." : "Chave Pix removida.");
+          }}
+        >
+          <Rotulo texto="Chave Pix">
+            <input value={chave} onChange={(e) => setChave(e.target.value)} maxLength={100} autoComplete="off" className={`${campo} w-72 max-w-full`} />
+          </Rotulo>
+          <Rotulo texto="Nome de quem recebe (até 25 letras)">
+            <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={25} placeholder={empresa.slice(0, 25)} className={`${campo} w-60 max-w-full`} />
+          </Rotulo>
+          <button type="submit" disabled={pending || (chave.trim() === (pixChave ?? "") && nome.trim() === (pixNome ?? ""))} className={botao}>
+            {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+            Salvar
+          </button>
+        </form>
+      ) : (
+        <p className="mt-3 text-sm text-slate-500">{pixChave ? `${pixChave} · ${pixNome ?? empresa}` : "Nenhuma chave cadastrada."} Só quem faz a cobrança troca esta chave.</p>
+      )}
+    </section>
   );
 }
 

@@ -412,6 +412,16 @@ describe("régua de cobrança (fatia 1)", () => {
     expect(r).toMatchObject({ cobrancaDisponivel: true, titulos: [{ cobranca: { feitas: [{ passo: 1, canal: "WHATSAPP", em: "2026-12-02" }], devido: { passo: 7, dias: 9, mensagem: texto, whatsapp: `https://wa.me/5571999991234?text=${encodeURIComponent(texto)}`, email: "caio@x.com" } } }] });
   });
 
+  it("com chave Pix: código em toda conta em aberto, também fora do dia de cobrar, e na mensagem", async () => {
+    m.prisma.finEntidade.findUnique.mockResolvedValue({ nome: "Clínica Vida", pixChave: "financeiro@vida.com", pixNome: null, clinic: { city: "Salvador" } });
+    const codigo = expect.stringContaining("540550.005802BR5912Clinica Vida6008Salvador");
+    expect(await getContasPagar(undefined, "RECEBER")).toMatchObject({ titulos: [{ cobranca: { pix: codigo, devido: { mensagem: codigo } } }] });
+    vi.setSystemTime(new Date("2026-11-21T15:00:00Z"));
+    expect(await getContasPagar(undefined, "RECEBER")).toMatchObject({ titulos: [{ cobranca: { pix: codigo, devido: null } }] });
+    m.prisma.finTitulo.findMany.mockResolvedValue([{ ...T1, etapa: "CANCELADO" }]);
+    expect(await getContasPagar(undefined, "RECEBER")).toMatchObject({ titulos: [{ cobranca: { pix: null } }] });
+  });
+
   it("recebida toda: sai da fila (mas o histórico fica)", async () => {
     m.prisma.finMovimento.findMany.mockResolvedValue([{ id: "m1", parcelaId: "p1", dataCaixa: new Date("2026-12-02T00:00:00Z"), valorCentavos: BigInt(5000), principalCentavos: BigInt(5000), conta: { apelido: "Itaú" }, conciliacoes: [], comprovante: null }]);
     const r = await getContasPagar(undefined, "RECEBER");

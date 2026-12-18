@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveFinEntidade } from "@/lib/fin/fin-access";
-import { devidoDaConta, emailCobranca, PASSOS_COBRANCA, remetenteCobranca } from "@/lib/fin/cobranca";
+import { devidoDaConta, emailCobranca, NAO_COBRA, PASSOS_COBRANCA, podeCobrar, remetenteCobranca } from "@/lib/fin/cobranca";
+import { pixDaConta, recebedorPix } from "@/lib/fin/pix";
 import { saldoParcela } from "@/lib/fin/baixa";
 import { sendEmailViaResend } from "@/lib/resend";
 
@@ -13,9 +14,6 @@ import { sendEmailViaResend } from "@/lib/resend";
 
 type Res = { ok: true } | { ok: false; error: string };
 type Ctx = Awaited<ReturnType<typeof resolveFinEntidade>>;
-
-const cobra = (ctx: Ctx) => ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && !ctx.escritorioId);
-const NAO_COBRA = "A cobrança desta empresa é feita pelo escritório.";
 
 /** Grava o passo; o único (conta, passo) do banco garante que duas pessoas não cobram o mesmo. */
 async function reservar(ctx: Ctx, tituloId: string, passo: number, canal: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
@@ -31,7 +29,7 @@ async function reservar(ctx: Ctx, tituloId: string, passo: number, canal: string
 
 export async function registrarCobranca(tituloId: string, passo: number, canal: "WHATSAPP" | "PULADO", entidadeId?: string): Promise<Res> {
   const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
-  if (!cobra(ctx)) return { ok: false, error: NAO_COBRA };
+  if (!podeCobrar(ctx)) return { ok: false, error: NAO_COBRA };
   if (!(PASSOS_COBRANCA as readonly number[]).includes(passo) || (canal !== "WHATSAPP" && canal !== "PULADO")) return { ok: false, error: "Passo inválido." };
   const t = await prisma.finTitulo.findFirst({ where: { id: tituloId, entidadeId: ctx.entidadeId, natureza: "RECEBER" }, select: { etapa: true } });
   if (!t) return { ok: false, error: "Conta não encontrada." };
@@ -46,7 +44,7 @@ export async function registrarCobranca(tituloId: string, passo: number, canal: 
  * desfaz a reserva se o e-mail não sair. */
 export async function cobrarPorEmail(tituloId: string, entidadeId?: string): Promise<Res> {
   const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
-  if (!cobra(ctx)) return { ok: false, error: NAO_COBRA };
+  if (!podeCobrar(ctx)) return { ok: false, error: NAO_COBRA };
   const t = await prisma.finTitulo.findFirst({
     where: { id: tituloId, entidadeId: ctx.entidadeId, natureza: "RECEBER" },
     select: {
@@ -54,7 +52,7 @@ export async function cobrarPorEmail(tituloId: string, entidadeId?: string): Pro
       descricao: true,
       contraparte: { select: { telefone: true, email: true } },
       parcelas: { orderBy: { numero: "asc" }, select: { id: true, vencimento: true, valorCentavos: true } },
-      entidade: { select: { nome: true, clinic: { select: { whatsapp: true, phone: true } } } },
+      entidade: { select: { nome: true, pixChave: true, pixNome: true, clinic: { select: { whatsapp: true, phone: true, city: true } } } },
     },
   });
   if (!t) return { ok: false, error: "Conta não encontrada." };
@@ -65,9 +63,10 @@ export async function cobrarPorEmail(tituloId: string, entidadeId?: string): Pro
         prisma.finCobranca.findMany({ where: { tituloId }, select: { passo: true } }),
       ])
     : [[], []];
+  const faltaCentavos = parcela ? saldoParcela(Number(parcela.valorCentavos), baixas.map((b) => ({ principalCentavos: Number(b.principalCentavos ?? 0) }))) : 0;
   const devido = devidoDaConta({
     etapa: t.etapa,
-    faltaCentavos: parcela ? saldoParcela(Number(parcela.valorCentavos), baixas.map((b) => ({ principalCentavos: Number(b.principalCentavos ?? 0) }))) : 0,
+    faltaCentavos,
     vencimento: parcela ? parcela.vencimento.toISOString().slice(0, 10) : null,
     descricao: t.descricao,
     telefone: t.contraparte?.telefone ?? null,
@@ -75,6 +74,7 @@ export async function cobrarPorEmail(tituloId: string, entidadeId?: string): Pro
     feitos: feitas.map((f) => f.passo),
     clinica: t.entidade.nome,
     hoje: new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10),
+    pix: pixDaConta({ etapa: t.etapa, faltaCentavos, tituloId, recebedor: recebedorPix(t.entidade) }),
   });
   if (!devido) return { ok: false, error: "Esta conta não tem cobrança para hoje." };
   if (!devido.email) return { ok: false, error: "O contato não tem e-mail: cadastre em Cadastros." };

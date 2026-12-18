@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailCobranca, linkWhatsapp, mensagemCobranca, passoDevido, remetenteCobranca } from "./cobranca";
+import { devidoDaConta, emailCobranca, linkWhatsapp, mensagemCobranca, passoDevido, remetenteCobranca } from "./cobranca";
 
 /** Régua de cobrança (fatia 1): −3, +1, +7 e +15 dias do vencimento; um passo por vez. */
 
@@ -26,6 +26,17 @@ describe("mensagemCobranca", () => {
     expect(mensagemCobranca({ ...base, passo: 1 })).toBe("Olá! Aqui é da Clínica Vida. Aluguel sala 3, de R$ 1.500,00, venceu em 16/12/2026 e ainda não identificamos o pagamento. Pode nos dizer quando consegue pagar?");
     expect(mensagemCobranca({ ...base, passo: 7 })).toBe("Olá! Aqui é da Clínica Vida. Aluguel sala 3, de R$ 1.500,00, venceu em 16/12/2026 e segue em aberto. Pode nos dizer quando consegue pagar? Se já pagou, desconsidere esta mensagem.");
     expect(mensagemCobranca({ ...base, passo: 15 })).toContain("Se já pagou, desconsidere");
+  });
+});
+
+describe("devidoDaConta com Pix", () => {
+  const base = { etapa: "APROVADO", faltaCentavos: 1000, vencimento: "2026-12-16", descricao: "Aluguel", telefone: "71999991234", email: null, feitos: [], clinica: "Vida", hoje: "2026-12-17" };
+  it("o código vai sozinho na última linha, também no link do WhatsApp; sem Pix a mensagem não muda", () => {
+    const d = devidoDaConta({ ...base, pix: "000201ABC" })!;
+    expect(d.mensagem.split("\n").slice(-2)).toEqual(["Pix copia e cola:", "000201ABC"]);
+    expect(d.whatsapp).toContain(encodeURIComponent("\n000201ABC"));
+    expect(devidoDaConta({ ...base, pix: null })!.mensagem).not.toMatch(/Pix|\n/);
+    expect(emailCobranca({ passo: 1, descricao: "x", mensagem: d.mensagem, clinica: "Vida", contato: null }).html).toContain("<br>Pix copia e cola:<br>000201ABC</p>");
   });
 });
 

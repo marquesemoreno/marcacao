@@ -10,22 +10,26 @@ const m = vi.hoisted(() => ({
     finContraparte: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     finPlanoConta: { findFirst: vi.fn() },
     finCentroCusto: { findFirst: vi.fn() },
+    finEntidade: { findUniqueOrThrow: vi.fn(), update: vi.fn() },
+    user: { findUnique: vi.fn() },
   },
   planoDe: vi.fn(),
   resolveFinEntidade: vi.fn(),
   recordAudit: vi.fn(),
+  consumeSecondFactor: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: m.prisma }));
 vi.mock("@/lib/audit-server", () => ({ recordAudit: m.recordAudit }));
+vi.mock("@/lib/second-factor", () => ({ consumeSecondFactor: m.consumeSecondFactor }));
 vi.mock("@/lib/token-crypto", () => ({ encryptToken: vi.fn() }));
 vi.mock("@/lib/fin/fin-access", () => ({ resolveFinEntidade: m.resolveFinEntidade }));
 vi.mock("@/lib/fin/trava-gestao", () => ({ podeCadastrar: vi.fn() }));
 vi.mock("@/lib/fin/plano-entidade", () => ({ planoDe: m.planoDe }));
 
-import { saveContaBancaria, saveContraparte, setContaAtiva } from "./fin-cadastros";
+import { saveChavePix, saveContaBancaria, saveContraparte, setContaAtiva } from "./fin-cadastros";
 
 const CTX = { entidadeId: "ent-1", userId: "u1", clinicId: "clinic-1", escritorioId: null, viaBpo: false, papel: "GESTOR" as const };
 /** findFirst de verdade sobre a lista: cada chave do where tem de bater (tipo aceita { not }). */
@@ -149,5 +153,48 @@ describe("saveContraparte · sócio, funcionário e padrões (1f)", () => {
     m.prisma.finCentroCusto.findFirst.mockResolvedValueOnce(null);
     expect(await saveContraparte({ ...CP, contaPadraoId: null, centroPadraoId: "dele" })).toEqual({ ok: false, error: "Centro padrão: escolha um centro de custo ativo desta empresa." });
     expect(m.prisma.finContraparte.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("saveChavePix", () => {
+  const PIX = { chave: "11.222.333/0001-81", nome: " Clínica Vida " };
+  const USER = { id: "u1", totpSecret: "s", totpEnabledAt: new Date(), totpLastStep: null, totpRecoveryCodes: [] };
+  beforeEach(() => {
+    m.consumeSecondFactor.mockReset().mockResolvedValue("TOTP");
+    m.prisma.user.findUnique.mockResolvedValue(USER);
+    m.prisma.finEntidade.findUniqueOrThrow.mockResolvedValue({ pixChave: "antiga@x.com", pixNome: null });
+    m.prisma.finEntidade.update.mockResolvedValue({});
+  });
+
+  it("com o código do app, grava a chave normalizada na empresa certa e registra quem trocou", async () => {
+    expect(await saveChavePix(PIX, "123 456", "ent-1")).toEqual({ ok: true });
+    expect(m.resolveFinEntidade).toHaveBeenCalledWith("ent-1", "fin.lancar");
+    expect(m.consumeSecondFactor).toHaveBeenCalledWith(USER, "123456");
+    const depois = { pixChave: "11222333000181", pixNome: "Clínica Vida" };
+    expect(m.prisma.finEntidade.update).toHaveBeenCalledWith({ where: { id: "ent-1" }, data: depois });
+    expect(m.recordAudit.mock.lastCall![0]).toMatchObject({ userId: "u1", action: "fin.pix.update", entityId: "ent-1", before: { pixChave: "antiga@x.com" }, after: depois });
+  });
+
+  it("chave vazia remove; também pede o código", async () => {
+    expect(await saveChavePix({ chave: " ", nome: "x" }, undefined)).toMatchObject({ ok: false, precisa2fa: true });
+    expect(await saveChavePix({ chave: " ", nome: "x" }, "123456")).toEqual({ ok: true });
+    expect(m.prisma.finEntidade.update.mock.calls).toEqual([[{ where: { id: "ent-1" }, data: { pixChave: null, pixNome: null } }]]);
+  });
+
+  it("sem código, código errado ou verificação desligada: não grava", async () => {
+    expect(await saveChavePix(PIX)).toMatchObject({ ok: false, precisa2fa: true });
+    m.consumeSecondFactor.mockResolvedValueOnce(null);
+    expect(await saveChavePix(PIX, "000000")).toMatchObject({ ok: false, error: "Código de verificação inválido." });
+    m.prisma.user.findUnique.mockResolvedValueOnce({ ...USER, totpEnabledAt: null });
+    expect(await saveChavePix(PIX, "123456")).toMatchObject({ ok: false, error: expect.stringContaining("Minha conta") });
+    expect(m.prisma.finEntidade.update).not.toHaveBeenCalled();
+  });
+
+  it("CPF e quem não cobra são recusados antes de gastar o código", async () => {
+    expect(await saveChavePix({ chave: "529.982.247-25", nome: "" }, "123456")).toMatchObject({ ok: false, error: expect.stringContaining("CPF") });
+    m.resolveFinEntidade.mockResolvedValueOnce({ ...CTX, escritorioId: "x1" });
+    expect(await saveChavePix(PIX, "123456")).toEqual({ ok: false, error: "A cobrança desta empresa é feita pelo escritório." });
+    expect(m.consumeSecondFactor).not.toHaveBeenCalled();
+    expect(m.prisma.finEntidade.update).not.toHaveBeenCalled();
   });
 });

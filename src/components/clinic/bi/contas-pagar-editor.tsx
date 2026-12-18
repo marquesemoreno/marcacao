@@ -352,6 +352,7 @@ function LinhaTitulo({
     });
   const ultimaEstornavel = [...t.baixas].reverse().find((b) => !b.conciliado);
   const devido = t.cobranca?.devido;
+  const pix = t.cobranca?.pix;
   const cobradas = t.cobranca?.feitas.filter((f) => f.canal !== "PULADO").sort((a, b) => a.em.localeCompare(b.em)) ?? [];
   const cobrarPasso = (canal: "WHATSAPP" | "EMAIL" | "PULADO") =>
     start(async () => {
@@ -433,6 +434,11 @@ function LinhaTitulo({
         {t.podeEstornar && ultimaEstornavel && (
           <button type="button" className={`${link} ml-3 text-rose-700 dark:text-rose-400`} disabled={pending} onClick={() => estornar(ultimaEstornavel.id)}>
             {receber ? "Estornar recebimento" : "Estornar pagamento"}
+          </button>
+        )}
+        {podeCobrar && pix && (
+          <button type="button" className={`${link} ml-3`} onClick={() => navigator.clipboard.writeText(pix).then(() => toast.success(`Pix de ${formatBRL(t.faltaCentavos)} copiado.`), () => toast.error("O navegador não deixou copiar."))}>
+            Copiar Pix
           </button>
         )}
         {devido && podeCobrar && devido.whatsapp && (

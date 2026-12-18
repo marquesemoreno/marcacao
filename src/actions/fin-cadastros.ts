@@ -7,6 +7,9 @@ import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import { recordAudit } from "@/lib/audit-server";
 import { encryptToken } from "@/lib/token-crypto";
 import { podeCadastrar } from "@/lib/fin/trava-gestao";
+import { NAO_COBRA, podeCobrar } from "@/lib/fin/cobranca";
+import { lerChavePix } from "@/lib/fin/pix";
+import { consumeSecondFactor } from "@/lib/second-factor";
 import {
   arvoreCentros,
   erroCentro,
@@ -61,6 +64,8 @@ export async function getCadastros(entidadeId?: string) {
           nome: true,
           documento: true,
           regimeTributario: true,
+          pixChave: true,
+          pixNome: true,
           grupo: { select: { id: true, nome: true } },
           filiais: { where: { ativo: true }, select: { id: true, nome: true, documento: true }, orderBy: { nome: "asc" } },
         },
@@ -104,6 +109,7 @@ export async function getCadastros(entidadeId?: string) {
       ok: true as const,
       viaBpo: ctx.viaBpo,
       podeEditarRegime: await podeCadastrar(ctx),
+      podeEditarPix: podeCobrar(ctx),
       entidade,
       centros: arvore.map((n) => ({ ...n, documento: centros.find((c) => c.id === n.id)?.documento ?? null })),
       contas: contas.map((c) => ({
@@ -145,6 +151,30 @@ export async function saveRegimeTributario(valor: string | null, entidadeId?: st
   const antes = await prisma.finEntidade.findUniqueOrThrow({ where: { id: ctx.entidadeId }, select: { regimeTributario: true } });
   await prisma.finEntidade.update({ where: { id: ctx.entidadeId }, data: { regimeTributario: r.regime } });
   await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.regime.update", entity: "FinEntidade", entityId: ctx.entidadeId, before: antes, after: { regimeTributario: r.regime } }).catch(() => {});
+  revalidar();
+  return { ok: true };
+}
+
+// ───────────── Chave Pix ─────────────
+
+/** Para onde vai o dinheiro das cobranças: só quem cobra troca, com o código do app de verificação,
+ * e a troca fica na auditoria. Chave vazia remove. */
+export async function saveChavePix(input: { chave: string; nome: string }, codigo2fa?: string, entidadeId?: string): Promise<{ ok: true } | { ok: false; error: string; precisa2fa?: boolean }> {
+  const ctx = await resolveFinEntidade(entidadeId, "fin.lancar");
+  if (!podeCobrar(ctx)) return { ok: false, error: NAO_COBRA };
+  const texto = limpar(input.chave, 200);
+  const lida = texto ? lerChavePix(texto) : null;
+  if (lida && !lida.ok) return lida;
+
+  const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { id: true, totpSecret: true, totpEnabledAt: true, totpLastStep: true, totpRecoveryCodes: true } });
+  if (!user?.totpEnabledAt || !user.totpSecret) return { ok: false, error: "Trocar a chave Pix pede a verificação em duas etapas: ative em Minha conta." };
+  if (!codigo2fa) return { ok: false, error: "Digite o código do app de verificação.", precisa2fa: true };
+  if (!(await consumeSecondFactor(user, codigo2fa.replace(/\s/g, "")))) return { ok: false, error: "Código de verificação inválido.", precisa2fa: true };
+
+  const depois = { pixChave: lida?.chave ?? null, pixNome: lida ? opcional(input.nome, 25) : null };
+  const antes = await prisma.finEntidade.findUniqueOrThrow({ where: { id: ctx.entidadeId }, select: { pixChave: true, pixNome: true } });
+  await prisma.finEntidade.update({ where: { id: ctx.entidadeId }, data: depois });
+  await recordAudit({ clinicId: ctx.clinicId, userId: ctx.userId, action: "fin.pix.update", entity: "FinEntidade", entityId: ctx.entidadeId, before: antes, after: depois }).catch(() => {});
   revalidar();
   return { ok: true };
 }

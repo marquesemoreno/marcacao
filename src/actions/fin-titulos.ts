@@ -9,6 +9,7 @@ import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import type { FinPermission } from "@/lib/fin/fin-permissions";
 import { recordAudit } from "@/lib/audit-server";
 import { consumeSecondFactor } from "@/lib/second-factor";
+import { pixDaConta, recebedorPix, type RecebedorPix } from "@/lib/fin/pix";
 import { arvoreCentros, ehFormaPagamento, padraoDoContato, ROTULO_TIPO_CONTRAPARTE, type TipoCentro, type TipoContraparte } from "@/lib/fin/cadastros";
 import { grade, type LinhaRateio } from "@/lib/fin/rateio";
 import { lerBoleto } from "@/lib/fin/boleto";
@@ -179,7 +180,7 @@ export async function getContasPagar(entidadeId?: string, natureza: "PAGAR" | "R
           editavel: (receber ? etapa === "APROVADO" && !recebeu : etapa === "RASCUNHO" || etapa === "REJEITADO") && (ctx.papel === "SOCIO" || ctx.papel === "ANALISTA" || (ctx.papel === "GESTOR" && semEscritorio)),
           precisa2fa: precisa2fa(valor, alcada),
           ...pagamento,
-          cobranca: cobrancas && cobrancaDoTitulo(t, etapa, pagamento.faltaCentavos, cobrancas.porTitulo.get(t.id) ?? [], cobrancas.clinica, hoje),
+          cobranca: cobrancas && cobrancaDoTitulo(t, etapa, pagamento.faltaCentavos, cobrancas.porTitulo.get(t.id) ?? [], cobrancas, hoje),
         };
       }),
     };
@@ -194,11 +195,11 @@ async function cobrancasDe(entidadeId: string, tituloIds: string[]) {
   try {
     const [feitas, ent] = await Promise.all([
       prisma.finCobranca.findMany({ where: { entidadeId, tituloId: { in: tituloIds } }, select: { tituloId: true, passo: true, canal: true, feitoEm: true } }),
-      prisma.finEntidade.findUnique({ where: { id: entidadeId }, select: { nome: true } }),
+      prisma.finEntidade.findUnique({ where: { id: entidadeId }, select: { nome: true, pixChave: true, pixNome: true, clinic: { select: { city: true } } } }),
     ]);
     const porTitulo = new Map<string, { passo: number; canal: string; em: string }[]>();
     for (const f of feitas) porTitulo.set(f.tituloId, [...(porTitulo.get(f.tituloId) ?? []), { passo: f.passo, canal: f.canal, em: ymd(f.feitoEm) }]);
-    return { porTitulo, clinica: ent?.nome ?? "clínica" };
+    return { porTitulo, clinica: ent?.nome ?? "clínica", recebedor: recebedorPix(ent) };
   } catch (e) {
     if (isMissingTable(e)) return null;
     throw e;
@@ -206,16 +207,17 @@ async function cobrancasDe(entidadeId: string, tituloIds: string[]) {
 }
 
 function cobrancaDoTitulo(
-  t: { descricao: string; contraparte: { telefone: string | null; email: string | null } | null; parcelas: { vencimento: Date }[] },
+  t: { id: string; descricao: string; contraparte: { telefone: string | null; email: string | null } | null; parcelas: { vencimento: Date }[] },
   etapa: EtapaPagar,
   faltaCentavos: number,
   feitas: { passo: number; canal: string; em: string }[],
-  clinica: string,
+  { clinica, recebedor }: { clinica: string; recebedor: RecebedorPix | null },
   hoje: string
 ) {
   const vencimento = t.parcelas[0] ? ymd(t.parcelas[0].vencimento) : null;
   const c = t.contraparte;
-  return { feitas, devido: devidoDaConta({ etapa, faltaCentavos, vencimento, descricao: t.descricao, telefone: c?.telefone ?? null, email: c?.email ?? null, feitos: feitas.map((f) => f.passo), clinica, hoje }) };
+  const pix = pixDaConta({ etapa, faltaCentavos, tituloId: t.id, recebedor });
+  return { feitas, pix, devido: devidoDaConta({ etapa, faltaCentavos, vencimento, descricao: t.descricao, telefone: c?.telefone ?? null, email: c?.email ?? null, feitos: feitas.map((f) => f.passo), clinica, hoje, pix }) };
 }
 
 type LinhaModelo = { contaId: string; centroCustoId: string | null; bp: number | null; valor: number | null };

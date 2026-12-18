@@ -97,6 +97,14 @@ describe("cobrarPorEmail (fatia 2)", () => {
     expect(m.enviar.mock.calls[0][0].text).toContain("Clínica Vida · (71) 99999-0000");
   });
 
+  it("com chave Pix, o e-mail leva o código do que falta, sem o nome da conta", async () => {
+    m.prisma.finTitulo.findFirst.mockResolvedValue({ ...CONTA, entidade: { ...CONTA.entidade, pixChave: "financeiro@vida.com", pixNome: null, clinic: { ...CONTA.entidade.clinic, city: "Salvador" } } });
+    await cobrarPorEmail("t1");
+    const pix = /Pix copia e cola:\n(\S.*)\n/.exec(m.enviar.mock.calls[0][0].text)![1];
+    expect(pix).toContain("540510.005802BR5912Clinica Vida6008Salvador62060502t1");
+    expect(pix).not.toMatch(/aluguel/i);
+  });
+
   it("clínica sem WhatsApp assina com o telefone", async () => {
     m.prisma.finTitulo.findFirst.mockResolvedValue({ ...CONTA, entidade: { nome: "Clínica Vida", clinic: { whatsapp: null, phone: "(71) 3333-1234" } } });
     await cobrarPorEmail("t1");
