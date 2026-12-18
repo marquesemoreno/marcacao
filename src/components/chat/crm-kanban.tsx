@@ -151,7 +151,7 @@ export const CRMKanban: React.FC<CRMKanbanProps> = ({
   const [openCardId, setOpenCardId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<KanbanStage | null>(null);
   const [finishing, setFinishing] = useState<Contact | null>(null);
-  const [stagePrompt, setStagePrompt] = useState<{ conversationId: string; stage: StageMessageStage; patientName: string } | null>(null);
+  const [stagePrompt, setStagePrompt] = useState<{ conversationId: string; stage: StageMessageStage; patientName: string; value?: number } | null>(null);
   const draggingRef = useRef<string | null>(null);
   const now = useMemo(() => new Date(), [contacts]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -176,7 +176,7 @@ export const CRMKanban: React.FC<CRMKanbanProps> = ({
     if (!withUndo) return;
     // Etapas em que a clínica pode ter uma mensagem sugerida (só aparece se houver modelo cadastrado).
     if (target === "orcamento" || target === "agendado") {
-      setStagePrompt({ conversationId: contactId, stage: target, patientName: displayName(current) });
+      setStagePrompt({ conversationId: contactId, stage: target, patientName: displayName(current), value: current.estimatedValueNumber });
     }
     toast.success(`${displayName(current)} → ${STAGE_TITLE[target]}`, {
       action: {

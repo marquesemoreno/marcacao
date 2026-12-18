@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getStageMessageDraft, listStageMessages, saveStageMessage } from "@/actions/stage-messages";
 import { sendMessage } from "@/actions/inbox";
+import { BudgetPixButton } from "@/components/chat/budget-pix-button";
 import { CANNED_VARIABLES } from "@/lib/canned-variables";
 import { STAGE_MESSAGE_MAX_LENGTH, STAGE_MESSAGE_STAGES, type StageMessageStage } from "@/lib/stage-messages";
 
@@ -20,7 +21,7 @@ export function StageMessagePrompt({
   target,
   onClose,
 }: {
-  target: { conversationId: string; stage: StageMessageStage; patientName: string } | null;
+  target: { conversationId: string; stage: StageMessageStage; patientName: string; value?: number } | null;
   onClose: () => void;
 }) {
   const [text, setText] = useState<string | null>(null);
@@ -77,7 +78,16 @@ export function StageMessagePrompt({
               Falta preencher: {unresolved.map((k) => `{{${k}}}`).join(", ")}. Troque pelo valor antes de enviar.
             </p>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            {target?.stage === "orcamento" && (
+              <BudgetPixButton
+                key={target.conversationId}
+                conversationId={target.conversationId}
+                value={target.value ?? null}
+                disabled={sending}
+                onInsert={(apply) => setText((t) => apply(t ?? ""))}
+              />
+            )}
             <button type="button" disabled={sending} onClick={onClose} className="h-9 rounded-lg px-4 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
               Agora não
             </button>

@@ -10,6 +10,7 @@ import {
   skipBudgetFollowup,
   type BudgetFollowupItem,
 } from "@/actions/budget-followup";
+import { BudgetPixButton } from "./budget-pix-button";
 
 const STEP_LABEL = ["", "1ª cobrança", "2ª cobrança", "Última cobrança"];
 
@@ -105,7 +106,13 @@ export function BudgetFollowupPanel({ onOpenChat }: { onOpenChat: (conversationI
                   rows={2}
                   className="mt-2 w-full resize-y rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50"
                 />
-                <div className="mt-2 flex items-center justify-end gap-2">
+                <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                  <BudgetPixButton
+                    conversationId={id}
+                    value={item.value}
+                    disabled={disabled}
+                    onInsert={(apply) => setDrafts((d) => ({ ...d, [id]: apply(d[id] ?? item.message) }))}
+                  />
                   <button
                     type="button"
                     disabled={disabled}

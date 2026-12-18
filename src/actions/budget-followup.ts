@@ -8,6 +8,8 @@ import { sendMessage } from "@/actions/inbox";
 import { computeBudgetConversion, type BudgetConversion, type BudgetRow } from "@/lib/budget-conversion";
 import { periodWindow, type PeriodKey } from "@/lib/report-period";
 import { requireClinicPermission } from "@/lib/session";
+import { codigoPix, recebedorPix } from "@/lib/fin/pix";
+import { isPixValue } from "@/lib/budget-pix";
 
 const FOLLOWUP_ACTION = "budget.followup";
 
@@ -115,6 +117,25 @@ export async function listBudgetFollowups(): Promise<{ due: BudgetFollowupItem[]
   }
   due.sort((a, b) => (b.value ?? 0) - (a.value ?? 0) || b.daysSince - a.daysSince);
   return { due, waiting: conversations.length - due.length };
+}
+
+/** Pix copia e cola do orçamento: chave da clínica do login (só a gestão troca, no Financeiro) e o
+ * id da conversa como identificador. Só gera o código; não sabe se foi pago. */
+export async function createBudgetPix(
+  conversationId: string,
+  centavos: number,
+): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+  const { clinicId } = await requireClinicSession();
+  if (!isPixValue(centavos)) return { ok: false, error: "Valor do Pix inválido." };
+  const conv = await prisma.conversation.findFirst({ where: { id: conversationId, clinicId }, select: { id: true } });
+  if (!conv) return { ok: false, error: "Conversa não encontrada." };
+  const ent = await prisma.finEntidade.findUnique({
+    where: { clinicId },
+    select: { nome: true, pixChave: true, pixNome: true, clinic: { select: { city: true } } },
+  });
+  const recebedor = recebedorPix(ent);
+  if (!recebedor) return { ok: false, error: "A clínica ainda não tem chave Pix. A gestão cadastra em Financeiro › Cadastros." };
+  return { ok: true, code: codigoPix({ ...recebedor, centavos, txid: conv.id }) };
 }
 
 /** Envia a cobrança revisada pela recepção e registra a etapa. */
