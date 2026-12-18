@@ -32,6 +32,7 @@ async function clinicAdProfile(clinicId: string): Promise<ClinicAdProfile> {
       neighborhood: true,
       technicalDirectorName: true,
       technicalDirectorCrm: true,
+      aiAttendantConfig: { select: { bannedTerms: true } },
       clinicProcedures: { select: { procedure: { select: { name: true, specialty: { select: { name: true } } } } }, take: 200 },
     },
   });
@@ -45,6 +46,7 @@ async function clinicAdProfile(clinicId: string): Promise<ClinicAdProfile> {
     technicalDirector: clinic.technicalDirectorName
       ? `${clinic.technicalDirectorName}${clinic.technicalDirectorCrm ? ` — ${clinic.technicalDirectorCrm}` : ""}`
       : null,
+    bannedTerms: clinic.aiAttendantConfig?.bannedTerms ?? [],
   };
 }
 
@@ -72,7 +74,7 @@ export async function generateMarketing(kind: AdKind, briefing: AdBriefing): Pro
     if (kind === "relatorio") return { ok: true, kind, text: content.trim() };
     const parsed = JSON.parse(content) as unknown;
     if (kind === "meta") return { ok: true, kind, campaign: parseMetaAds(parsed, profile) };
-    const campaign = parseGoogleAds(parsed);
+    const campaign = parseGoogleAds(parsed, profile.bannedTerms);
     const csv = googleAdsCsv(`${profile.name} — ${briefing.service}`.slice(0, 80), campaign, {
       finalUrl: briefing.landingUrl,
       dailyBudget: briefing.dailyBudget,

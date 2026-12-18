@@ -6,6 +6,7 @@ import { privacyForConversation } from "@/lib/ai-privacy-context";
 import { prisma } from "@/lib/prisma";
 import { buildClinicKnowledgeContext } from "@/lib/clinic-knowledge";
 import { checkClinicalClaim } from "@/lib/clinical-claim-guard";
+import { findBannedTerms } from "@/lib/banned-terms";
 
 const DEFAULT_INSTRUCTIONS =
   "Responda dúvidas gerais sobre agendamento, horários e procedimentos com cordialidade e objetividade.";
@@ -40,7 +41,7 @@ export async function generateReplySuggestions(
       take: 20,
       select: { direction: true, content: true },
     }),
-    prisma.aiAttendantConfig.findUnique({ where: { clinicId }, select: { instructions: true } }),
+    prisma.aiAttendantConfig.findUnique({ where: { clinicId }, select: { instructions: true, bannedTerms: true } }),
     buildClinicKnowledgeContext(clinicId),
   ]);
   const messages = recentMessages.reverse();
@@ -48,13 +49,14 @@ export async function generateReplySuggestions(
   if (messages.length === 0) return [];
 
   const instructions = config?.instructions?.trim() || DEFAULT_INSTRUCTIONS;
+  const bannedTerms = config?.bannedTerms ?? [];
   const systemPrompt = `Você é um Copilot que ajuda um atendente humano da clínica ${clinicName} a responder pacientes pelo WhatsApp. Você NUNCA fala direto com o paciente — só sugere rascunhos pro atendente revisar, editar se quiser, e decidir se envia.
 
 Regras obrigatórias:
 - Nunca dê diagnóstico médico, interpretação de exame, laudo ou prescrição.
 - Nunca invente preço, procedimento, convênio, horário ou preparo de exame — use ESTRITAMENTE a "Base de conhecimento da clínica" abaixo (quando existir); se não estiver lá, sugira dizer que um atendente vai confirmar.
 - Seja objetivo e cordial (2-4 frases por sugestão).
-- As sugestões devem ser genuinamente diferentes entre si (tom ou abordagem diferente), não variações triviais da mesma frase.
+- As sugestões devem ser genuinamente diferentes entre si (tom ou abordagem diferente), não variações triviais da mesma frase.${bannedTerms.length ? `\n- Nunca use estas palavras, que a clínica não usa: ${bannedTerms.join(", ")}.` : ""}
 
 Instruções específicas desta clínica:
 ${instructions}${knowledgeContext ? `\n\nBase de conhecimento da clínica (fonte da verdade — não invente nada fora daqui):\n${knowledgeContext}` : ""}${
@@ -91,6 +93,8 @@ Responda em JSON, exatamente neste formato: {"suggestions": ["sugestão 1", "sug
       // Trava clínica (clinical-claim-guard.ts): não sugere à recepção texto com
       // diagnóstico, remédio/dose, promessa, gravidade ou leitura de exame.
       .filter((s: string) => !checkClinicalClaim(s).blocked)
+      // Nem com palavra que a clínica não usa (banned-terms.ts).
+      .filter((s: string) => !findBannedTerms(s, bannedTerms).length)
       .slice(0, 3);
   } catch (error) {
     console.error("Falha ao gerar sugestões do copilot:", errorSummary(error));

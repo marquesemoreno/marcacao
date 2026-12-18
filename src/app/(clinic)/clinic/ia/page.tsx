@@ -6,6 +6,8 @@ import { UrgencyTagToggle } from "@/components/clinic/urgency-tag-toggle";
 import { AfterHoursBookingToggle } from "@/components/clinic/after-hours-booking-toggle";
 import { ClosingMessageSetting } from "@/components/clinic/closing-message-setting";
 import { getClosingMessageSetting } from "@/actions/closing-message";
+import { BannedTermsSetting } from "@/components/clinic/banned-terms-setting";
+import { getBannedTermsSetting } from "@/actions/banned-terms";
 import { WelcomeSettings } from "@/components/clinic/welcome-settings";
 import { getWelcomeSettings } from "@/actions/welcome-message";
 import { InsuranceSettings } from "@/components/clinic/insurance-settings";
@@ -49,7 +51,7 @@ export default async function AiActionsPage({ searchParams }: { searchParams: Pr
   const days = [7, 30, 90].includes(Number(params.days)) ? Number(params.days) : 30;
   const group = params.grupo === "decisao" || params.grupo === "atendimento" ? params.grupo : undefined;
   const query = params.q?.trim() || undefined;
-  const [rows, quality, scribe, urgency, afterHours, closing, welcome, insurance, memoria, uso] = await Promise.all([
+  const [rows, quality, scribe, urgency, afterHours, closing, welcome, insurance, memoria, uso, banned] = await Promise.all([
     listAiActions(days, { group, query }),
     getAiQuality(days),
     getScribeSetting(),
@@ -60,6 +62,7 @@ export default async function AiActionsPage({ searchParams }: { searchParams: Pr
     getInsuranceSettings(),
     getMemoriaInterna(),
     getUsoIaClinica(),
+    getBannedTermsSetting(),
   ]);
 
   const href = (over: { days?: number; grupo?: string }) => {
@@ -90,6 +93,7 @@ export default async function AiActionsPage({ searchParams }: { searchParams: Pr
         <WelcomeSettings {...welcome} />
         <InsuranceSettings {...insurance} />
         <ClosingMessageSetting enabled={closing.enabled} text={closing.text} canEdit={closing.canEdit} />
+        <BannedTermsSetting terms={banned.terms} canEdit={banned.canEdit} />
         <UrgencyTagToggle enabled={urgency.enabled} canToggle={urgency.canToggle} />
         <ScribeToggle {...scribe} />
         <MemoriaInterna dados={memoria} />

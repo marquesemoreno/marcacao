@@ -192,7 +192,7 @@ describe("POST /api/webhooks/whatsapp (Evolution)", () => {
       prismaMock.conversation.update.mockResolvedValue({});
       prismaMock.clinic.findUnique.mockResolvedValue({ tradeName: "Clínica" });
       sendMock.mockResolvedValue({ success: true });
-      aiMock.getAiAttendantConfig.mockResolvedValue({ active: true, instructions: "", assistantName: null });
+      aiMock.getAiAttendantConfig.mockResolvedValue({ active: true, instructions: "", assistantName: null, bannedTerms: ["barato"] });
       aiMock.generateAiReply.mockResolvedValue({ text: "Olá, posso ajudar." });
     });
 
@@ -212,7 +212,7 @@ describe("POST /api/webhooks/whatsapp (Evolution)", () => {
       await POST(evolutionRequest(upsertBody));
       expect(aiMock.generateAiReply).not.toHaveBeenCalled();
       await runAfter();
-      expect(aiMock.generateAiReply).toHaveBeenCalledWith("conv1", "Clínica", "", "clinic1");
+      expect(aiMock.generateAiReply).toHaveBeenCalledWith("conv1", "Clínica", "", "clinic1", ["barato"]);
       expect(sendMock).toHaveBeenCalledWith("5577988887777", "Olá, posso ajudar.", "ai_attendant.replied", "clinic1");
     });
 
@@ -231,6 +231,18 @@ describe("POST /api/webhooks/whatsapp (Evolution)", () => {
       await POST(evolutionRequest(upsertBody));
       await runAfter();
       expect(aiMock.generateAiReply).not.toHaveBeenCalled();
+    });
+
+    it("resposta barrada pela lista da clínica: não envia o texto e passa para a equipe", async () => {
+      latestInbound("KEY1");
+      prismaMock.conversation.findUnique.mockResolvedValue({ aiEnabled: true });
+      aiMock.generateAiReply.mockResolvedValue({ text: null, firstBlock: null, finalBlock: null, bannedRewritten: true, bannedBlock: true });
+      await POST(evolutionRequest(upsertBody));
+      await runAfter();
+      expect(sendMock).toHaveBeenCalledWith("5577988887777", expect.any(String), "ai_attendant.failed_escalated", "clinic1");
+      expect(prismaMock.aiInteractionLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ escalated: true, escalationReason: "Resposta da IA barrada: termo que a clínica não usa" }),
+      });
     });
 
     it("pedido de humano escala na hora, sem esperar", async () => {

@@ -1,4 +1,5 @@
 import { checkClinicalClaim, CLINICAL_CLAIM_LABELS } from "@/lib/clinical-claim-guard";
+import { findBannedTerms } from "@/lib/banned-terms";
 
 /**
  * Assistente de Marketing da clínica (dez/2026). Ideia adaptada das skills de Google Ads e de
@@ -24,6 +25,8 @@ export type ClinicAdProfile = {
   specialties: string[];
   /** "Dr. Nome — CRM-UF 123" ou null quando a clínica não cadastrou. */
   technicalDirector: string | null;
+  /** Termos que a clínica não quer (AiAttendantConfig.bannedTerms, banned-terms.ts). */
+  bannedTerms?: string[];
 };
 
 export type AdBriefing = {
@@ -73,13 +76,14 @@ const AD_RULES: { label: string; pattern: RegExp }[] = [
 ];
 
 /** Motivos pelos quais o texto não deve ir para um anúncio médico (vazio = pode). */
-export function checkMedicalAdText(text: string): string[] {
+export function checkMedicalAdText(text: string, bannedTerms: readonly string[] = []): string[] {
   const t = normalize(text);
   const reasons = AD_RULES.filter((r) => r.pattern.test(t)).map((r) => r.label);
   const letters = text.replace(/[^A-Za-zÀ-ÿ]/g, "");
   if (letters.length >= 8 && letters === letters.toUpperCase()) reasons.push("texto em caixa alta");
   const clinical = checkClinicalClaim(text);
   if (clinical.blocked) reasons.push(CLINICAL_CLAIM_LABELS[clinical.reason]);
+  for (const term of findBannedTerms(text, bannedTerms)) reasons.push(`termo que a clínica não usa: ${term}`);
   return [...new Set(reasons)];
 }
 
@@ -172,14 +176,14 @@ const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const uniq = (xs: string[]) => [...new Set(xs.map((x) => x.toLowerCase()))].map((k) => xs.find((x) => x.toLowerCase() === k)!);
 
 /** Mantém só os textos dentro do limite e sem problema de publicidade médica. */
-function keepValid(texts: string[], max: number, what: string, warnings: string[]): string[] {
+function keepValid(texts: string[], max: number, what: string, warnings: string[], bannedTerms: readonly string[]): string[] {
   const out: string[] = [];
   for (const t of uniq(texts)) {
     if (t.length > max) {
       warnings.push(`${what} acima de ${max} caracteres removido: "${t}"`);
       continue;
     }
-    const reasons = checkMedicalAdText(t);
+    const reasons = checkMedicalAdText(t, bannedTerms);
     if (reasons.length) {
       warnings.push(`${what} removido (${reasons.join(", ")}): "${t}"`);
       continue;
@@ -189,7 +193,7 @@ function keepValid(texts: string[], max: number, what: string, warnings: string[
   return out;
 }
 
-export function parseGoogleAds(raw: unknown): GoogleCampaign {
+export function parseGoogleAds(raw: unknown, bannedTerms: readonly string[] = []): GoogleCampaign {
   const o = asObj(raw);
   const warnings: string[] = [];
   const adGroups = (Array.isArray(o.adGroups) ? o.adGroups : [])
@@ -197,8 +201,8 @@ export function parseGoogleAds(raw: unknown): GoogleCampaign {
     .map((g) => ({
       name: str(g.name) || "Grupo",
       keywords: uniq(asStrings(g.keywords).map((k) => k.toLowerCase())),
-      headlines: keepValid(asStrings(g.headlines), GOOGLE_HEADLINE_MAX, "Título", warnings).slice(0, 15),
-      descriptions: keepValid(asStrings(g.descriptions), GOOGLE_DESCRIPTION_MAX, "Descrição", warnings).slice(0, 4),
+      headlines: keepValid(asStrings(g.headlines), GOOGLE_HEADLINE_MAX, "Título", warnings, bannedTerms).slice(0, 15),
+      descriptions: keepValid(asStrings(g.descriptions), GOOGLE_DESCRIPTION_MAX, "Descrição", warnings, bannedTerms).slice(0, 4),
     }))
     .filter((g) => g.keywords.length > 0);
   for (const g of adGroups) {
@@ -208,7 +212,7 @@ export function parseGoogleAds(raw: unknown): GoogleCampaign {
   const sitelinks = (Array.isArray(o.sitelinks) ? o.sitelinks : [])
     .map((s) => asObj(s))
     .map((s) => ({ text: str(s.text), description: str(s.description) }))
-    .filter((s) => s.text && s.text.length <= GOOGLE_SITELINK_MAX && checkMedicalAdText(`${s.text} ${s.description}`).length === 0);
+    .filter((s) => s.text && s.text.length <= GOOGLE_SITELINK_MAX && checkMedicalAdText(`${s.text} ${s.description}`, bannedTerms).length === 0);
   return { adGroups, negativeKeywords: uniq(asStrings(o.negativeKeywords).map((k) => k.toLowerCase())), sitelinks, warnings };
 }
 
@@ -223,7 +227,7 @@ export function parseMetaAds(raw: unknown, profile: ClinicAdProfile): MetaCampai
   for (const v of (Array.isArray(o.variations) ? o.variations : []).map((x) => asObj(x))) {
     const variation = { primaryText: str(v.primaryText), headline: str(v.headline), description: str(v.description), cta: str(v.cta) || "Enviar mensagem" };
     if (!variation.primaryText || !variation.headline) continue;
-    const reasons = checkMedicalAdText(`${variation.primaryText}\n${variation.headline}\n${variation.description}`);
+    const reasons = checkMedicalAdText(`${variation.primaryText}\n${variation.headline}\n${variation.description}`, profile.bannedTerms);
     if (reasons.length) {
       warnings.push(`Variação "${variation.headline}" removida (${reasons.join(", ")}).`);
       continue;

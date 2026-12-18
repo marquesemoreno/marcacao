@@ -1283,7 +1283,7 @@ async function processWhatsappWebhook(body: Prisma.InputJsonValue, forcedClinicI
                 prisma.conversation.findUnique({ where: { id: conversation.id }, select: { aiEnabled: true } }),
               ]);
               if (!shouldAiReplyAfterWait({ keyId, latestKeyId: latest?.whatsappKeyId, aiEnabled: !!current?.aiEnabled })) return;
-              const reply = await generateAiReply(conversation.id, clinicName, aiConfig.instructions, conversation.clinicId);
+              const reply = await generateAiReply(conversation.id, clinicName, aiConfig.instructions, conversation.clinicId, aiConfig.bannedTerms);
               if (reply.text) {
                 const result = await sendWhatsAppMessage(incoming.phone, reply.text, "ai_attendant.replied", resolvedClinicId);
                 await prisma.message.create({
@@ -1292,7 +1292,11 @@ async function processWhatsappWebhook(body: Prisma.InputJsonValue, forcedClinicI
                 await prisma.aiInteractionLog.create({
                   data: { conversationId: conversation.id, userMessage: incoming.text, aiResponse: reply.text },
                 });
-                const rewritten = reply.firstBlock ? ` (reescrita: a 1ª resposta tinha ${CLINICAL_CLAIM_LABELS[reply.firstBlock]})` : "";
+                const rewritten = reply.firstBlock
+                  ? ` (reescrita: a 1ª resposta tinha ${CLINICAL_CLAIM_LABELS[reply.firstBlock]})`
+                  : reply.bannedRewritten
+                    ? " (reescrita: a 1ª resposta tinha termo que a clínica não usa)"
+                    : "";
                 await logAiAction({ clinicId: conversation.clinicId, conversationId: conversation.id, kind: "AI_REPLIED", summary: `${incoming.text}${rewritten}` });
               } else {
                 // Falha ao gerar resposta (sem API key, erro da OpenAI etc) ou resposta barrada
@@ -1300,7 +1304,9 @@ async function processWhatsappWebhook(body: Prisma.InputJsonValue, forcedClinicI
                 // deixar o paciente sem nenhuma resposta.
                 const failReason = reply.finalBlock
                   ? `Resposta da IA barrada: ${CLINICAL_CLAIM_LABELS[reply.finalBlock]}`
-                  : "Falha ao gerar resposta da IA";
+                  : reply.bannedBlock
+                    ? "Resposta da IA barrada: termo que a clínica não usa"
+                    : "Falha ao gerar resposta da IA";
                 await prisma.conversation.update({ where: { id: conversation.id }, data: { aiEnabled: false } });
                 const result = await sendWhatsAppMessage(incoming.phone, AI_HANDOFF_MESSAGE, "ai_attendant.failed_escalated", resolvedClinicId);
                 await prisma.message.create({

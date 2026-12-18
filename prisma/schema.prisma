@@ -441,6 +441,9 @@ model AiAttendantConfig {
   /// apresentação, não um aviso legal seco. Sem isso, cai no texto genérico
   /// "Assistente Virtual da {clínica}".
   assistantName String?  @map("assistant_name")
+  /// Termos que a clínica não quer nos textos da IA ("barato", nome de concorrente) —
+  /// conferidos no código antes de sair (src/lib/banned-terms.ts). Editado em /clinic/ia.
+  bannedTerms   String[] @default([]) @map("banned_terms")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 

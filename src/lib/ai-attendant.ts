@@ -6,7 +6,8 @@ import { privacyForConversation } from "@/lib/ai-privacy-context";
 import { prisma } from "@/lib/prisma";
 import { getAiToolDefinitions, executeAiTool } from "@/lib/ai-tools";
 import { buildClinicKnowledgeContext } from "@/lib/clinic-knowledge";
-import { enforceClinicalGuard, type ClinicalClaimReason } from "@/lib/clinical-claim-guard";
+import { checkClinicalClaim, enforceClinicalGuard, type ClinicalClaimReason } from "@/lib/clinical-claim-guard";
+import { enforceBannedTerms } from "@/lib/banned-terms";
 
 /**
  * Regras fixas de LGPD/compliance que valem pra toda clínica, somadas às instruções
@@ -78,19 +79,24 @@ export type AiReplyResult = {
   firstBlock: ClinicalClaimReason | null;
   /** A reescrita também foi barrada — text é null por causa da trava, não de falha da IA. */
   finalBlock: ClinicalClaimReason | null;
+  /** A resposta tinha termo que a clínica não quer (banned-terms.ts) e foi reescrita. */
+  bannedRewritten: boolean;
+  /** A reescrita ainda tinha o termo (ou falhou): text é null por causa da lista da clínica. */
+  bannedBlock: boolean;
 };
 
 export async function generateAiReply(
   conversationId: string,
   clinicName: string,
   instructions: string,
-  clinicId: string
+  clinicId: string,
+  bannedTerms: readonly string[] = []
 ): Promise<AiReplyResult> {
   const raw = await generateRawAiReply(conversationId, clinicName, instructions, clinicId);
-  if (!raw) return { text: null, firstBlock: null, finalBlock: null };
+  if (!raw) return { text: null, firstBlock: null, finalBlock: null, bannedRewritten: false, bannedBlock: false };
   // Trava de afirmação clínica (CFM): confere o texto antes de sair. A reescrita vai SEM
   // tools, pra não repetir efeito colateral da 1ª rodada (ex.: pré-agendamento).
-  return enforceClinicalGuard(raw.text, async (instruction) => {
+  const rewrite = async (instruction: string) => {
     try {
       const retry = await aiChat(raw.privacy, {
         model: process.env.OPENAI_MODEL || "gpt-4o-mini",
@@ -107,7 +113,10 @@ export async function generateAiReply(
       console.error("Falha ao reescrever resposta barrada pela trava clínica:", errorSummary(error));
       return null;
     }
-  });
+  };
+  const guarded = await enforceClinicalGuard(raw.text, rewrite);
+  // Depois da trava clínica, os termos que a clínica não quer (lista vazia = nada muda).
+  return enforceBannedTerms(guarded, bannedTerms, rewrite, (t) => checkClinicalClaim(t).blocked);
 }
 
 type RawAiReply = {

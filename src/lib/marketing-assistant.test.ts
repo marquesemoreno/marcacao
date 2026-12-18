@@ -126,3 +126,23 @@ describe("googleAdsCsv", () => {
     expect(csv).toContain("https://exemplo.com.br");
   });
 });
+
+describe("termos que a clínica não usa", () => {
+  it("checkMedicalAdText aponta o termo da lista da clínica", () => {
+    expect(checkMedicalAdText("Consulta acessível com urologista", ["acessível"])).toEqual(["termo que a clínica não usa: acessível"]);
+    expect(checkMedicalAdText("Consulta acessível com urologista")).toEqual([]);
+  });
+
+  it("parseGoogleAds e parseMetaAds tiram o texto com termo da lista", () => {
+    const g = parseGoogleAds(
+      { adGroups: [{ name: "g", keywords: ["x"], headlines: ["consulta acessível", "agende hoje"], descriptions: ["agende pelo whatsapp."] }] },
+      ["acessível"],
+    );
+    expect(g.adGroups[0].headlines).toEqual(["Agende hoje"]);
+    const m = parseMetaAds(
+      { variations: [{ primaryText: "Urologia acessível", headline: "Agende", description: "" }], audience: {} },
+      { ...profile, bannedTerms: ["acessível"] },
+    );
+    expect(m.variations).toEqual([]);
+  });
+});
