@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { decryptToken } from "@/lib/token-crypto";
 import { isCronAuthorized } from "@/lib/request-auth";
-import { getEvolutionConfig } from "@/lib/whatsapp";
+import { checkBridge, checkEvolutionWhatsapp as checkWhatsapp, checkInstagram } from "@/lib/connection-checks";
 import { sendEmailViaResend } from "@/lib/resend";
 import { isBridgeCheckWindow, nextHealthState, type HealthState } from "@/lib/health-alerts";
 
@@ -10,48 +10,6 @@ import { isBridgeCheckWindow, nextHealthState, type HealthState } from "@/lib/he
  * (event "health.state", só grava quando muda) — sem tabela nova. E-mail vai pra
  * HEALTH_ALERT_EMAIL (remetente BROADCAST_EMAIL_FROM); sem ela só registra. */
 type Check = { key: string; label: string; healthy: boolean; detail: string };
-
-const TIMEOUT = 10000;
-
-async function checkWhatsapp(clinicId: string): Promise<{ healthy: boolean; detail: string }> {
-  const { apiUrl, apiKey, instanceName } = await getEvolutionConfig(clinicId);
-  try {
-    const res = await fetch(`${apiUrl!.replace(/\/$/, "")}/instance/connectionState/${instanceName}`, {
-      headers: { apikey: apiKey! },
-      signal: AbortSignal.timeout(TIMEOUT),
-      cache: "no-store",
-    });
-    const data = (await res.json().catch(() => null)) as { instance?: { state?: string } } | null;
-    const state = data?.instance?.state ?? `HTTP ${res.status}`;
-    return { healthy: state === "open", detail: `conexão: ${state}` };
-  } catch {
-    return { healthy: false, detail: "servidor da Evolution não respondeu" };
-  }
-}
-
-async function checkBridge(apiUrl: string): Promise<{ healthy: boolean; detail: string }> {
-  try {
-    const res = await fetch(`${apiUrl.replace(/\/$/, "")}/health`, { signal: AbortSignal.timeout(TIMEOUT), cache: "no-store" });
-    return { healthy: res.ok, detail: res.ok ? "online" : `HTTP ${res.status}` };
-  } catch {
-    return { healthy: false, detail: "sem resposta" };
-  }
-}
-
-async function checkInstagram(accessToken: string, expiresAt: Date | null): Promise<{ healthy: boolean; detail: string }> {
-  if (expiresAt && expiresAt.getTime() - Date.now() < 7 * 86_400_000) {
-    return { healthy: false, detail: `token vence em ${expiresAt.toLocaleDateString("pt-BR")} e não foi renovado` };
-  }
-  try {
-    const res = await fetch("https://graph.instagram.com/v23.0/me?fields=user_id", {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(TIMEOUT),
-    });
-    return { healthy: res.ok, detail: res.ok ? "token válido" : `Meta recusou o token (HTTP ${res.status})` };
-  } catch {
-    return { healthy: false, detail: "Meta não respondeu" };
-  }
-}
 
 export async function GET(request: Request) {
   if (!isCronAuthorized(request.headers.get("authorization"), process.env.CRON_SECRET)) {
