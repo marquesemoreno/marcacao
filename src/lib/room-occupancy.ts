@@ -2,7 +2,7 @@
  * de horário no sistema dela, então o horário de cada sala e a duração padrão de cada
  * marcação são cadastrados no Conecta (ClinicRoom). Puro — sem banco. */
 
-import { isNationalHolidayYMD } from "./holidays";
+import { isClosedDay } from "./holidays";
 
 export type RoomKind = "CONSULTORIO" | "PROCEDIMENTO";
 export type RoomHours = { weekday: number; start: string; end: string };
@@ -40,13 +40,12 @@ export function parseRoomHours(raw: unknown): RoomHours[] {
 }
 
 const weekdayOf = (ymd: string) => new Date(`${ymd}T12:00:00Z`).getUTCDay();
-const isHoliday = (ymd: string) => isNationalHolidayYMD(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)), Number(ymd.slice(8, 10)));
 
-/** Minutos em que a sala funciona nos dias do período (feriado nacional não conta). */
-export function availableMinutes(room: RoomConfig, days: string[]): number {
+/** Minutos em que a sala funciona nos dias do período (feriado nacional e dia fechado da clínica não contam). */
+export function availableMinutes(room: RoomConfig, days: string[], closedDays: readonly string[] = []): number {
   let total = 0;
   for (const d of days) {
-    if (isHoliday(d)) continue;
+    if (isClosedDay(d, closedDays)) continue;
     const wd = weekdayOf(d);
     for (const h of room.hours) if (h.weekday === wd) total += toMin(h.end) - toMin(h.start);
   }
@@ -100,9 +99,10 @@ export function computeOccupancy(
   items: OccupancyItem[],
   rooms: RoomConfig[],
   doctorRooms: Map<string, string>,
-  days: string[]
+  days: string[],
+  closedDays: readonly string[] = []
 ): { rooms: RoomOccupancy[]; unassigned: { count: number; doctors: string[] } } {
-  const workDays = days.filter((d) => !isHoliday(d));
+  const workDays = days.filter((d) => !isClosedDay(d, closedDays));
   const result = new Map<string, RoomOccupancy & { doctorMap: Map<string, number> }>();
   for (const r of rooms) {
     const heat: HeatCell[][] = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => ({ bookedMin: 0, availableMin: 0 })));
@@ -120,7 +120,7 @@ export function computeOccupancy(
     }
     result.set(r.id, {
       id: r.id, name: r.name, kind: r.kind,
-      availableMin: availableMinutes(r, days),
+      availableMin: availableMinutes(r, days, closedDays),
       bookedMin: 0, lostMin: 0, effectiveMin: 0, rate: 0, effectiveRate: 0,
       byDoctor: [], heat, doctorMap: new Map(),
     });

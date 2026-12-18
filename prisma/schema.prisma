@@ -290,6 +290,23 @@ model Clinic {
 
   @@map("clinics")
   memorias ClinicMemoria[]
+  closures ClinicClosure[]
+}
+
+/// Dia em que a clínica não abre além dos feriados nacionais: feriado municipal, ponto
+/// facultativo, recesso. Pulado no lembrete D-1, na resposta fora do horário e marcado na
+/// Agenda (holidays.ts isClosedDay). Sem dado de paciente.
+model ClinicClosure {
+  id        String   @id @default(cuid())
+  clinicId  String   @map("clinic_id")
+  date      DateTime @db.Date
+  label     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, date])
+  @@map("clinic_closures")
 }
 
 enum WhatsappInstanceStatus {

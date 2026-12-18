@@ -23,17 +23,21 @@ function isNationalHoliday(date: Date): boolean {
 }
 
 /** `skipWeekends` também pula feriados nacionais — clínica que não abre no fim de semana
- * também não abre no feriado (ex: sexta 09/10/2026 manda a agenda de terça 13/10). */
-export function nextReminderTargetDate(now: Date, skipWeekends: boolean): { iso: string; formatted: string } {
+ * também não abre no feriado (ex: sexta 09/10/2026 manda a agenda de terça 13/10).
+ * `closedDays` (dias fechados cadastrados pela clínica, AAAA-MM-DD) é pulado sempre: é a
+ * própria clínica dizendo que não abre (ex: sexta 06/11/2026 com a segunda 09/11 fechada). */
+export function nextReminderTargetDate(now: Date, skipWeekends: boolean, closedDays: readonly string[] = []): { iso: string; formatted: string } {
   const nowInBahia = new Date(now.toLocaleString("en-US", { timeZone: "America/Bahia" }));
   const target = new Date(nowInBahia);
+  const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   target.setDate(target.getDate() + 1);
-  if (skipWeekends) {
-    while (target.getDay() === 0 || target.getDay() === 6 || isNationalHoliday(target)) {
-      target.setDate(target.getDate() + 1);
-    }
+  while (
+    closedDays.includes(isoOf(target)) ||
+    (skipWeekends && (target.getDay() === 0 || target.getDay() === 6 || isNationalHoliday(target)))
+  ) {
+    target.setDate(target.getDate() + 1);
   }
-  const iso = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}-${String(target.getDate()).padStart(2, "0")}`;
+  const iso = isoOf(target);
   const formatted = target.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
   return { iso, formatted };
 }

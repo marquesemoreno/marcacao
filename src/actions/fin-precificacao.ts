@@ -7,6 +7,7 @@ import { resolveFinEntidade } from "@/lib/fin/fin-access";
 import { podeCadastrar } from "@/lib/fin/trava-gestao";
 import { recordAudit } from "@/lib/audit-server";
 import { analisarPreco, baseDoMes, precoMinimo, type BasePreco } from "@/lib/fin/precificacao";
+import { getClinicClosedDays } from "@/lib/clinic-closures-server";
 import { availableMinutes, parseRoomHours, type RoomKind } from "@/lib/room-occupancy";
 import { getOwnerDre } from "./fin-dre";
 
@@ -32,12 +33,13 @@ const lerPrecos = (raw: unknown): Preco[] =>
 /** Minutos em que as salas da clínica funcionam no mês (cadastro da Ocupação). */
 async function minutosDeSala(clinicId: string, mes: string) {
   const salas = await prisma.clinicRoom.findMany({ where: { clinicId }, select: { id: true, name: true, kind: true, hours: true, procedureKeywords: true, slotMinutes: true } });
+  const closedDays = await getClinicClosedDays(clinicId);
   const [y, m] = mes.split("-").map(Number);
   const n = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const dias = Array.from({ length: n }, (_, i) => `${mes}-${String(i + 1).padStart(2, "0")}`);
   return {
     salas: salas.length,
-    minutos: salas.reduce((s, r) => s + availableMinutes({ ...r, kind: r.kind as RoomKind, hours: parseRoomHours(r.hours) }, dias), 0),
+    minutos: salas.reduce((s, r) => s + availableMinutes({ ...r, kind: r.kind as RoomKind, hours: parseRoomHours(r.hours) }, dias, closedDays), 0),
   };
 }
 

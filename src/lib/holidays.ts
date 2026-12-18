@@ -29,3 +29,11 @@ export function isNationalHolidayYMD(year: number, month: number, day: number): 
   const goodFriday = new Date(Date.UTC(year, easter.month - 1, easter.day - 2));
   return goodFriday.getUTCMonth() + 1 === month && goodFriday.getUTCDate() === day;
 }
+
+/** Dia fechado: feriado nacional ou dia cadastrado pela clínica em Configurações (feriado
+ * municipal, ponto facultativo, recesso). `iso` = AAAA-MM-DD; `closedDays` vem de
+ * ClinicClosure (clinic-closures-server.ts). Ideia do calendário da unidade do ZapFlow OS
+ * (calendario-empresa.mjs, MIT — ver NOTICE). */
+export function isClosedDay(iso: string, closedDays: readonly string[] = []): boolean {
+  return closedDays.includes(iso) || isNationalHolidayYMD(+iso.slice(0, 4), +iso.slice(5, 7), +iso.slice(8, 10));
+}

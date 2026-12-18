@@ -1,5 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { getClinicClosedDays } from "@/lib/clinic-closures-server";
+import { isClosedDay } from "@/lib/holidays";
 import type { BusinessHoursMap, BusinessDayConfig } from "@/lib/business-hours";
 
 const DAY_KEYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sab"];
@@ -73,7 +75,8 @@ export async function getAvailableSlots(
 
   const parsedDate = parseDateOnly(date);
   const dayConfig = getDayConfig(businessHours, parsedDate);
-  if (dayConfig.closed || !dayConfig.open || !dayConfig.close) {
+  // Feriado nacional ou dia fechado cadastrado pela clínica: nenhuma vaga.
+  if (isClosedDay(date, await getClinicClosedDays(clinicId)) || dayConfig.closed || !dayConfig.open || !dayConfig.close) {
     return { date, doctorName: opts.doctorName, closed: true, slots: [] };
   }
 

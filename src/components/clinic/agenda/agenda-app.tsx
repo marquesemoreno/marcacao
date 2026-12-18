@@ -44,9 +44,8 @@ import { IndicationDialog } from "./indication-dialog";
 import { QueuePanel } from "@/components/clinic/queue-panel";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { WeekLoadTable } from "./week-load";
-import { isNationalHolidayYMD } from "@/lib/holidays";
+import { isClosedDay } from "@/lib/holidays";
 
-const isHoliday = (iso: string) => isNationalHolidayYMD(+iso.slice(0, 4), +iso.slice(5, 7), +iso.slice(8, 10));
 
 function rangeFor(view: AgendaView, date: string): { from: string; to: string; days: string[] } {
   if (view === "semana") {
@@ -86,7 +85,7 @@ const panel = "glass-surface";
 /** Agenda da recepção (/clinic/agenda). Data e visão ficam no endereço (F5 e link
  * compartilhável). Pensada pro pico da manhã: resumo do dia no topo (também filtra),
  * grade só do primeiro ao último paciente, linha "agora", troca de status com desfazer. */
-export function AgendaApp({ initialDate, initialView }: { initialDate: string; initialView: AgendaView }) {
+export function AgendaApp({ initialDate, initialView, closedDays }: { initialDate: string; initialView: AgendaView; closedDays: string[] }) {
   const [date, setDate] = useState(initialDate);
   const [view, setView] = useState<AgendaView>(initialView);
   const [data, setData] = useState<AgendaResult | null>(null);
@@ -442,7 +441,7 @@ export function AgendaApp({ initialDate, initialView }: { initialDate: string; i
         items: visibleItems.filter((i) => i.date === d),
         highlight: d === today,
         // "0 pacientes" verde num feriado parecia dia livre pra marcar.
-        ...(isHoliday(d) ? { sublabel: `Feriado · ${visibleItems.filter((i) => i.date === d).length} pac.` } : {}),
+        ...(isClosedDay(d, closedDays) ? { sublabel: `${closedDays.includes(d) ? "Fechada" : "Feriado"} · ${visibleItems.filter((i) => i.date === d).length} pac.` } : {}),
       }));
     }
     if (view === "medico") {
@@ -464,7 +463,7 @@ export function AgendaApp({ initialDate, initialView }: { initialDate: string; i
         items: visibleItems,
       },
     ];
-  }, [view, range.days, visibleItems, selectedDoctors, doctors, date, today]);
+  }, [view, range.days, visibleItems, selectedDoctors, doctors, date, today, closedDays]);
 
   const failed = current?.bridgeFailedDays ?? [];
   const pendings = useMemo(() => systemPendings(wide.length ? wide : allItems, today), [wide, allItems, today]);
@@ -709,7 +708,7 @@ export function AgendaApp({ initialDate, initialView }: { initialDate: string; i
               <div className={`${panel} flex items-center gap-3 px-4 py-3`}>
                 <CalendarX2 className="w-5 h-5 shrink-0 text-slate-400" aria-hidden />
                 <p className="text-sm text-slate-600 dark:text-slate-300">
-                  {view !== "semana" && isHoliday(date) ? "Feriado nacional. " : ""}Nenhum paciente {view === "semana" ? "nesta semana" : `em ${brDate(date)}`}. Escolha um horário na grade ou use “Novo agendamento” para marcar.
+                  {view !== "semana" && isClosedDay(date, closedDays) ? (closedDays.includes(date) ? "Clínica fechada. " : "Feriado nacional. ") : ""}Nenhum paciente {view === "semana" ? "nesta semana" : `em ${brDate(date)}`}. Escolha um horário na grade ou use “Novo agendamento” para marcar.
                 </p>
               </div>
             )}
@@ -735,7 +734,7 @@ export function AgendaApp({ initialDate, initialView }: { initialDate: string; i
                 items={doctorItems}
                 days={range.days}
                 today={today}
-                holidays={new Set(range.days.filter(isHoliday))}
+                holidays={new Set(range.days.filter((d) => isClosedDay(d, closedDays)))}
                 dayLabel={shortDay}
                 onOpenDay={(d, doctor) => {
                   setDate(d);

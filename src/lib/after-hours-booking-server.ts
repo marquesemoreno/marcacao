@@ -1,6 +1,7 @@
 import { errorSummary } from "@/lib/safe-error";
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { getClinicClosedDays } from "@/lib/clinic-closures-server";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { recordAudit } from "@/lib/audit-server";
 import { bookingSummary } from "@/lib/booking-request";
@@ -53,7 +54,8 @@ export async function replyAfterHoursBooking(
     if (conversation.aiEnabled) return;
     const now = new Date();
     const hours = conversation.clinic.businessHours as Record<string, { open?: string; close?: string; closed?: boolean }> | null;
-    const open = isClinicOpenAt(hours, now);
+    const closedDays = await getClinicClosedDays(conversation.clinicId);
+    const open = isClinicOpenAt(hours, now, closedDays);
     if (!open && !conversation.clinic.afterHoursBookingEnabled) return;
     if (open) {
       if (!conversation.clinic.bookingAssistEnabled) return;
@@ -88,7 +90,7 @@ export async function replyAfterHoursBooking(
     const text = afterHoursBookingReply({
       missing,
       name: conversation.contact.name,
-      opening: nextOpening(hours, now),
+      opening: nextOpening(hours, now, closedDays),
       summary,
       mode: open ? "open" : "closed",
     });

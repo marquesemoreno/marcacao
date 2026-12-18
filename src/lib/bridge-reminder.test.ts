@@ -189,4 +189,17 @@ describe("nextReminderTargetDate", () => {
   it("sem skipWeekends, feriado não muda nada", () => {
     expect(nextReminderTargetDate(atBahia(2026, 9, 11), false).iso).toBe("2026-10-12");
   });
+
+  it("dia fechado da clínica é pulado: sexta 06/11/2026 com segunda 09/11 fechada manda pra terça 10/11", () => {
+    expect(nextReminderTargetDate(atBahia(2026, 10, 6), true, ["2026-11-09"]).iso).toBe("2026-11-10");
+  });
+
+  it("dia fechado é pulado mesmo em clínica que abre no fim de semana", () => {
+    // 2026-11-08 é domingo; segunda 09/11 fechada.
+    expect(nextReminderTargetDate(atBahia(2026, 10, 8), false, ["2026-11-09"]).iso).toBe("2026-11-10");
+  });
+
+  it("vários dias fechados seguidos (recesso)", () => {
+    expect(nextReminderTargetDate(atBahia(2026, 11, 23), false, ["2026-12-24", "2026-12-25", "2026-12-26"]).iso).toBe("2026-12-27");
+  });
 });

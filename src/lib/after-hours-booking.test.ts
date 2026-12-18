@@ -36,6 +36,9 @@ describe("isClinicOpenAt", () => {
   it("sem expediente cadastrado usa o padrão 8–18", () => {
     expect(isClinicOpenAt(null, br("2026-11-05T10:00:00"))).toBe(true);
   });
+  it("dia fechado cadastrado pela clínica fecha", () => {
+    expect(isClinicOpenAt(hours, br("2026-11-05T10:00:00"), ["2026-11-05"])).toBe(false);
+  });
 });
 
 describe("nextOpening", () => {
@@ -51,6 +54,9 @@ describe("nextOpening", () => {
   it("pula feriado", () => {
     // quinta 19/11 à noite, sexta 20/11 é feriado -> sábado
     expect(nextOpening(hours, br("2026-11-19T20:00:00"))).toBe("sábado a partir das 08:00");
+  });
+  it("pula dia fechado da clínica: sexta à noite, segunda 09/11 fechada -> terça", () => {
+    expect(nextOpening(hours, br("2026-11-06T20:00:00"), ["2026-11-07", "2026-11-09"])).toBe("terça-feira a partir das 08:00");
   });
 });
 

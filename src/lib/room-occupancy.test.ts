@@ -39,6 +39,14 @@ describe("availableMinutes", () => {
     const days = ["2026-11-16", "2026-11-17", "2026-11-20", "2026-11-21", "2026-11-22"];
     expect(availableMinutes(c1, days)).toBe(2 * 240);
   });
+
+  it("dia fechado da clínica não conta como horário disponível", () => {
+    const days = ["2026-11-16", "2026-11-17"];
+    expect(availableMinutes(c1, days, ["2026-11-17"])).toBe(240);
+    const closed = computeOccupancy([], rooms, doctorRooms, days, ["2026-11-17"]).rooms.find((r) => r.id === "c1")!;
+    expect(closed.availableMin).toBe(240);
+    expect(closed.heat[2][8].availableMin).toBe(0);
+  });
 });
 
 describe("roomForItem", () => {

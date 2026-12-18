@@ -5,6 +5,7 @@ import {
   listProceduresNotOffered,
   listAcquisitionRules,
 } from "@/actions/clinic";
+import { listClinicClosures } from "@/actions/clinic-closures";
 import { PageHeader } from "@/components/clinic/page-header";
 import { SettingsSectionNav } from "@/components/clinic/settings-section-nav";
 import { PrecosPageTabs } from "@/components/clinic/precos-page-tabs";
@@ -20,12 +21,13 @@ export const revalidate = 0;
 
 export default async function ClinicSettingsPage() {
   if (!(await currentUserIsManager())) return <ManagerOnly />;
-  const [clinic, clinicProcedures, availableProcedures, acquisitionRules, shortLinks] = await Promise.all([
+  const [clinic, clinicProcedures, availableProcedures, acquisitionRules, shortLinks, closures] = await Promise.all([
     getClinicInfo(),
     listClinicProcedures(),
     listProceduresNotOffered(),
     listAcquisitionRules(),
     listShortLinks(),
+    listClinicClosures(),
   ]);
 
   const businessHours = (clinic.businessHours as BusinessHours | null) ?? ({} as Partial<BusinessHours>);
@@ -60,6 +62,7 @@ export default async function ClinicSettingsPage() {
         googleReviewUrl={clinic.googleReviewUrl}
         shortLinks={shortLinks}
         baseUrl={getBaseUrl()}
+        closures={closures}
         />
       </div>
     </div>

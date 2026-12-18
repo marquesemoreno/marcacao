@@ -2,7 +2,7 @@
  * diz horário livre, então a IA não marca: com a clínica fechada, conversa com o paciente
  * até o pedido ficar completo (o quê + quando) e avisa quando a recepção confirma. O pedido
  * vai para "Pedidos de marcação" da Agenda. Puro e testado. */
-import { isNationalHolidayYMD } from "./holidays";
+import { isClosedDay } from "./holidays";
 
 type Day = { open?: string; close?: string; closed?: boolean };
 type Hours = Record<string, Day> | null | undefined;
@@ -33,26 +33,27 @@ function brParts(d: Date) {
   };
 }
 
-function dayConfig(hours: Hours, dow: number, y: number, m: number, d: number): Day | null {
-  if (isNationalHolidayYMD(y, m, d)) return null;
+function dayConfig(hours: Hours, dow: number, y: number, m: number, d: number, closedDays: readonly string[]): Day | null {
+  if (isClosedDay(`${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`, closedDays)) return null;
   const map = hours && typeof hours === "object" && Object.keys(hours).length ? hours : DEFAULT;
   const c = map[KEYS[dow]] ?? DEFAULT[KEYS[dow]];
   if (!c || c.closed || !c.open || !c.close) return null;
   return c;
 }
 
-export function isClinicOpenAt(hours: Hours, now: Date): boolean {
+/** `closedDays`: dias fechados cadastrados pela clínica (AAAA-MM-DD), além dos feriados nacionais. */
+export function isClinicOpenAt(hours: Hours, now: Date, closedDays: readonly string[] = []): boolean {
   const p = brParts(now);
-  const c = dayConfig(hours, p.dow, p.y, p.m, p.day);
+  const c = dayConfig(hours, p.dow, p.y, p.m, p.day, closedDays);
   return !!c && p.hm >= c.open! && p.hm < c.close!;
 }
 
 /** "amanhã a partir das 08:00", "hoje a partir das 08:00", "segunda-feira a partir das 08:00". */
-export function nextOpening(hours: Hours, now: Date): string {
+export function nextOpening(hours: Hours, now: Date, closedDays: readonly string[] = []): string {
   const p = brParts(now);
   for (let i = 0; i < 14; i++) {
     const d = brParts(new Date(now.getTime() + i * 86_400_000));
-    const c = dayConfig(hours, d.dow, d.y, d.m, d.day);
+    const c = dayConfig(hours, d.dow, d.y, d.m, d.day, closedDays);
     if (!c) continue;
     if (i === 0 && p.hm >= c.open!) continue;
     const when = i === 0 ? "hoje" : i === 1 ? "amanhã" : NAMES[d.dow];

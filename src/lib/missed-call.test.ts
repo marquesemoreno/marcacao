@@ -177,6 +177,11 @@ describe("horário e dia no fuso do Brasil", () => {
     expect(isRecoveryOpen(new Date("2026-12-25T13:00:00.000Z"))).toBe(false); // Natal
   });
 
+  it("dia fechado pela clínica conta pelo dia de Brasília", () => {
+    expect(isRecoveryOpen(new Date("2026-11-19T13:00:00.000Z"), ["2026-11-19"])).toBe(false);
+    expect(isRecoveryOpen(new Date("2026-11-19T13:00:00.000Z"), ["2026-11-20"])).toBe(true);
+  });
+
   it("o dia começa à meia-noite de Brasília (03:00 UTC)", () => {
     expect(brasiliaDayStart(new Date("2026-11-19T02:30:00.000Z"))).toEqual(new Date("2026-11-18T03:00:00.000Z"));
     expect(brasiliaDayStart(new Date("2026-11-19T03:30:00.000Z"))).toEqual(new Date("2026-11-19T03:00:00.000Z"));

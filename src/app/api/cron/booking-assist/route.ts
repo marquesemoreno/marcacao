@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isCronAuthorized } from "@/lib/request-auth";
 import { isClinicOpenAt, shouldAssistDuringHours } from "@/lib/after-hours-booking";
+import { getClinicClosedDays } from "@/lib/clinic-closures-server";
 import { afterHoursDialogInProgress, replyAfterHoursBooking } from "@/lib/after-hours-booking-server";
 
 export const maxDuration = 120;
@@ -26,11 +27,12 @@ export async function GET(request: Request) {
     where: { id: { in: [...new Set(requests.map((r) => r.clinicId))] }, bookingAssistEnabled: true },
     select: { id: true, businessHours: true },
   });
-  const openClinics = new Set(
-    clinics
-      .filter((c) => isClinicOpenAt(c.businessHours as Record<string, { open?: string; close?: string; closed?: boolean }> | null, now))
-      .map((c) => c.id),
+  const openFlags = await Promise.all(
+    clinics.map(async (c) =>
+      isClinicOpenAt(c.businessHours as Record<string, { open?: string; close?: string; closed?: boolean }> | null, now, await getClinicClosedDays(c.id)),
+    ),
   );
+  const openClinics = new Set(clinics.filter((_, i) => openFlags[i]).map((c) => c.id));
 
   let replied = 0;
   for (const r of requests) {

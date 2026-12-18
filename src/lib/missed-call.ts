@@ -7,7 +7,7 @@
  */
 
 import { NON_PATIENT_TAG, WRONG_NUMBER_TAG } from "@/lib/conversation-tags";
-import { isNationalHolidayYMD } from "@/lib/holidays";
+import { isClosedDay } from "@/lib/holidays";
 
 /** Aviso de chamada da Evolution (evento CALL, objeto de chamada do Baileys). */
 export type CallStatusEvent = { status: string; at: Date };
@@ -146,11 +146,11 @@ export function brasiliaDayStart(now: Date): Date {
 }
 
 /** Clínica aberta para a recuperação: 08–18h de Brasília, segunda a sábado, sem feriado
- * nacional (mesma janela dos lembretes). Fora disso vai o texto de "fora do horário". */
-export function isRecoveryOpen(now: Date): boolean {
+ * nacional nem dia fechado da clínica (mesma janela dos lembretes). Fora disso vai o texto de "fora do horário". */
+export function isRecoveryOpen(now: Date, closedDays: readonly string[] = []): boolean {
   const local = new Date(now.getTime() - BRASILIA_OFFSET_MS);
   if (local.getUTCDay() === 0) return false;
-  if (isNationalHolidayYMD(local.getUTCFullYear(), local.getUTCMonth() + 1, local.getUTCDate())) return false;
+  if (isClosedDay(local.toISOString().slice(0, 10), closedDays)) return false;
   const hour = local.getUTCHours();
   return hour >= 8 && hour < 18;
 }

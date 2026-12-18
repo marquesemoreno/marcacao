@@ -2,6 +2,7 @@
 
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { BusinessHoursForm } from "@/components/clinic/business-hours-form";
+import { ClosedDaysForm } from "@/components/clinic/closed-days-form";
 import { ProceduresTable } from "@/components/clinic/procedures-table";
 import { ReportSettingsForm } from "@/components/clinic/report-settings-form";
 import { TrackedLinksCard } from "@/components/clinic/tracked-links-card";
@@ -32,6 +33,7 @@ export function PrecosPageTabs({
   googleReviewUrl = null,
   shortLinks = [],
   baseUrl = "",
+  closures = [],
 }: {
   businessHours: Partial<BusinessHours>;
   clinicProcedures: PlainClinicProcedureItem[];
@@ -45,6 +47,7 @@ export function PrecosPageTabs({
   googleReviewUrl?: string | null;
   shortLinks?: ShortLinkView[];
   baseUrl?: string;
+  closures?: { id: string; date: string; label: string | null }[];
 }) {
   return (
     <Tabs defaultValue="horarios" className="gap-4 min-w-0">
@@ -55,8 +58,9 @@ export function PrecosPageTabs({
         <TabsTrigger value="parametros" className={trig}>Parâmetros, Links e Campanhas</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="horarios" className="min-w-0 !outline-none focus:!outline-none focus-visible:!ring-0">
+      <TabsContent value="horarios" className="min-w-0 !outline-none focus:!outline-none focus-visible:!ring-0 space-y-4">
         <BusinessHoursForm businessHours={businessHours} />
+        <ClosedDaysForm closures={closures} />
       </TabsContent>
 
       <TabsContent value="precos" className="min-w-0 !outline-none focus:!outline-none focus-visible:!ring-0">

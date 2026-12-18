@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { getClinicClosedDays } from "@/lib/clinic-closures-server";
 import { errorSummary } from "@/lib/safe-error";
 import { formatToWhatsAppNumber, sendWhatsAppMessage, toggleNinthDigit } from "@/lib/whatsapp";
 import { displayName, isUsableContactName } from "@/lib/contact-display";
@@ -66,9 +67,9 @@ function tail8(phone: string | null | undefined): string | null {
 }
 
 /** Próxima abertura (08h de Brasília em dia útil) — prazo da tarefa criada fora do horário. */
-function nextOpening(now: Date): Date {
+function nextOpening(now: Date, closedDays: string[]): Date {
   let probe = new Date(now.getTime());
-  for (let i = 0; i < 14 * 24 && !isRecoveryOpen(probe); i++) probe = new Date(probe.getTime() + 3600_000);
+  for (let i = 0; i < 14 * 24 && !isRecoveryOpen(probe, closedDays); i++) probe = new Date(probe.getTime() + 3600_000);
   // Arredonda para a hora cheia em que abriu.
   return new Date(Math.floor(probe.getTime() / 3600_000) * 3600_000);
 }
@@ -174,7 +175,8 @@ async function processCall(call: PhoneCallRow, now: Date): Promise<"SENT" | "TAS
     [...teamUsers.map((u) => u.phone), ...clinics.flatMap((c) => [c.phone, c.whatsapp])].map(tail8).filter((t): t is string => !!t)
   );
 
-  const open = isRecoveryOpen(now);
+  const closedDays = await getClinicClosedDays(clinic.id);
+  const open = isRecoveryOpen(now, closedDays);
   const decision = decideMissedCallRecovery({
     now,
     missedAt,
@@ -214,7 +216,7 @@ async function processCall(call: PhoneCallRow, now: Date): Promise<"SENT" | "TAS
         clinicId: clinic.id,
         conversationId: conversation?.id ?? null,
         text: `📞 Retornar ligação perdida de ${who} (${call.phone}) às ${brasiliaTime(missedAt)}`,
-        dueAt: open ? new Date(now.getTime() + 30 * 60_000) : nextOpening(now),
+        dueAt: open ? new Date(now.getTime() + 30 * 60_000) : nextOpening(now, closedDays),
         source: MISSED_CALL_TASK_SOURCE,
       },
     });

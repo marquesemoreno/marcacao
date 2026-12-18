@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClinicManager } from "@/lib/session";
+import { getClinicClosedDays } from "@/lib/clinic-closures-server";
 import { loadAgenda } from "@/lib/agenda-server";
 import { addDays } from "@/lib/agenda";
 import { todayInBahia } from "@/lib/agenda-ui";
@@ -36,14 +37,15 @@ function periodDays(period: OccupancyPeriod): string[] {
 export async function getClinicOccupancy(period: OccupancyPeriod) {
   const { clinicId } = await requireClinicManager();
   const days = periodDays(period);
-  const [roomRows, doctorRows, agenda] = await Promise.all([
+  const [roomRows, doctorRows, agenda, closedDays] = await Promise.all([
     prisma.clinicRoom.findMany({ where: { clinicId }, orderBy: [{ kind: "asc" }, { name: "asc" }] }),
     prisma.doctorRoom.findMany({ where: { clinicId }, select: { doctor: true, room: true } }),
     loadAgenda(clinicId, days[0], days[days.length - 1]),
+    getClinicClosedDays(clinicId),
   ]);
   const rooms = roomRows.map(toConfig);
   const doctorRooms = new Map(doctorRows.map((d) => [normalizeDoctor(d.doctor), d.room]));
-  const result = computeOccupancy(agenda.items, rooms, doctorRooms, days);
+  const result = computeOccupancy(agenda.items, rooms, doctorRooms, days, closedDays);
   const allDoctors = [...new Set(agenda.items.map((i) => i.doctor).filter((d): d is string => !!d))].sort();
   return {
     days,

@@ -14,6 +14,7 @@ import { isWithinReminderWindow, shouldSendReminder } from "@/lib/automated-paci
 import { isMarketingGapElapsed } from "@/lib/broadcast-schedule";
 import { lastAutomatedSend, marketingCampaignReady } from "@/lib/automated-pacing-server";
 import { buildSecondReminderMessage, secondReminderDue } from "@/lib/second-reminder";
+import { getClinicClosedDays } from "@/lib/clinic-closures-server";
 
 /** Imagem da "Lara" (mascote/atendente virtual da Urolaser, ver buildUrolaserLaraReminderMessage)
  * servida como asset estático — permanente e sem custo de Storage, ao contrário de um
@@ -76,7 +77,8 @@ export async function dispatchBridgeReminders(options?: { clinicId?: string; dat
 
   for (const clinic of clinics) {
     const { iso: dateIso, formatted: dateFormatted } =
-      explicitDate ?? nextReminderTargetDate(new Date(), clinic.hospitalIntegration?.skipWeekendReminders ?? false);
+      explicitDate ??
+      nextReminderTargetDate(new Date(), clinic.hospitalIntegration?.skipWeekendReminders ?? false, await getClinicClosedDays(clinic.id));
     const agendamentos = await fetchBridgeDailyAgenda(clinic.id, dateIso);
 
     for (const item of agendamentos) {
