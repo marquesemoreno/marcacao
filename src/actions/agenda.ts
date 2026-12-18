@@ -85,7 +85,7 @@ async function applyAgendaStatus(
   }
   if (input.status === "AUTO") {
     await prisma.agendaMark.deleteMany({ where: { clinicId, source: input.source, externalId: input.externalId } });
-    await audit(null);
+    if (before) await audit(null);
     await notifyAgenda(clinicId);
     revalidatePath("/clinic/agenda");
     return { success: true };
