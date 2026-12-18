@@ -42,7 +42,8 @@ export default async function FinanceiroLayout({ children }: Readonly<{ children
   const contadores = resumo?.ok ? { caixa: resumo.caixa.paraLancar + resumo.caixa.aguardandoInfo, aprovar: resumo.aprovacao.quantidade } : undefined;
 
   return (
-    <div className="panel-canvas flex h-screen w-screen overflow-hidden text-slate-900 dark:text-slate-100">
+    // relative: segura aqui dentro os sr-only (absolutos); sem ele esticavam a página e criavam 2ª rolagem.
+    <div className="panel-canvas relative flex h-screen w-screen overflow-hidden text-slate-900 dark:text-slate-100">
       <PanelThemeDefault />
       <FinanceiroSidebar tradeName={clinic.tradeName} userName={session.user.name} contadores={contadores} />
 

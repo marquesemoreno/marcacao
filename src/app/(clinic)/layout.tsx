@@ -42,7 +42,8 @@ export default async function ClinicLayout({
   const role = session?.user.id ? await getClinicRole(session.user.id) : "RECEPCAO";
 
   return (
-    <div className="panel-canvas flex h-screen w-screen overflow-hidden text-slate-900 dark:text-slate-100">
+    // relative: segura aqui dentro os sr-only (absolutos); sem ele esticavam a página e criavam 2ª rolagem.
+    <div className="panel-canvas relative flex h-screen w-screen overflow-hidden text-slate-900 dark:text-slate-100">
       <PanelThemeDefault />
       <ClinicSidebar tradeName={clinic.tradeName} userName={session?.user.name} isExclusive={isExclusive} role={role} />
 

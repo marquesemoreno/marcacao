@@ -708,7 +708,10 @@ export function AgendaApp({ initialDate, initialView, closedDays }: { initialDat
               <div className={`${panel} flex items-center gap-3 px-4 py-3`}>
                 <CalendarX2 className="w-5 h-5 shrink-0 text-slate-400" aria-hidden />
                 <p className="text-sm text-slate-600 dark:text-slate-300">
-                  {view !== "semana" && isClosedDay(date, closedDays) ? (closedDays.includes(date) ? "Clínica fechada. " : "Feriado nacional. ") : ""}Nenhum paciente {view === "semana" ? "nesta semana" : `em ${brDate(date)}`}. Escolha um horário na grade ou use “Novo agendamento” para marcar.
+                  {(view === "semana" ? range.days : [date])
+                    .filter((d) => isClosedDay(d, closedDays))
+                    .map((d) => `${closedDays.includes(d) ? "Clínica fechada" : "Feriado nacional"}${view === "semana" ? ` em ${brDate(d).slice(0, 5)}` : ""}. `)}
+                  Nenhum paciente {view === "semana" ? "nesta semana" : `em ${brDate(date)}`}. Escolha um horário na grade ou use “Novo agendamento” para marcar.
                 </p>
               </div>
             )}

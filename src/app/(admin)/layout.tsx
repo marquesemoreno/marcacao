@@ -23,7 +23,8 @@ export default async function AdminLayout({
   if (twoFactorSetup) redirect(twoFactorSetup);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    // relative: segura aqui dentro os sr-only (absolutos); sem ele esticavam a página e criavam 2ª rolagem.
+    <div className="relative flex h-screen w-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <PanelThemeDefault />
       {/* Trilho de navegação — sempre escuro, independente do tema claro/escuro do
           conteúdo (mesma lógica de identidade fixa usada no dashboard do MSP). */}

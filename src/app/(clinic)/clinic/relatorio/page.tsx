@@ -785,8 +785,8 @@ export default async function ClinicReportPage({
                 {management.protectedRevenue !== null ? formatCurrency(management.protectedRevenue) : "—"}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {management.confirmations.confirmed} consulta(s) confirmada(s) pelos lembretes automáticos
-                {management.ticket !== null ? ` × ticket médio de ${formatCurrency(management.ticket)}` : " — sem ticket médio cadastrado"}
+                {management.confirmations.confirmed} consulta(s) confirmada(s) pelos lembretes automáticos, pelo preço do procedimento
+                {management.ticket !== null ? ` ou, sem ele, pelo ticket médio de ${formatCurrency(management.ticket)}` : " — sem ticket médio cadastrado"}
               </p>
             </div>
           </div>
