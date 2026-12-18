@@ -51,7 +51,7 @@ import { SlotRecoveryCard } from "@/components/clinic/slot-recovery-card";
 import { getSlotRecoveryReport } from "@/actions/slot-recovery";
 import { ReportAiSummary } from "@/components/clinic/report-ai-summary";
 import { AgendaRiskBlock, FunnelCard, PatientsCard, WeeklyTrendCard } from "@/components/clinic/report-insights-blocks";
-import { buildInsightFacts, computeFunnel } from "@/lib/report-insights";
+import { computeFunnel, reportInsightFacts } from "@/lib/report-insights";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isProcedureAgenda } from "@/lib/doctor-names";
@@ -304,19 +304,11 @@ export default async function ClinicReportPage({
     noOutcome: outcomes.noOutcome,
     ticket: management.ticket,
   });
-  // Dia com mais risco: só conta dia com volume (≥ 10 lembrados) pra não alarmar por 1 caso.
-  const riskiestWeekday =
-    insights.agenda?.byWeekday.filter((w) => w.reminded >= 10).sort((a, b) => b.riskPct - a.riskPct)[0] ?? null;
-  const insightFacts = buildInsightFacts({
-    conversionRate: { current: chatReport.conversionRate, previous: prevChat.conversionRate },
-    medianFirstReplyMin: { current: rs.medianFirstResponseMin, previous: prevRs.medianFirstResponseMin },
-    conversations: { current: chatReport.totalConversations, previous: prevChat.totalConversations },
-    topLostReason: outcomes.topLossReason
-      ? { label: outcomes.topLossReason.label.replace("Perdido — ", ""), count: outcomes.topLossReason.count }
-      : null,
-    biggestDrop: funnel.biggestDrop,
-    riskiestWeekday,
-    opportunity: funnel.opportunity,
+  const insightFacts = reportInsightFacts({
+    chat: chatReport,
+    prevChat,
+    ticket: management.ticket,
+    agendaByWeekday: insights.agenda?.byWeekday ?? null,
   });
   const kindTotal =
     management.kindDistribution.CONSULTA +
@@ -549,7 +541,7 @@ export default async function ClinicReportPage({
         </div>
       </section>
 
-      <ReportAiSummary clinicName={clinic.tradeName} periodLabel={labels.title} facts={insightFacts} />
+      <ReportAiSummary filters={{ periodo: period, tag: params.tag, channel: params.channel }} facts={insightFacts} />
 
       {/* Índice da página: o relatório tem ~5.400 px de altura, e sem isso só rolando se chega
           na Equipe ou na Origem. Fica preso no topo enquanto a pessoa rola. */}

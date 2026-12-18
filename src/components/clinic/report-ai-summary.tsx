@@ -2,18 +2,18 @@
 
 import { useState } from "react";
 import { Loader2, Sparkles } from "lucide-react";
-import { generateReportSummary } from "@/actions/clinic-insights";
+import { generateReportSummary, type ReportSummaryFilters } from "@/actions/clinic-insights";
 
-/** Resumo do período com IA, gerado sob demanda (custa uma chamada). A IA só recebe os
- * fatos já calculados, nunca dados de paciente; sem resposta, mostra os próprios fatos. */
-export function ReportAiSummary({ clinicName, periodLabel, facts }: { clinicName: string; periodLabel: string; facts: string[] }) {
+/** Resumo do período com IA, gerado sob demanda (custa uma chamada). O servidor recalcula os
+ * fatos a partir dos filtros (nada do texto sai daqui); sem resposta, mostra os próprios fatos. */
+export function ReportAiSummary({ filters, facts }: { filters: ReportSummaryFilters; facts: string[] }) {
   const [text, setText] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "done" | "failed">("idle");
 
   async function generate() {
     setState("loading");
     try {
-      const r = await generateReportSummary({ clinicName, periodLabel, facts });
+      const r = await generateReportSummary(filters);
       setText(r.text);
       setState(r.text ? "done" : "failed");
     } catch {

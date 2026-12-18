@@ -179,3 +179,42 @@ export function buildInsightFacts(m: {
   }
   return facts;
 }
+
+type ChatReportFacts = {
+  conversionRate: number | null;
+  totalConversations: number;
+  totalAgendados: number;
+  responseStats: { answered: number; medianFirstResponseMin: number | null };
+  outcomes: { withOutcome: number; lostTotal: number; noOutcome: number; topLossReason: { label: string; count: number } | null };
+};
+
+/** Os fatos do relatório a partir dos relatórios já calculados — a página mostra e o resumo
+ * com IA usa os MESMOS (a action recalcula no servidor; nada vem do navegador). */
+export function reportInsightFacts(r: {
+  chat: ChatReportFacts;
+  prevChat: ChatReportFacts;
+  ticket: number | null;
+  agendaByWeekday: AgendaRiskRow[] | null;
+}): string[] {
+  const funnel = computeFunnel({
+    total: r.chat.totalConversations,
+    answered: r.chat.responseStats.answered,
+    withOutcome: r.chat.outcomes.withOutcome,
+    scheduled: r.chat.totalAgendados,
+    lost: r.chat.outcomes.lostTotal,
+    noOutcome: r.chat.outcomes.noOutcome,
+    ticket: r.ticket,
+  });
+  // Dia com mais risco: só conta dia com volume (≥ 10 lembrados) pra não alarmar por 1 caso.
+  const riskiestWeekday = r.agendaByWeekday?.filter((w) => w.reminded >= 10).sort((a, b) => b.riskPct - a.riskPct)[0] ?? null;
+  const loss = r.chat.outcomes.topLossReason;
+  return buildInsightFacts({
+    conversionRate: { current: r.chat.conversionRate, previous: r.prevChat.conversionRate },
+    medianFirstReplyMin: { current: r.chat.responseStats.medianFirstResponseMin, previous: r.prevChat.responseStats.medianFirstResponseMin },
+    conversations: { current: r.chat.totalConversations, previous: r.prevChat.totalConversations },
+    topLostReason: loss ? { label: loss.label.replace("Perdido — ", ""), count: loss.count } : null,
+    biggestDrop: funnel.biggestDrop,
+    riskiestWeekday,
+    opportunity: funnel.opportunity,
+  });
+}

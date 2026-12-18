@@ -4,10 +4,12 @@ import { aiChat, isAiConfigured } from "@/lib/ai-gateway";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClinicPermission } from "@/lib/session";
-import { periodWindow, type PeriodKey } from "@/lib/report-period";
+import { parsePeriodKey, periodLabels, periodWindow, type PeriodKey } from "@/lib/report-period";
 import { NON_PATIENT_TAG } from "@/lib/conversation-tags";
 import { fetchBridgeDailyAgendaOrNull } from "@/lib/hospital-bridge";
-import { computeAgendaRisk, computeNewVsReturning, computeWeeklyTrend } from "@/lib/report-insights";
+import { computeAgendaRisk, computeNewVsReturning, computeWeeklyTrend, reportInsightFacts } from "@/lib/report-insights";
+import { inventedNumbers } from "@/lib/ai-number-guard";
+import { getClinicChatReport, getClinicInfo, getClinicManagementReport } from "@/actions/clinic";
 
 /** Mesmo recorte do relatório: sem conversas "Administrativo" nem "Não é paciente". */
 const NOT_ADMINISTRATIVE = {
@@ -91,14 +93,31 @@ export async function getClinicReportInsights(period: PeriodKey = "30") {
   return { trend, patients, agenda };
 }
 
-/** Resumo do período em linguagem simples, a partir dos fatos já calculados no relatório
- * (a IA não vê dado de paciente, só os números). Sem chave ou com erro: devolve null e a
- * tela mostra os fatos em lista. */
-export async function generateReportSummary(input: { clinicName: string; periodLabel: string; facts: string[] }): Promise<{ text: string | null }> {
+export type ReportSummaryFilters = { periodo?: string; tag?: string; channel?: string };
+
+/** Resumo do período em linguagem simples. Os fatos são recalculados aqui, com a clínica da
+ * sessão e os mesmos filtros da tela: o navegador manda só o período e os filtros, nunca texto
+ * para a IA. A IA não vê dado de paciente, só os números, e número que não está nos fatos
+ * derruba o resumo (ai-number-guard). Sem chave, com erro ou barrado: null e a tela mostra os
+ * fatos em lista. */
+export async function generateReportSummary(filters: ReportSummaryFilters): Promise<{ text: string | null }> {
   await requireClinicPermission("relatorios");
-  if (!isAiConfigured() || input.facts.length === 0) return { text: null };
+  if (!isAiConfigured()) return { text: null };
+  const period = parsePeriodKey(filters.periodo);
+  const tags = filters.tag ? [String(filters.tag).slice(0, 100)] : undefined;
+  const channel = filters.channel ? String(filters.channel).slice(0, 100) : undefined;
+  const [clinic, chat, prevChat, management, insights] = await Promise.all([
+    getClinicInfo(),
+    getClinicChatReport(period, tags, channel),
+    getClinicChatReport(period, tags, channel, true),
+    getClinicManagementReport(period, channel),
+    getClinicReportInsights(period),
+  ]);
+  const facts = reportInsightFacts({ chat, prevChat, ticket: management.ticket, agendaByWeekday: insights.agenda?.byWeekday ?? null });
+  if (facts.length === 0) return { text: null };
+  const periodLabel = periodLabels(period).title;
   try {
-    const r = await aiChat({ feature: "resumo-relatorio", preserveTerms: [input.clinicName] }, {
+    const r = await aiChat({ feature: "resumo-relatorio", preserveTerms: [clinic.tradeName] }, {
       model: process.env.OPENAI_MODEL || "gpt-4o-mini",
       temperature: 0.3,
       max_tokens: 350,
@@ -106,12 +125,17 @@ export async function generateReportSummary(input: { clinicName: string; periodL
         {
           role: "system",
           content:
-            "Você é analista de uma clínica médica e escreve para a gestora, em português do Brasil, sem jargão. Use SOMENTE os fatos fornecidos — não invente números nem causas. Responda em 2 partes: 1) um parágrafo curto (até 3 frases) com o que mais importa no período; 2) até 3 ações práticas para a recepção ou gestão, em lista com '- '. Não use títulos nem negrito.",
+            "Você é analista de uma clínica médica e escreve para a gestora, em português do Brasil, sem jargão. Use SOMENTE os fatos fornecidos — não invente números nem causas, e copie os números como estão, sem fazer contas nem arredondar. Responda em 2 partes: 1) um parágrafo curto (até 3 frases) com o que mais importa no período; 2) até 3 ações práticas para a recepção ou gestão, em lista com '- '. Não use títulos nem negrito.",
         },
-        { role: "user", content: `Clínica: ${input.clinicName}\nPeríodo: ${input.periodLabel}\nFatos:\n${input.facts.map((f) => `- ${f}`).join("\n")}` },
+        { role: "user", content: `Clínica: ${clinic.tradeName}\nPeríodo: ${periodLabel}\nFatos:\n${facts.map((f) => `- ${f}`).join("\n")}` },
       ],
     });
-    return { text: r.choices[0]?.message?.content?.trim() || null };
+    const text = r.choices[0]?.message?.content?.trim() || null;
+    if (text && inventedNumbers(text, facts, [periodLabel, clinic.tradeName]).length > 0) {
+      console.warn("[resumo-relatorio] resumo descartado: número que não está nos fatos");
+      return { text: null };
+    }
+    return { text };
   } catch {
     return { text: null };
   }
