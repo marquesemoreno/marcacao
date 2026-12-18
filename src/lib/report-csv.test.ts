@@ -18,6 +18,14 @@ describe("buildReportCsv", () => {
       '"Tag ""VIP""","—"',
     ]);
   });
+  it("texto que vira fórmula no Excel ganha apóstrofo; número negativo fica como está", () => {
+    const lines = buildReportCsv({ clinic: "X", periodLabel: "P", filters: ['=HYPERLINK("http://x")'], generatedAt: "G" }, [
+      ["+tag", -3],
+      ["@sum", "-12,50"],
+    ]).split("\n");
+    expect(lines[2]).toBe('"Filtros","\'=HYPERLINK(""http://x"")"');
+    expect(lines.slice(-2)).toEqual(['"\'+tag","-3"', '"\'@sum","-12,50"']);
+  });
   it("sem filtros escreve 'Nenhum'", () => {
     expect(buildReportCsv({ clinic: "X", periodLabel: "P", filters: [], generatedAt: "G" }, []).split("\n")[2]).toBe('"Filtros","Nenhum"');
   });

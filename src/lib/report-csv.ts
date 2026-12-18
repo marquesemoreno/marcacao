@@ -3,7 +3,14 @@
 
 export type ReportCsvContext = { clinic: string; periodLabel: string; filters: string[]; generatedAt: string };
 
-const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+/** Texto que começa com = + - @ (ou tab/retorno) vira fórmula ao abrir no Excel: ganha um
+ * apóstrofo. Número ("-3", "-12,50", "4,5%") fica como está. Mesma regra de
+ * fin/exportar-contador.ts (ideia do csv.mjs do ZapFlow OS, MIT © 2026 Matheus Mongarde). */
+const cell = (v: string | number) => {
+  let s = String(v);
+  if (/^[=+\-@\t\r]/.test(s) && !/^-?[\d.]+(,\d+)?%?$/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+};
 
 export function buildReportCsv(ctx: ReportCsvContext, rows: [string, string | number][]): string {
   return [
