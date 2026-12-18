@@ -9,6 +9,7 @@ import { bookingSummary } from "@/lib/booking-request";
 import type { SavedBookingRequest } from "@/lib/booking-request-server";
 import {
   AFTER_HOURS_MAX_REPLIES,
+  AFTER_HOURS_REPEAT_MS,
   afterHoursBookingReply,
   isClinicOpenAt,
   missingBookingField,
@@ -79,11 +80,13 @@ export async function replyAfterHoursBooking(
 
     const previous = await prisma.auditLog.findMany({
       where: { action: ACTION, entity: "Conversation", entityId: conversationId, createdAt: { gte: since } },
-      select: { changes: true },
+      select: { changes: true, createdAt: true },
     });
     if (previous.length >= AFTER_HOURS_MAX_REPLIES) return;
 
     const missing = missingBookingField(request);
+    const repeatSince = new Date(now.getTime() - AFTER_HOURS_REPEAT_MS);
+    if (missing && previous.some((p) => p.createdAt >= repeatSince && JSON.stringify(p.changes).includes(`"${missing}"`))) return;
     const summary = bookingSummary(request);
     // A auditoria não pode ser apagada: guarda só a impressão digital do pedido, nunca o texto
     // do paciente (que a exclusão do titular apaga em BookingRequest).
@@ -98,10 +101,7 @@ export async function replyAfterHoursBooking(
       summary,
       mode: open ? "open" : "closed",
     });
-    const result = await sendWhatsAppMessage(conversation.contact.phone, text, ACTION, conversation.clinicId);
-    await prisma.message.create({
-      data: { conversationId, direction: "OUTBOUND", content: text, status: result.success ? "DELIVERED" : "FAILED" },
-    });
+    // Registra antes de enviar: a próxima mensagem do paciente, segundos depois, já encontra o aviso.
     await recordAudit({
       clinicId: conversation.clinicId,
       userId: null,
@@ -110,6 +110,10 @@ export async function replyAfterHoursBooking(
       entityId: conversationId,
       before: null,
       after: { step: missing ?? "done", summaryHash },
+    });
+    const result = await sendWhatsAppMessage(conversation.contact.phone, text, ACTION, conversation.clinicId);
+    await prisma.message.create({
+      data: { conversationId, direction: "OUTBOUND", content: text, status: result.success ? "DELIVERED" : "FAILED" },
     });
   } catch (error) {
     console.error("[marcação fora do horário] falha:", errorSummary(error));

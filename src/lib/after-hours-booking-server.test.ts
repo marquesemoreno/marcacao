@@ -54,4 +54,32 @@ describe("replyAfterHoursBooking", () => {
     await replyAfterHoursBooking("conv1", { ...request, preferredDates: "segunda" });
     expect(send).toHaveBeenCalledTimes(2);
   });
+
+  const asked = (step: string, minutesAgo: number) => ({
+    changes: { step: { from: null, to: step }, summaryHash: { from: null, to: "x" } },
+    createdAt: new Date(Date.now() - minutesAgo * 60_000),
+  });
+  const semQuando = { ...request, period: "ANY", preferredDates: null };
+
+  it("não repete a mesma pergunta em menos de 1 hora; depois disso, sim", async () => {
+    db.auditLog.findMany.mockResolvedValue([asked("QUANDO", 59)]);
+    await replyAfterHoursBooking("conv1", semQuando);
+    expect(send).not.toHaveBeenCalled();
+    db.auditLog.findMany.mockResolvedValue([asked("QUANDO", 61)]);
+    await replyAfterHoursBooking("conv1", semQuando);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("a conversa segue: a pergunta seguinte e a confirmação saem na hora", async () => {
+    db.auditLog.findMany.mockResolvedValue([asked("O_QUE", 1)]);
+    await replyAfterHoursBooking("conv1", semQuando);
+    db.auditLog.findMany.mockResolvedValue([asked("O_QUE", 2), asked("QUANDO", 1)]);
+    await replyAfterHoursBooking("conv1", request);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("registra antes de enviar, para duas mensagens seguidas não gerarem dois avisos", async () => {
+    await replyAfterHoursBooking("conv1", semQuando);
+    expect(audit.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[0]);
+  });
 });

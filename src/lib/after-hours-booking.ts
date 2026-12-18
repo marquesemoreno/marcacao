@@ -20,6 +20,8 @@ const KEYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sab"];
 const NAMES = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 
 export const AFTER_HOURS_MAX_REPLIES = 3;
+/** A mesma pergunta não se repete antes disso, mesmo que o paciente mande várias mensagens. */
+export const AFTER_HOURS_REPEAT_MS = 60 * 60_000;
 
 /** Data/hora de Brasília (UTC-3) como campos UTC de um Date deslocado. */
 function brParts(d: Date) {
