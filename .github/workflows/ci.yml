@@ -22,5 +22,8 @@ jobs:
       - run: npm ci
       - name: Tipos
         run: npx tsc --noEmit -p .
+      # O next build da Vercel reprova erro de lint: sem este passo o CI passava com o deploy quebrado.
+      - name: Lint
+        run: npm run lint -- --quiet
       - name: Testes
         run: npx vitest run
