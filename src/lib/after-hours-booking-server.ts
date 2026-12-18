@@ -1,5 +1,6 @@
 import { errorSummary } from "@/lib/safe-error";
 import "server-only";
+import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { getClinicClosedDays } from "@/lib/clinic-closures-server";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
@@ -84,8 +85,11 @@ export async function replyAfterHoursBooking(
 
     const missing = missingBookingField(request);
     const summary = bookingSummary(request);
+    // A auditoria não pode ser apagada: guarda só a impressão digital do pedido, nunca o texto
+    // do paciente (que a exclusão do titular apaga em BookingRequest).
+    const summaryHash = createHash("sha256").update(`${conversationId}:${summary}`).digest("hex");
     // Pedido completo já confirmado com o mesmo resumo: não repete.
-    if (!missing && previous.some((p) => JSON.stringify(p.changes).includes(JSON.stringify(summary)))) return;
+    if (!missing && previous.some((p) => JSON.stringify(p.changes).includes(summaryHash))) return;
 
     const text = afterHoursBookingReply({
       missing,
@@ -105,7 +109,7 @@ export async function replyAfterHoursBooking(
       entity: "Conversation",
       entityId: conversationId,
       before: null,
-      after: { step: missing ?? "done", summary },
+      after: { step: missing ?? "done", summaryHash },
     });
   } catch (error) {
     console.error("[marcação fora do horário] falha:", errorSummary(error));
