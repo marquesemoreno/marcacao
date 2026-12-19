@@ -14,6 +14,7 @@ import {
   saveGoogleAdsAccount,
   setAdConsentMode,
   type AdAccountsView,
+  type AdActionResult,
   type AdConnectionView,
 } from "@/actions/ad-accounts";
 import type { AdProvider } from "@/lib/ads/ad-accounts-server";
@@ -32,13 +33,14 @@ const fmtInt = (n: number) => n.toLocaleString("pt-BR");
 
 function useAction() {
   const [pending, start] = useTransition();
-  const run = (fn: () => Promise<unknown>, okMsg: string) =>
+  const run = (fn: () => Promise<AdActionResult>, okMsg: string) =>
     start(async () => {
       try {
-        await fn();
-        toast.success(okMsg);
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Não foi possível concluir");
+        const result = await fn();
+        if (result.ok) toast.success(okMsg);
+        else toast.error(result.error);
+      } catch {
+        toast.error("Não foi possível concluir. Tente de novo.");
       }
     });
   return { pending, run };
@@ -156,9 +158,12 @@ function MetaPanel({ c }: { c: AdConnectionView | null }) {
           onSubmit={(e) => {
             e.preventDefault();
             run(async () => {
-              await connectMetaAds({ accountId, pixelId, token });
-              setToken("");
-              setEditing(false);
+              const result = await connectMetaAds({ accountId, pixelId, token });
+              if (result.ok) {
+                setToken("");
+                setEditing(false);
+              }
+              return result;
             }, "Meta Ads conectada");
           }}
         >
@@ -246,8 +251,9 @@ function GooglePanel({ c, configured }: { c: AdConnectionView | null; configured
               onSubmit={(e) => {
                 e.preventDefault();
                 run(async () => {
-                  await saveGoogleAdsAccount({ customerId, loginCustomerId: loginId, scheduledActionId: sched, attendedActionId: att });
-                  setEditing(false);
+                  const result = await saveGoogleAdsAccount({ customerId, loginCustomerId: loginId, scheduledActionId: sched, attendedActionId: att });
+                  if (result.ok) setEditing(false);
+                  return result;
                 }, "Conta Google Ads salva");
               }}
             >

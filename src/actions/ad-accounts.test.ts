@@ -18,7 +18,7 @@ vi.mock("@/lib/ads/google-ads", async (orig) => ({ ...(await orig<typeof import(
 vi.mock("@/lib/ads/ad-accounts-server", async (orig) => ({ ...(await orig<typeof import("@/lib/ads/ad-accounts-server")>()), ...accounts }));
 vi.mock("server-only", () => ({}));
 
-import { connectMetaAds, disconnectAdAccount, getAdAccountsView, saveGoogleAdsAccount } from "./ad-accounts";
+import { connectMetaAds, disconnectAdAccount, getAdAccountsView, refreshAdMetrics, saveGoogleAdsAccount } from "./ad-accounts";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -59,7 +59,7 @@ describe("contas de anúncio da clínica", () => {
 
   it("conecta a Meta: confere na plataforma, guarda cifrado na clínica da sessão", async () => {
     meta.verifyMetaConnection.mockResolvedValue({ accountName: "Conta", currency: "BRL", pixelName: "P" });
-    await connectMetaAds({ accountId: "123456789", pixelId: "987654321", token: "  EAAtoken0123456789ABCD  " });
+    expect(await connectMetaAds({ accountId: "123456789", pixelId: "987654321", token: "  EAAtoken0123456789ABCD  " })).toEqual({ ok: true });
     expect(meta.verifyMetaConnection).toHaveBeenCalledWith({ accountId: "act_123456789", pixelId: "987654321", token: "EAAtoken0123456789ABCD" });
     const arg = db.adAccountConnection.upsert.mock.calls[0][0];
     expect(arg.where).toEqual({ clinicId_provider: { clinicId: "clinic-a", provider: "META_ADS" } });
@@ -68,13 +68,39 @@ describe("contas de anúncio da clínica", () => {
   });
 
   it("recusa ids inválidos sem chamar a Meta", async () => {
-    await expect(connectMetaAds({ accountId: "abc", pixelId: "1", token: "EAAxxxxxxxxxxxxxxxxxxxxxx" })).rejects.toThrow();
+    const aviso = async (accountId: string, pixelId: string, token: string) => connectMetaAds({ accountId, pixelId, token });
+    expect(await aviso("abc", "1", "EAAxxxxxxxxxxxxxxxxxxxxxx")).toEqual({ ok: false, error: "ID da conta de anúncios inválido (só números, com ou sem act_)." });
+    expect(await aviso("123456789", "x", "EAAxxxxxxxxxxxxxxxxxxxxxx")).toMatchObject({ ok: false, error: expect.stringContaining("pixel") });
+    expect(await aviso("123456789", "987654321", "curto")).toMatchObject({ ok: false, error: expect.stringContaining("token") });
     expect(meta.verifyMetaConnection).not.toHaveBeenCalled();
   });
 
   it("clínica demo não conecta conta real", async () => {
     db.clinic.findUnique.mockResolvedValue({ cnpj: "00.000.000/0001-00" });
-    await expect(connectMetaAds({ accountId: "123456789", pixelId: "987654321", token: "EAAxxxxxxxxxxxxxxxxxxxxxx" })).rejects.toThrow(/demonstração/);
+    expect(await connectMetaAds({ accountId: "123456789", pixelId: "987654321", token: "EAAxxxxxxxxxxxxxxxxxxxxxx" })).toMatchObject({ ok: false, error: expect.stringContaining("demonstração") });
+  });
+
+  it("recusa da Meta chega à tela com o motivo, sem o token, e fica no histórico", async () => {
+    meta.verifyMetaConnection.mockRejectedValue(new Error("Invalid OAuth access token EAAxxxxxxxxxxxxxxxxxxxxxx"));
+    const out = await connectMetaAds({ accountId: "123456789", pixelId: "987654321", token: "EAAxxxxxxxxxxxxxxxxxxxxxx" });
+    expect(out).toEqual({ ok: false, error: "A Meta recusou: Invalid OAuth access token EAA***" });
+    expect(accounts.logAdSync).toHaveBeenCalledWith(expect.objectContaining({ kind: "CONNECT", ok: false }));
+    expect(db.adAccountConnection.upsert).not.toHaveBeenCalled();
+  });
+
+  it("falha ao atualizar métricas volta como aviso", async () => {
+    db.adAccountConnection.findUnique.mockResolvedValue(null);
+    expect(await refreshAdMetrics("META_ADS")).toEqual({ ok: false, error: "Conta não conectada." });
+    db.adAccountConnection.findUnique.mockResolvedValue({ id: "k1", accountId: "act_1" });
+    accounts.syncConnectionMetrics.mockResolvedValue({ ok: false, error: "Limite de uso" });
+    expect(await refreshAdMetrics("META_ADS")).toEqual({ ok: false, error: "Limite de uso" });
+    accounts.syncConnectionMetrics.mockResolvedValue({ ok: true, count: 1 });
+    expect(await refreshAdMetrics("META_ADS")).toEqual({ ok: true });
+  });
+
+  it("erro inesperado (banco) não vira aviso: o texto interno não chega à tela", async () => {
+    db.adAccountConnection.findUnique.mockRejectedValue(new Error("senha do banco"));
+    await expect(refreshAdMetrics("META_ADS")).rejects.toThrow("senha do banco");
   });
 
   it("só gestão mexe nas contas", async () => {
@@ -86,13 +112,15 @@ describe("contas de anúncio da clínica", () => {
 
   it("Google: só salva conta depois do OAuth, e confere o customer id", async () => {
     db.adAccountConnection.findUnique.mockResolvedValue(null);
-    await expect(saveGoogleAdsAccount({ customerId: "123-456-7890", loginCustomerId: "", scheduledActionId: "1", attendedActionId: "" })).rejects.toThrow(/Conecte/);
+    expect(await saveGoogleAdsAccount({ customerId: "123-456-7890", loginCustomerId: "", scheduledActionId: "1", attendedActionId: "" })).toMatchObject({ ok: false, error: expect.stringContaining("Conecte") });
 
     db.adAccountConnection.findUnique.mockResolvedValue({ id: "g1", clinicId: "clinic-a", provider: "GOOGLE_ADS", refreshToken: "enc:r", loginCustomerId: null });
     accounts.googleApiAuthFor.mockResolvedValue({ accessToken: "a", developerToken: "d", version: "v23", loginCustomerId: null });
     google.verifyGoogleCustomer.mockResolvedValue({ accountName: "Uro", currency: "BRL" });
     db.adAccountConnection.update.mockResolvedValue({ id: "g1" });
-    await saveGoogleAdsAccount({ customerId: "123-456-7890", loginCustomerId: "", scheduledActionId: "555", attendedActionId: "" });
+    expect(await saveGoogleAdsAccount({ customerId: "123-456-7890", loginCustomerId: "", scheduledActionId: "abc", attendedActionId: "" })).toMatchObject({ ok: false, error: expect.stringContaining("ação de conversão") });
+    expect(db.adAccountConnection.update).not.toHaveBeenCalled();
+    expect(await saveGoogleAdsAccount({ customerId: "123-456-7890", loginCustomerId: "", scheduledActionId: "555", attendedActionId: "" })).toEqual({ ok: true });
     expect(db.adAccountConnection.update).toHaveBeenCalledWith({
       where: { id: "g1" },
       data: expect.objectContaining({ accountId: "1234567890", conversionActionScheduled: "555", conversionActionAttended: null, status: "ACTIVE" }),
