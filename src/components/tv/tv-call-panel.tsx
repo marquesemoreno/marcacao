@@ -1,23 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Maximize, Volume2 } from "lucide-react";
+import { Maximize, Megaphone, Volume2, WifiOff } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase-client";
-import { getTvBackground, getTvCall, getTvMedia, getTvState, getTvTicker, type TvMediaView } from "@/actions/tv-call";
+import { getTvBackground, getTvMedia, getTvTicker, type TvMediaView } from "@/actions/tv-call";
 import { TvBackdrop } from "./tv-backdrop";
 import { isLightTvBackground, type TvBackground } from "@/lib/tv-background";
 import { TvTicker } from "./tv-ticker";
 import type { TickerItem } from "@/lib/tv-ticker";
 import { TvMediaStage } from "./tv-media-stage";
-import { pushCallHistory, tvSpokenText, type TvCall } from "@/lib/tv-call";
-import { audioUnlocked, playChime, speak, unlockAudio } from "@/lib/tv-audio";
+import { isFreshCall, mergeCallHistory, pushCallHistory, tvSpokenText, tvSyncDelayMs, type TvAlert, type TvCall, type TvState } from "@/lib/tv-call";
+import { audioUnlocked, playChime, speak, stopSpeaking, unlockAudio } from "@/lib/tv-audio";
 
 const fmt = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
-/** TV da sala de espera: chamada atual em destaque, últimas 4 no rodapé. Recebe { id } pelo
- * Realtime e busca a chamada com o token; confere a cada 20 s caso um aviso se perca. As
- * chamadas entram numa fila: gongo + voz uma de cada vez. */
-export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialCalls }: { token: string; clinicName: string; logoUrl?: string | null; topic: string | null; initialCalls: TvCall[] }) {
+/** TV da sala de espera: chamada atual em destaque, últimas 4 no rodapé. O Realtime só
+ * avisa que há novidade; a TV busca o estado com o token e confere a cada 20 s caso um aviso se
+ * perca. As chamadas entram numa fila: gongo + voz uma de cada vez, e passam na frente do recado. */
+export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialCalls, initialAlert = null }: { token: string; clinicName: string; logoUrl?: string | null; topic: string | null; initialCalls: TvCall[]; initialAlert?: TvAlert | null }) {
   const [calls, setCalls] = useState<TvCall[]>(initialCalls);
   const [soundOn, setSoundOn] = useState(false);
   const [flash, setFlash] = useState(false);
@@ -29,12 +29,29 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
   const seen = useRef(new Set(initialCalls.map((c) => c.id)));
   const queue = useRef<TvCall[]>([]);
   const busy = useRef(false);
+  const [alert, setAlert] = useState<TvAlert | null>(initialAlert);
+  const [alertTalking, setAlertTalking] = useState(false);
+  const alertTalkingRef = useRef(false); // enqueue precisa do valor do momento
+  const seenAlert = useRef(initialAlert?.id ?? null);
+  const alertToSay = useRef<string | null>(null);
+  const [offline, setOffline] = useState(false);
+  const failures = useRef(0);
 
   const drain = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
-    while (queue.current.length) {
-      const call = queue.current.shift()!;
+    while (queue.current.length || alertToSay.current) {
+      const call = queue.current.shift();
+      if (!call) {
+        const text = alertToSay.current!;
+        alertToSay.current = null;
+        if (!audioUnlocked()) continue;
+        setAlertTalking((alertTalkingRef.current = true));
+        await playChime();
+        if (!queue.current.length) await speak(text);
+        setAlertTalking((alertTalkingRef.current = false));
+        continue;
+      }
       setCalls((h) => pushCallHistory(h, call));
       setFlash(true);
       if (audioUnlocked()) {
@@ -56,6 +73,7 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
       if (seen.current.has(call.id)) return;
       seen.current.add(call.id);
       queue.current.push(call);
+      if (alertTalkingRef.current) stopSpeaking();
       void drain();
     },
     [drain],
@@ -67,32 +85,84 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
     return () => clearInterval(t);
   }, []);
 
-  // Tempo real
-  useEffect(() => {
-    const supabase = getSupabaseClient();
-    if (!supabase || !topic) return;
-    const channel = supabase
-      .channel(topic)
-      .on("broadcast", { event: "call_patient" }, async ({ payload }) => {
-        const id = (payload as { id?: string })?.id;
-        if (!id || seen.current.has(id)) return;
-        const call = await getTvCall(token, id).catch(() => null);
-        if (call) enqueue(call);
-      })
-      .subscribe();
-    return () => void supabase.removeChannel(channel);
-  }, [topic, token, enqueue]);
+  const applyState = useCallback(
+    (state: TvState) => {
+      const unseen = state.calls.filter((c) => !seen.current.has(c.id));
+      const stale = unseen.filter((c) => !isFreshCall(c, state.now));
+      if (stale.length) {
+        stale.forEach((c) => seen.current.add(c.id));
+        setCalls((h) => mergeCallHistory(h, stale));
+      }
+      for (const c of unseen.filter((c) => isFreshCall(c, state.now)).reverse()) enqueue(c);
+      setAlert(state.alert);
+      if (!state.alert) alertToSay.current = null;
+      else if (state.alert.id !== seenAlert.current) {
+        seenAlert.current = state.alert.id;
+        alertToSay.current = state.alert.text;
+        void drain();
+      }
+    },
+    [enqueue, drain],
+  );
 
-  // Rede de segurança: confere a cada 20 s (aviso perdido, Wi-Fi caiu).
+  // Busca o estado: na hora quando o Realtime avisa ou a internet volta, e de 20 em 20 s por
+  // garantia. Endereço fixo em vez de server action: continua valendo depois de um deploy.
   useEffect(() => {
-    const t = setInterval(async () => {
-      const state = await getTvState(token).catch(() => undefined);
-      if (state === null) return setRevoked(true);
-      if (!state) return;
-      for (const c of [...state.calls].reverse()) enqueue(c);
-    }, 20_000);
-    return () => clearInterval(t);
-  }, [token, enqueue]);
+    let timer: ReturnType<typeof setTimeout>;
+    let running = false;
+    let again = false;
+    let stopped = false;
+    const sync = async () => {
+      if (running) {
+        again = true;
+        return;
+      }
+      running = true;
+      clearTimeout(timer);
+      try {
+        const res = await fetch(`/api/tv/${token}/state`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+        if (stopped) return;
+        if (res.status === 404) return setRevoked(true);
+        if (!res.ok) throw new Error(String(res.status));
+        const state = (await res.json()) as TvState;
+        if (stopped) return;
+        failures.current = 0;
+        setOffline(false);
+        applyState(state);
+      } catch {
+        if (stopped) return;
+        failures.current += 1;
+        // Uma falha solta não assusta a sala; duas seguidas mostram o aviso.
+        if (failures.current >= 2) setOffline(true);
+      } finally {
+        running = false;
+      }
+      timer = setTimeout(sync, again ? 0 : tvSyncDelayMs(failures.current));
+      again = false;
+    };
+    const now = () => void sync();
+    timer = setTimeout(sync, 20_000);
+    window.addEventListener("online", now);
+    const supabase = topic ? getSupabaseClient() : null;
+    const channel = supabase
+      ?.channel(topic!)
+      .on("broadcast", { event: "call_patient" }, now)
+      .on("broadcast", { event: "notice" }, now)
+      .subscribe((status) => status === "SUBSCRIBED" && now()); // também ao reconectar: pega o que perdeu
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener("online", now);
+      if (supabase && channel) void supabase.removeChannel(channel);
+    };
+  }, [topic, token, applyState]);
+
+  // O recado sai da tela na hora certa, mesmo sem internet.
+  useEffect(() => {
+    if (!alert) return;
+    const t = setTimeout(() => setAlert(null), alert.remainingMs);
+    return () => clearTimeout(t);
+  }, [alert]);
 
   // Vídeos/propaganda/música: carrega e confere a cada 5 min (mudanças na configuração).
   useEffect(() => {
@@ -113,11 +183,14 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
     return () => clearInterval(t);
   }, [token]);
 
-  // Recarrega a página 1×/dia de madrugada (TV ligada direto, vazamento de memória).
+  // Recarrega a página 1×/dia de madrugada (TV ligada direto, vazamento de memória). Sem internet,
+  // espera ela voltar: recarregar offline deixaria a TV na página de erro do navegador.
   useEffect(() => {
+    let due = false;
     const t = setInterval(() => {
       const d = new Date();
-      if (d.getHours() === 4 && d.getMinutes() < 1) window.location.reload();
+      if (d.getHours() === 4 && d.getMinutes() < 1) due = true;
+      if (due && navigator.onLine && failures.current === 0) window.location.reload();
     }, 60_000);
     return () => clearInterval(t);
   }, []);
@@ -134,9 +207,10 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
     return (
       <div className={`relative isolate flex h-dvh flex-col ${th.root}`}>
         <TvBackdrop mode={bg} dim={flash} />
-        <Header th={th} clinicName={clinicName} logoUrl={logoUrl} soundOn={soundOn} onUnlock={async () => setSoundOn(await unlockAudio())} now={now} />
+        <Header th={th} clinicName={clinicName} logoUrl={logoUrl} soundOn={soundOn} onUnlock={async () => setSoundOn(await unlockAudio())} now={now} offline={offline} />
+        {alert && <AlertBanner text={alert.text} light={th.light} />}
         <div className="grid min-h-0 flex-1 grid-cols-[7fr_3fr] gap-[1.5vw] px-[2vw] pb-[2vh]">
-          <TvMediaStage items={media} ducked={flash} soundOn={soundOn} light={th.light} />
+          <TvMediaStage items={media} ducked={flash || alertTalking} soundOn={soundOn} light={th.light} />
           <aside className="flex min-h-0 flex-col gap-[1.5vh]" aria-live="assertive">
             <div className={`rounded-[1.2vw] border-4 px-[1.5vw] py-[3vh] text-center ${flash ? th.flashCard : `${th.cardBorder} ${th.card}`}`}>
               <p className={`text-[clamp(0.9rem,1.4vw,1.75rem)] uppercase tracking-[0.2em] ${th.label}`}>{current ? "Chamando" : "Aguarde ser chamado"}</p>
@@ -173,6 +247,7 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
       <header className="flex items-center justify-between px-[3vw] py-[2vh]">
         <ClinicBrand th={th} clinicName={clinicName} logoUrl={logoUrl} size="lg" />
         <div className="flex items-center gap-4">
+          {offline && <OfflineTag th={th} />}
           {!soundOn && (
             <button
               type="button"
@@ -193,6 +268,7 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
           <p className={`text-[clamp(1.25rem,3vw,3rem)] font-semibold tabular-nums ${th.clock}`}>{fmt.format(now)}</p>
         </div>
       </header>
+      {alert && <AlertBanner text={alert.text} light={th.light} />}
 
       <main className="flex flex-1 flex-col items-center justify-center px-[4vw] text-center" aria-live="assertive">
         {current ? (
@@ -307,11 +383,30 @@ function ClinicBrand({ th, clinicName, logoUrl, size }: { th: TvTheme; clinicNam
   );
 }
 
-function Header({ th, clinicName, logoUrl, soundOn, onUnlock, now }: { th: TvTheme; clinicName: string; logoUrl: string | null; soundOn: boolean; onUnlock: () => void; now: Date }) {
+function OfflineTag({ th }: { th: TvTheme }) {
+  return (
+    <p role="status" className={`inline-flex items-center gap-2 text-[clamp(0.8rem,1.2vw,1.4rem)] font-medium ${th.sub}`}>
+      <WifiOff className="h-[1.2em] w-[1.2em]" aria-hidden /> Sem conexão. Tentando de novo…
+    </p>
+  );
+}
+
+/** Recado da clínica: ocupa uma faixa própria, sem cobrir chamada, histórico nem vídeo. */
+function AlertBanner({ text, light }: { text: string; light: boolean }) {
+  return (
+    <div role="status" className={`mx-[2vw] mb-[2vh] flex items-center gap-[1.5vw] rounded-[1.2vw] border-2 px-[2vw] py-[2vh] ${light ? "border-amber-500 bg-amber-50 text-amber-950" : "border-amber-400 bg-amber-950 text-amber-50"}`}>
+      <Megaphone className={`h-[clamp(2rem,3.5vw,4rem)] w-[clamp(2rem,3.5vw,4rem)] shrink-0 ${light ? "text-amber-700" : "text-amber-400"}`} aria-hidden />
+      <p className="min-w-0 break-words text-[clamp(1.4rem,2.8vw,3.5rem)] font-semibold leading-tight">{text}</p>
+    </div>
+  );
+}
+
+function Header({ th, clinicName, logoUrl, soundOn, onUnlock, now, offline }: { th: TvTheme; clinicName: string; logoUrl: string | null; soundOn: boolean; onUnlock: () => void; now: Date; offline: boolean }) {
   return (
     <header className="flex items-center justify-between px-[2vw] py-[1.5vh]">
       <ClinicBrand th={th} clinicName={clinicName} logoUrl={logoUrl} size="md" />
       <div className="flex items-center gap-4">
+        {offline && <OfflineTag th={th} />}
         {!soundOn && (
           <button type="button" onClick={onUnlock} className="inline-flex animate-pulse items-center gap-2 rounded-xl bg-amber-500 px-5 py-3 text-lg font-bold text-slate-950">
             <Volume2 className="h-6 w-6" aria-hidden /> Toque para ativar o som

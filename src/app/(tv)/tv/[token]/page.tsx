@@ -16,5 +16,5 @@ export default async function TvPage({ params }: { params: Promise<{ token: stri
       </main>
     );
   }
-  return <TvCallPanel token={token} clinicName={state.clinicName} logoUrl={logoUrl} topic={state.topic} initialCalls={state.calls} />;
+  return <TvCallPanel token={token} clinicName={state.clinicName} logoUrl={logoUrl} topic={state.topic} initialCalls={state.calls} initialAlert={state.alert} />;
 }

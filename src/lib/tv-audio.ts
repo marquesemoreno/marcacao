@@ -58,6 +58,11 @@ function ptVoice(): SpeechSynthesisVoice | null {
   return voices.find((v) => v.lang === "pt-BR") ?? voices.find((v) => v.lang.startsWith("pt")) ?? null;
 }
 
+/** Corta a fala atual (o recado dá lugar à chamada do paciente); speak() resolve pelo onerror. */
+export function stopSpeaking(): void {
+  if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+
 export function speak(text: string): Promise<void> {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return Promise.resolve();
   return new Promise((resolve) => {

@@ -27,9 +27,9 @@ export function agendaTopicFor(clinicId: string): string | null {
   return secret ? agendaTopic(clinicId, secret) : null;
 }
 
-/** Aviso de chamada pra TV da sala de espera ({ id } só; a TV busca o resto). Nunca lança:
+/** Aviso de chamada ou recado pra TV da sala de espera ({ id } só; a TV busca o resto). Nunca lança:
  * a TV também confere a cada 20 s. */
-export async function notifyTvCall(clinicId: string, id: string): Promise<void> {
+export async function notifyTvCall(clinicId: string, id: string, event: "call_patient" | "notice" = "call_patient"): Promise<void> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const secret = process.env.NEXTAUTH_SECRET;
@@ -38,7 +38,7 @@ export async function notifyTvCall(clinicId: string, id: string): Promise<void> 
     await fetch(`${url}/realtime/v1/api/broadcast`, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ messages: [{ topic: tvTopic(clinicId, secret), event: "call_patient", payload: { id } }] }),
+      body: JSON.stringify({ messages: [{ topic: tvTopic(clinicId, secret), event, payload: { id } }] }),
       signal: AbortSignal.timeout(2000),
     });
   } catch {

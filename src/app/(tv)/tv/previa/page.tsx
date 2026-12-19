@@ -22,7 +22,7 @@ export default async function TvPreviewPage() {
   }
   return (
     <>
-      <TvCallPanel token={TV_PREVIEW_TOKEN} clinicName={state.clinicName} logoUrl={logoUrl} topic={null} initialCalls={[]} />
+      <TvCallPanel token={TV_PREVIEW_TOKEN} clinicName={state.clinicName} logoUrl={logoUrl} topic={null} initialCalls={[]} initialAlert={state.alert} />
       <div className="pointer-events-none fixed left-1/2 top-3 z-50 -translate-x-1/2 rounded-full bg-black/70 px-4 py-1.5 text-sm font-medium text-white">
         Prévia — só você vê. As chamadas de pacientes não aparecem aqui.
       </div>

@@ -2,10 +2,11 @@ import { ManagerOnly, currentUserCan, currentUserIsManager } from "@/components/
 import { PageHeader } from "@/components/clinic/page-header";
 import { Eye } from "lucide-react";
 import { TvSettings } from "@/components/clinic/tv-settings";
-import { getTickerSettings, getTvBackgroundSetting, getTvLogoSetting, getTvSettings, listTvMedia } from "@/actions/tv-call";
+import { getTickerSettings, getTvAlertSetting, getTvBackgroundSetting, getTvLogoSetting, getTvSettings, listTvMedia } from "@/actions/tv-call";
 import { TvLogoSettings } from "@/components/clinic/tv-logo-settings";
 import { TvBackgroundSettings } from "@/components/clinic/tv-background-settings";
 import { TvTickerSettings } from "@/components/clinic/tv-ticker-settings";
+import { TvAlertSettings } from "@/components/clinic/tv-alert-settings";
 import { TvMediaSettings } from "@/components/clinic/tv-media-settings";
 import { ArrivalFenceSettings } from "@/components/clinic/arrival-fence-settings";
 import { getArrivalFence, listQueueServicesAdmin } from "@/actions/queue-ticket";
@@ -22,7 +23,7 @@ export default async function TvSettingsPage() {
   if (!(await currentUserCan("tv"))) return <ManagerOnly />;
   const manager = await currentUserIsManager();
   const today = todayInBahia();
-  const [settings, agenda, media, fence, services, ticker, background, logo] = await Promise.all([getTvSettings(), getAgenda(addDays(today, -7), addDays(today, 7)).catch(() => null), listTvMedia().catch(() => []), manager ? getArrivalFence() : null, manager ? listQueueServicesAdmin() : null, getTickerSettings(), getTvBackgroundSetting(), getTvLogoSetting().catch(() => null)]);
+  const [settings, agenda, media, fence, services, ticker, background, logo, alert] = await Promise.all([getTvSettings(), getAgenda(addDays(today, -7), addDays(today, 7)).catch(() => null), listTvMedia().catch(() => []), manager ? getArrivalFence() : null, manager ? listQueueServicesAdmin() : null, getTickerSettings(), getTvBackgroundSetting(), getTvLogoSetting().catch(() => null), getTvAlertSetting()]);
   // Médicos com agenda nas últimas/próximas 2 semanas (o nome vem igual ao da ponte).
   const doctors = [...new Set((agenda?.items ?? []).map((i) => i.doctor?.trim()).filter((d): d is string => !!d))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   return (
@@ -42,6 +43,7 @@ export default async function TvSettingsPage() {
             </a>
           }
         />
+        <TvAlertSettings initial={alert} />
         <Group id="grp-telas" title="Telas e salas" hint="Feito uma vez: o link de cada TV ou totem e a sala de cada médico.">
           <TvSettings initial={settings} doctors={doctors} />
         </Group>
