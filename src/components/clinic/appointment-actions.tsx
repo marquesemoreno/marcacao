@@ -15,23 +15,23 @@ const actionStyles: Record<
 > = {
   CONFIRMED: {
     icon: CheckCircle2,
-    className: "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
+    className: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60",
   },
   CANCELLED: {
     icon: XCircle,
-    className: "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100",
+    className: "bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/60",
   },
   COMPLETED: {
     icon: CheckCheck,
-    className: "border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100",
+    className: "bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-900/60",
   },
   NO_SHOW: {
     icon: UserX,
-    className: "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100",
+    className: "bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-300 dark:hover:bg-amber-900/60",
   },
   PENDING: {
     icon: CheckCircle2,
-    className: "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100",
+    className: "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700",
   },
 };
 
@@ -86,11 +86,11 @@ export function AppointmentActions({
         type="button"
         disabled={isSendingReminder || status === "CANCELLED" || status === "COMPLETED"}
         onClick={handleSendReminder}
-        className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition-colors disabled:opacity-50 shadow-2xs"
+        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-100 disabled:opacity-50 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
         title="Enviar lembrete via WhatsApp para o paciente"
       >
-        <Send className="h-3.5 w-3.5 text-emerald-600" />
-        {isSendingReminder ? "Enviando..." : reminderStatus === "SENT" ? "Reenviar Lembrete" : "Disparar Lembrete"}
+        <Send className="h-3.5 w-3.5" />
+        {isSendingReminder ? "Enviando..." : reminderStatus === "SENT" ? "Reenviar lembrete" : "Enviar lembrete"}
       </button>
 
       {actions.map((action) => {
@@ -102,7 +102,7 @@ export function AppointmentActions({
             type="button"
             disabled={isPending}
             onClick={() => handleClick(action.status)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${style.className}`}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${style.className}`}
           >
             <Icon className="h-3.5 w-3.5" />
             {isPending && pendingStatus === action.status ? "..." : action.label}

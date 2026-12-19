@@ -16,7 +16,7 @@ const TABS: { id: AdKind; label: string; hint: string }[] = [
   { id: "relatorio", label: "Relatório de anúncios", hint: "Cole os números exportados do Google ou da Meta e receba a análise da semana." },
 ];
 
-const card = "rounded-2xl bg-white p-5 dark:bg-slate-900";
+const card = "glass-surface p-5";
 
 function copy(text: string) {
   navigator.clipboard.writeText(text).then(() => toast.success("Copiado"), () => toast.error("Não foi possível copiar"));
@@ -99,7 +99,7 @@ function Result({ result }: { result: Extract<MarketingResult, { ok: true }> }) 
           {campaign.adGroups.length} grupos · {campaign.adGroups.reduce((n, g) => n + g.keywords.length, 0)} palavras-chave ·{" "}
           {campaign.negativeKeywords.length} negativas. Tudo sai <strong>pausado</strong>: revise e ative no Google Ads.
         </p>
-        <Button onClick={download} className="bg-emerald-600 text-white hover:bg-emerald-700">
+        <Button onClick={download} className="h-9 rounded-full bg-emerald-600 px-4 text-white hover:bg-emerald-700">
           <Download className="size-4" /> Baixar CSV
         </Button>
       </div>
@@ -161,7 +161,7 @@ export function MarketingAssistant() {
 
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="Tipo de assistente" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800">
+      <div role="tablist" aria-label="Tipo de assistente" className="glass-surface inline-flex max-w-full gap-1 overflow-x-auto !rounded-full p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -172,8 +172,8 @@ export function MarketingAssistant() {
               setKind(t.id);
               setResult(null);
             }}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-              kind === t.id ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100" : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
+            className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+              kind === t.id ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
             }`}
           >
             {t.label}
@@ -232,7 +232,7 @@ export function MarketingAssistant() {
           <p className="text-xs text-slate-500">
             Usa o nome, a cidade, as especialidades e o responsável técnico cadastrados. Conta no consumo de IA da clínica.
           </p>
-          <Button type="submit" disabled={pending} className="bg-emerald-600 text-white hover:bg-emerald-700">
+          <Button type="submit" disabled={pending} className="h-9 rounded-full bg-emerald-600 px-4 text-white hover:bg-emerald-700">
             {pending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
             {pending ? "Gerando..." : "Gerar"}
           </Button>

@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { Inbox, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/clinic/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getWaitingBoard, setUnansweredReturnMinutes, type WaitingRow } from "@/actions/waiting-board";
 import { RETURN_MINUTE_OPTIONS } from "@/lib/queue-return";
 import { errorMessage } from "@/lib/error-message";
@@ -64,71 +65,82 @@ export function WaitingBoard() {
     : undefined;
 
   return (
-    <div className="space-y-4 p-4 md:p-6">
-      <PageHeader title="Esperando" subtitle={subtitle} />
+    <div className="soft-canvas h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-6xl space-y-4 p-4 sm:p-6 md:p-8">
+        <PageHeader title="Esperando" subtitle={subtitle} />
 
-      {board?.canConfigure && (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-          <div className="min-w-0 flex-1">
-            <h2 className="font-semibold">Volta à fila</h2>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Conversa com dono e paciente sem resposta volta para Não Atribuídas, com uma nota dizendo quem não respondeu. Conta só o horário
-              comercial, no máximo 2 vezes seguidas.
-            </p>
+        {board?.canConfigure && (
+          <section className="glass-surface flex flex-wrap items-center justify-between gap-3 p-5">
+            <div className="min-w-[16rem] flex-1">
+              <h2 className="text-sm font-semibold">Volta à fila</h2>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                Conversa com dono e paciente sem resposta volta para Não Atribuídas, com uma nota dizendo quem não respondeu. Conta só o horário
+                comercial, no máximo 2 vezes seguidas.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <span className="sr-only">Prazo da volta à fila</span>
+              {saving && <Loader2 className="h-4 w-4 animate-spin text-slate-400" aria-hidden />}
+              <select
+                value={board.returnMinutes ?? ""}
+                disabled={saving}
+                onChange={(e) => changeMinutes(e.target.value)}
+                className="h-9 rounded-full border border-slate-200 bg-white px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 dark:border-white/10 dark:bg-slate-900"
+              >
+                <option value="">Desligado</option>
+                {RETURN_MINUTE_OPTIONS.map((m) => (
+                  <option key={m} value={m}>
+                    Depois de {m} min
+                  </option>
+                ))}
+              </select>
+            </label>
+          </section>
+        )}
+
+        {error && (
+          <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
+            {error}
+          </p>
+        )}
+        {!board && !error && (
+          <div role="status" className="grid gap-4 md:grid-cols-2">
+            <span className="sr-only">Carregando</span>
+            <Skeleton className="h-64 rounded-[1.25rem]" />
+            <Skeleton className="h-64 rounded-[1.25rem]" />
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <span className="sr-only">Prazo da volta à fila</span>
-            {saving && <Loader2 className="h-4 w-4 animate-spin text-slate-400" aria-hidden />}
-            <select
-              value={board.returnMinutes ?? ""}
-              disabled={saving}
-              onChange={(e) => changeMinutes(e.target.value)}
-              className="h-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm"
-            >
-              <option value="">Desligado</option>
-              {RETURN_MINUTE_OPTIONS.map((m) => (
-                <option key={m} value={m}>
-                  Depois de {m} min
-                </option>
-              ))}
-            </select>
-          </label>
-        </section>
-      )}
+        )}
 
-      {error && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-          {error}
-        </p>
-      )}
-      {!board && !error && <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-label="Carregando" />}
-
-      {board && (
-        <div className="grid gap-4 md:grid-cols-2">
-          <Column title="Aguardando resposta" empty="Ninguém esperando agora." rows={board.waiting} now={now} showSince />
-          <Column title="Em atendimento" empty="Nenhuma conversa em atendimento." rows={board.inService} now={now} />
-        </div>
-      )}
+        {board && (
+          <div className="grid gap-4 md:grid-cols-2">
+            <Column title="Aguardando resposta" empty="Ninguém esperando agora." rows={board.waiting} now={now} showSince />
+            <Column title="Em atendimento" empty="Nenhuma conversa em atendimento." rows={board.inService} now={now} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
 function Column({ title, empty, rows, now, showSince }: { title: string; empty: string; rows: WaitingRow[]; now: number; showSince?: boolean }) {
   return (
-    <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-      <h2 className="font-semibold">
+    <section className="glass-surface p-5">
+      <h2 className="text-sm font-semibold">
         {title} <span className="text-sm font-normal text-slate-500 tabular-nums">({rows.length})</span>
       </h2>
       {rows.length === 0 ? (
-        <p className="mt-3 text-sm text-slate-500">{empty}</p>
+        <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+          <Inbox className="size-8 text-slate-400" strokeWidth={1.5} aria-hidden />
+          <p className="text-sm text-slate-600 dark:text-slate-400">{empty}</p>
+        </div>
       ) : (
-        <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+        <ul className="mt-2 divide-y divide-slate-900/[0.05] dark:divide-white/[0.06]">
           {rows.map((r) => (
             <li key={r.id}>
               <Link
                 href={`/clinic/inbox?c=${r.id}`}
                 prefetch={false}
-                className="flex items-center justify-between gap-3 rounded py-2 hover:bg-slate-50 dark:hover:bg-slate-800/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
+                className="flex items-center justify-between -mx-2 gap-3 rounded-xl px-2 py-2.5 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
               >
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{r.name}</span>

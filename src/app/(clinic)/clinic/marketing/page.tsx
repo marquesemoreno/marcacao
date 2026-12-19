@@ -17,26 +17,28 @@ export default async function MarketingPage() {
   const manager = allowed && (await requireClinicManager().then(() => true, () => false));
   const adAccounts = manager ? await getAdAccountsView() : null;
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="Assistente de Marketing"
-        subtitle="Campanhas de Google Ads e Meta Ads com os dados da clínica, dentro das regras de publicidade médica"
-      />
-      {allowed ? (
-        <>
-          {presence && <GooglePresenceCard setup={presence} />}
-          {adAccounts && (
-            <Suspense>
-              <AdAccountsCard view={adAccounts} />
-            </Suspense>
-          )}
-          <MarketingAssistant />
-        </>
-      ) : (
-        <p className="rounded-2xl bg-white p-6 text-sm text-slate-600 dark:bg-slate-900 dark:text-slate-400">
-          Esta tela é da gestão e do marketing da clínica.
-        </p>
-      )}
+    <div className="soft-canvas h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:p-6 md:p-8">
+        <PageHeader
+          title="Assistente de Marketing"
+          subtitle="Campanhas de Google Ads e Meta Ads com os dados da clínica, dentro das regras de publicidade médica"
+        />
+        {allowed ? (
+          <>
+            {presence && <GooglePresenceCard setup={presence} />}
+            {adAccounts && (
+              <Suspense>
+                <AdAccountsCard view={adAccounts} />
+              </Suspense>
+            )}
+            <MarketingAssistant />
+          </>
+        ) : (
+          <p className="glass-surface p-6 text-sm text-slate-600 dark:text-slate-400">
+            Esta tela é da gestão e do marketing da clínica.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

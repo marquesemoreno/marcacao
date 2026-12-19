@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Loader2, Plug, RefreshCw, Unplug, XCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,8 @@ import {
 } from "@/actions/ad-accounts";
 import type { AdProvider } from "@/lib/ads/ad-accounts-server";
 
-const card = "rounded-2xl bg-white p-5 dark:bg-slate-900";
+const card = "glass-surface p-5";
+const primaryButton = "h-9 rounded-full bg-emerald-600 px-4 text-white hover:bg-emerald-700";
 const NAME: Record<string, string> = { META_ADS: "Meta Ads", GOOGLE_ADS: "Google Ads" };
 const KIND: Record<string, string> = { CONNECT: "Conexão", METRICS: "Métricas", CONVERSIONS: "Conversões", DISCONNECT: "Desconexão" };
 const GADS_MSG: Record<string, string> = {
@@ -184,7 +186,7 @@ function MetaPanel({ c }: { c: AdConnectionView | null }) {
             </p>
           </div>
           <div className="flex gap-2 sm:col-span-2">
-            <Button type="submit" size="sm" disabled={pending}>
+            <Button type="submit" disabled={pending} className={primaryButton}>
               {pending ? <Loader2 className="size-4 animate-spin" /> : <Plug className="size-4" />} Conferir e conectar
             </Button>
             {c && (
@@ -227,7 +229,7 @@ function GooglePanel({ c, configured }: { c: AdConnectionView | null; configured
       ) : !c ? (
         <div className="mt-2 space-y-2">
           <p className="text-sm text-slate-600 dark:text-slate-400">Entre com a conta Google que administra os anúncios da clínica.</p>
-          <a href="/api/ads/google/connect" className={buttonVariants({ size: "sm", className: "" })}>
+          <a href="/api/ads/google/connect" className={cn(buttonVariants(), primaryButton)}>
               <Plug className="size-4" /> Conectar Google Ads
             </a>
         </div>
@@ -277,7 +279,7 @@ function GooglePanel({ c, configured }: { c: AdConnectionView | null; configured
                 Metas › Conversões › a ação (tipo Importação, por cliques): o número depois de <code>ctId=</code> na URL. Sem ação preenchida, só as métricas são lidas.
               </p>
               <div className="flex gap-2 sm:col-span-2">
-                <Button type="submit" size="sm" disabled={pending}>
+                <Button type="submit" disabled={pending} className={primaryButton}>
                   {pending ? <Loader2 className="size-4 animate-spin" /> : <Plug className="size-4" />} Conferir e salvar
                 </Button>
                 {c.status !== "PENDING" && (
