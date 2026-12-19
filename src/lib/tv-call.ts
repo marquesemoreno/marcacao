@@ -58,8 +58,38 @@ export function pushCallHistory<T extends { id: string }>(list: T[], call: T, ma
   return [call, ...list.filter((c) => c.id !== call.id)].slice(0, max);
 }
 
-/** Evento no canal da TV. Não leva nome: a TV busca a chamada pelo id com o token dela. */
-export type TvCallSignal = { id: string };
+/** Só anuncia chamada recente: depois de uma queda de internet, quem já foi atendido não é chamado
+ * de novo. Compara com a hora do servidor, porque o relógio de TV Box costuma estar errado. */
+export const TV_CALL_FRESH_MS = 2 * 60_000;
+export function isFreshCall(call: { calledAt: string }, serverNow: string): boolean {
+  return Date.parse(serverNow) - Date.parse(call.calledAt) <= TV_CALL_FRESH_MS;
+}
+
+/** Chamadas que entram caladas no histórico, na ordem do horário (mais recente primeiro). */
+export function mergeCallHistory<T extends { id: string; calledAt: string }>(list: T[], calls: T[], max = 5): T[] {
+  const known = new Set(list.map((c) => c.id));
+  return [...list, ...calls.filter((c) => !known.has(c.id))].sort((a, b) => Date.parse(b.calledAt) - Date.parse(a.calledAt)).slice(0, max);
+}
+
+/** Próxima conferência: 20 s com tudo certo; em falha 5, 10, 20, 40 e no máximo 60 s. */
+export function tvSyncDelayMs(failures: number): number {
+  return failures === 0 ? 20_000 : Math.min(60_000, 5_000 * 2 ** (failures - 1));
+}
+
+// ── Recado instantâneo (aparece na hora em todas as TVs da clínica) ─────────────
+export const TV_ALERT_MAX_CHARS = 140;
+export const TV_ALERT_MINUTES = [1, 5, 15, 60];
+export type TvAlert = { id: string; text: string; remainingMs: number };
+
+/** Recado ainda no ar, ou null se o tempo acabou. */
+export function activeTvAlert(row: { id: string; source: string; durationSec: number; createdAt: Date } | null, now: Date): TvAlert | null {
+  if (!row) return null;
+  const remainingMs = row.createdAt.getTime() + row.durationSec * 1000 - now.getTime();
+  return remainingMs > 0 ? { id: row.id, text: row.source, remainingMs } : null;
+}
+
+/** Resposta de /api/tv/<token>/state. */
+export type TvState = { clinicName: string; topic: string | null; calls: TvCall[]; alert: TvAlert | null; now: string };
 
 /** O que a TV recebe ao buscar a chamada. */
 export type TvCall = {

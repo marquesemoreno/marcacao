@@ -1748,6 +1748,22 @@ model TvDisplay {
   @@map("tv_displays")
 }
 
+/// TV esperando aprovação: mostra o código em /tv/parear e a clínica digita em Configurações › TV.
+/// O segredo só existe na TV (aqui fica o hash); é com ele que a TV busca o link depois de aprovada.
+model TvPairing {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  secretHash String   @unique @map("secret_hash")
+  /// Preenchido já no pedido quando a TV abriu /tv/<clinica>: só essa clínica pode aprovar.
+  clinicId   String?  @map("clinic_id")
+  displayId  String?  @map("display_id")
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([expiresAt])
+  @@map("tv_pairings")
+}
+
 /// Sala fixa de cada médico (chave = doctorKey do nome); dá pra trocar na hora de chamar.
 model DoctorRoom {
   id        String   @id @default(cuid())

@@ -236,6 +236,8 @@ interface InboxLayoutProps {
   ) => Promise<{ success: boolean; error?: string } | void> | { success: boolean; error?: string } | void;
   onUpdateFunnelStage: (stage: FunnelStage) => Promise<void> | void;
   onClaimConversation?: () => Promise<void> | void;
+  /** "Pegar próximo sem dono" (listas vazias) — assume a primeira da fila e devolve o id. Só na clínica. */
+  onClaimNext?: () => Promise<string | null>;
   /** Atribui várias conversas da fila de uma vez (seleção múltipla). */
   onBulkAssign?: (conversationIds: string[], agentId: string) => Promise<void> | void;
   /** "Assumir Conversa" — reatribui à força pra mim mesmo se a conversa já tiver dono
@@ -513,6 +515,10 @@ const ContactListItem = React.memo(function ContactListItem({
               <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400">
                 <Zap className="w-3 h-3" aria-hidden /> Transferida pra você
               </span>
+            ) : c.queueState === 'URGENCIA_CLINICA' ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-700 px-1.5 py-px font-semibold text-white">
+                <AlertTriangle className="w-3 h-3" aria-hidden /> Urgência
+              </span>
             ) : c.queueState === 'REMARCACAO_PENDENTE' ? (
               <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400">
                 <CalendarClock className="w-3 h-3" /> Remarcação pendente
@@ -598,6 +604,7 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
   onUpdatePatient,
   onUpdateFunnelStage,
   onClaimConversation,
+  onClaimNext,
   onBulkAssign,
   onTakeOverConversation,
   onLoadContactMedia,
@@ -1047,19 +1054,27 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
     [contacts, selectedDept, selectedTagFilter, searchQuery]
   );
 
-  // Coluna estreita: as abas rolam de lado — a ativa sempre fica à vista.
-  const tabsScrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const box = tabsScrollRef.current;
-    const active = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!box || !active) return;
-    const ar = active.getBoundingClientRect();
-    const br = box.getBoundingClientRect();
-    if (ar.left < br.left || ar.right > br.right) {
-      box.scrollLeft += ar.left - br.left - (br.width - ar.width) / 2;
-    }
-    // Contadores chegam depois e alargam as abas — reavalia quando mudam.
-  }, [filterTab, visibleTabIds, pendingCount, unassignedCount]);
+  const [isClaimingNext, setIsClaimingNext] = useState(false);
+  const claimNextButton =
+    onClaimNext && !!unassignedCount ? (
+      <button
+        type="button"
+        disabled={isClaimingNext}
+        onClick={async () => {
+          setIsClaimingNext(true);
+          try {
+            const id = await onClaimNext();
+            if (id) handleSelectContactMobile(id);
+          } finally {
+            setIsClaimingNext(false);
+          }
+        }}
+        className="inline-flex min-h-11 sm:min-h-9 items-center justify-center gap-2 rounded-full bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 disabled:opacity-60"
+      >
+        <UserPlus className="w-4 h-4" aria-hidden />
+        {isClaimingNext ? 'Pegando…' : 'Pegar próximo sem dono'}
+      </button>
+    ) : null;
 
   // Divisórias da fila (Prioridade / Aguardando / Sem resposta há +48 h / resto).
   const groupCounts = useMemo(() => {
@@ -1514,11 +1529,9 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
                 <span
                   aria-label={`${attendantCapacity.awaiting} ${attendantCapacity.awaiting === 1 ? "paciente aguardando" : "pacientes aguardando"} sua resposta`}
                   className={`inline-flex items-center gap-1 whitespace-nowrap tabular-nums text-xs font-semibold px-2 py-0.5 rounded-md border ${
-                    attendantCapacity.level === "high"
-                      ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
-                      : attendantCapacity.level === "busy"
-                      ? "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800"
-                      : "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                    attendantCapacity.level === "ok"
+                      ? "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200/70 dark:border-slate-700"
+                      : "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800"
                   }`}
                   title={
                     attendantCapacity.level === "high"
@@ -1595,19 +1608,10 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
           )}
 
           {/* Abas de Filtros: Segmented Control Compacto + botão de escolher quais abas mostrar */}
-          {/* min-w-0 + rolagem: as abas nunca passam da largura da fila (antes "Não
-              Atribuídas" e os ícones invadiam a coluna da conversa). */}
-          <div className="flex min-w-0 items-center gap-1.5">
-          {/* 26/11: barra fina visível + roda do mouse rola de lado — antes a rolagem era
-              invisível e as abas da direita ficavam inalcançáveis em tela estreita. */}
-          <div
-            ref={tabsScrollRef}
-            onWheel={(e) => {
-              const box = e.currentTarget;
-              if (box.scrollWidth > box.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) box.scrollLeft += e.deltaY;
-            }}
-            className="flex-1 min-w-0 flex items-center gap-0.5 p-1 bg-slate-900/5 dark:bg-white/[0.06] rounded-2xl text-xs font-medium overflow-x-auto [scrollbar-width:thin] [scrollbar-color:rgb(148_163_184/0.6)_transparent] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400/60"
-          >
+          {/* As abas que não cabem quebram para a linha de baixo: com rolagem, "Finalizadas"
+              aparecia cortada ("Fin…"). */}
+          <div className="flex min-w-0 items-start gap-1.5">
+          <div className="flex-1 min-w-0 flex flex-wrap items-center gap-0.5 p-1 bg-slate-900/5 dark:bg-white/[0.06] rounded-2xl text-xs font-medium">
             {ALL_INBOX_TABS.filter((tab) => visibleTabIds.includes(tab.id)).map((tab) => {
               // C3: um único estilo de aba ativa. O alerta de espera sem responsável virou só
               // a cor do contador (vermelho passado o limiar) — antes a aba inteira ficava
@@ -1635,8 +1639,10 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
                   {!!count && (
                     <span
                       className={`min-w-[18px] px-1 rounded-md text-xs font-bold tabular-nums leading-[18px] ${
-                        isUnassignedAlert || tab.id === 'pendentes'
+                        isUnassignedAlert
                           ? 'bg-rose-700 text-white'
+                          : tab.id === 'nao_atribuidas'
+                          ? 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200'
                           : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
                       }`}
                     >
@@ -1780,6 +1786,8 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
                   Limpar busca
                 </button>
               )}
+              {/* No computador, sem conversa aberta, o botão já aparece no centro da tela. */}
+              {!searchQuery && <div className={selectedContact ? undefined : 'md:hidden'}>{claimNextButton}</div>}
             </div>
           ) : (
             filteredContacts.map((c, i) => {
@@ -1911,7 +1919,9 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
                   Nenhuma conversa aberta nesta caixa de entrada
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-medium">
-                  Assim que um paciente mandar uma mensagem pelo WhatsApp, a conversa aparece aqui.
+                  {unassignedCount
+                    ? `${unassignedCount} ${unassignedCount === 1 ? 'conversa está' : 'conversas estão'} sem dono nesta clínica.`
+                    : 'Assim que um paciente mandar uma mensagem pelo WhatsApp, a conversa aparece aqui.'}
                 </p>
               </div>
             ) : (
@@ -1919,6 +1929,7 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
                 Selecione uma conversa na fila à esquerda para iniciar o atendimento.
               </p>
             )}
+            {claimNextButton}
 
             <FeedbackWidget
               admin={Boolean(onClinicFilterChange)}

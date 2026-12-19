@@ -10,6 +10,11 @@
 - A TV mostra **primeiro nome + inicial** ("Lucas M.") e a voz fala **primeiro + último nome**. Histórico: últimas 4,
   apagado depois de 24 h. O canal em tempo real só leva o id da chamada; a TV busca o resto com o token do link.
 
+## Conectar a TV pelo código
+- Na TV: abra `/tv/parear`, `/tv/<nome-da-clínica>` ou o app Conecta TV (`docs/tv-android-apk.md`). Aparece um código de 6 números, que vale 10 min.
+- Na clínica: Configurações › TV › **Conectar TV pelo código**. A TV entra no painel sozinha, sem digitar o link longo.
+- O endereço com o nome da clínica nunca mostra chamadas: só o código. Quem libera é alguém logado da própria clínica.
+
 ## Montar a TV com mini PC / Raspberry Pi
 1. Raspberry Pi OS (com desktop) ou qualquer mini PC com Chrome/Chromium, ligado na TV por HDMI, som pela TV.
 2. Abrir o navegador em modo kiosk, com som liberado sem toque:
@@ -23,7 +28,17 @@
    ou usar um mini PC com Windows/ChromeOS (vozes pt-BR já vêm).
 
 Sem o `--autoplay-policy`, a TV mostra "Toque para ativar o som" — basta um clique/toque cada vez que a página abre.
-A página recarrega sozinha às 4h e confere chamadas a cada 20 s se o tempo real cair.
+A página recarrega sozinha às 4h (só com internet) e confere chamadas a cada 20 s se o tempo real cair.
+
+## Queda de internet
+- A TV segue com o que já está na tela, mostra "Sem conexão. Tentando de novo…" no topo e tenta de novo em 5, 10, 20, 40
+  e depois a cada 60 s; confere na hora quando a rede volta. Vídeos e o letreiro já carregados podem parar.
+- Chamada feita há mais de 2 min entra calada no histórico: quem já foi atendido não é chamado de novo.
+- Limite: sem internet nenhuma chamada nova chega à TV. Para isso seria preciso um servidor dentro da clínica.
+
+## Recado instantâneo
+- Configurações › TV › **Recado na TV agora**: até 140 caracteres, por 1, 5, 15 ou 60 min, em todas as TVs da clínica.
+  Aparece numa faixa própria e é falado uma vez. A chamada de paciente passa na frente e interrompe a fala do recado.
 
 ## Logo, imagens, vídeos e música
 - Configurações › TV › **Logo da clínica**: PNG/JPG/WEBP até 2 MB, aparece no canto de cima numa placa branca (no lugar do nome).

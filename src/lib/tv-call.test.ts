@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doctorKey, pushCallHistory, resolveRoom, tvDisplayName, tvSpokenName, tvSpokenText } from "./tv-call";
+import { activeTvAlert, doctorKey, isFreshCall, mergeCallHistory, pushCallHistory, resolveRoom, tvDisplayName, tvSpokenName, tvSpokenText, tvSyncDelayMs } from "./tv-call";
 
 describe("tvDisplayName (o que aparece na TV — LGPD: primeiro nome + inicial)", () => {
   it("primeiro nome e inicial do último sobrenome", () => {
@@ -55,5 +55,31 @@ describe("pushCallHistory", () => {
     for (const id of ["1", "2", "3", "4", "5", "6"]) h = pushCallHistory(h, c(id));
     expect(h.map((x) => x.id)).toEqual(["6", "5", "4", "3", "2"]);
     expect(pushCallHistory(h, c("4")).map((x) => x.id)).toEqual(["4", "6", "5", "3", "2"]);
+  });
+});
+
+describe("volta de uma queda de internet", () => {
+  const now = "2026-12-18T12:00:00.000Z";
+  const call = (id: string, calledAt: string) => ({ id, calledAt });
+  it("só anuncia chamada de até 2 min, pela hora do servidor", () => {
+    expect(isFreshCall(call("a", "2026-12-18T11:58:00.000Z"), now)).toBe(true);
+    expect(isFreshCall(call("a", "2026-12-18T11:57:59.000Z"), now)).toBe(false);
+  });
+  it("as antigas entram no histórico pela hora, sem passar na frente da atual", () => {
+    const list = [call("atual", "2026-12-18T11:59:00.000Z"), call("velha", "2026-12-18T11:00:00.000Z")];
+    const merged = mergeCallHistory(list, [call("perdida", "2026-12-18T11:30:00.000Z"), call("velha", "2026-12-18T11:00:00.000Z")]);
+    expect(merged.map((c) => c.id)).toEqual(["atual", "perdida", "velha"]);
+  });
+  it("tenta de novo com espera crescente até 60 s", () => {
+    expect([0, 1, 2, 3, 4, 5, 50].map(tvSyncDelayMs)).toEqual([20_000, 5_000, 10_000, 20_000, 40_000, 60_000, 60_000]);
+  });
+});
+
+describe("activeTvAlert", () => {
+  const row = { id: "r", source: "Atraso de 30 min", durationSec: 60, createdAt: new Date("2026-12-18T12:00:00Z") };
+  it("fica no ar só pelo tempo escolhido", () => {
+    expect(activeTvAlert(row, new Date("2026-12-18T12:00:20Z"))).toEqual({ id: "r", text: "Atraso de 30 min", remainingMs: 40_000 });
+    expect(activeTvAlert(row, new Date("2026-12-18T12:01:00Z"))).toBeNull();
+    expect(activeTvAlert(null, new Date())).toBeNull();
   });
 });

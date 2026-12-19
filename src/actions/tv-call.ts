@@ -3,9 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClinicPermission } from "@/lib/session";
-import { tvTopicFor } from "@/lib/realtime-server";
-import { createPatientCall, issueTvDisplay, recentCalls, recoverDisplayRaw, resolveTvDisplay, toTvCall } from "@/lib/tv-call-server";
-import { doctorKey, TV_PREVIEW_TOKEN, type TvCall } from "@/lib/tv-call";
+import { notifyTvCall, tvTopicFor } from "@/lib/realtime-server";
+import { createMemoryRateLimit } from "@/lib/memory-rate-limit";
+import { clinicSlug, parsePairCode } from "@/lib/tv-pair-code";
+import { approveTvPairing } from "@/lib/tv-pairing";
+import { createPatientCall, issueTvDisplay, recentCalls, recoverDisplayRaw, resolveTvDisplay } from "@/lib/tv-call-server";
+import { activeTvAlert, doctorKey, TV_ALERT_MAX_CHARS, TV_ALERT_MINUTES, TV_PREVIEW_TOKEN, type TvAlert, type TvCall, type TvState } from "@/lib/tv-call";
 import { getBaseUrl } from "@/lib/format";
 import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-server";
 import { checkTvLogoUpload, checkTvUpload, parseSpotifyUrl, parseYoutubeUrl, youtubeOembedUrl, TV_LOGO_KIND, TV_MEDIA_KINDS, type TvMediaKind } from "@/lib/tv-media";
@@ -29,11 +32,13 @@ export async function callPatientOnTv(input: {
 /** Salas fixas + TVs da clínica (tela Configurações › TV da sala de espera). */
 export async function getTvSettings() {
   const { clinicId } = await requireClinicPermission("tv");
-  const [rooms, displays] = await Promise.all([
+  const [clinic, rooms, displays] = await Promise.all([
+    prisma.clinic.findUnique({ where: { id: clinicId }, select: { name: true, tradeName: true } }),
     prisma.doctorRoom.findMany({ where: { clinicId }, orderBy: { doctor: "asc" } }),
     prisma.tvDisplay.findMany({ where: { clinicId, revokedAt: null }, orderBy: { createdAt: "asc" } }),
   ]);
   return {
+    pairUrl: `${getBaseUrl()}/tv/${clinicSlug(clinic?.tradeName || clinic?.name || "") || "parear"}`,
     rooms: rooms.map((r) => ({ doctor: r.doctor, room: r.room })),
     displays: displays.map((d) => ({ id: d.id, name: d.name, kind: d.kind, lastSeenAt: d.lastSeenAt?.toISOString() ?? null, fixed: !!recoverDisplayRaw(d) })),
   };
@@ -65,6 +70,22 @@ export async function createTvLink(name: string, kind: "TV" | "TOTEM" | "QR" = "
   const { id, raw } = await issueTvDisplay(clinicId, name, k);
   revalidatePath("/clinic/tv");
   return { id, url: displayUrl(k, raw) };
+}
+
+// São 1 milhão de códigos: 20 tentativas por 10 min não chegam a lugar nenhum.
+const pairAttempts = createMemoryRateLimit(20, 10 * 60_000);
+
+/** Liga a TV que está mostrando este código em /tv/parear (app ou navegador da TV). */
+export async function pairTv(input: { code: string; name: string }): Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }> {
+  const { clinicId } = await requireClinicPermission("tv");
+  const code = parsePairCode(String(input.code ?? ""));
+  if (!code) return { ok: false, error: "O código tem 6 números." };
+  if (pairAttempts.limited(clinicId)) return { ok: false, error: "Muitas tentativas. Espere 10 minutos." };
+  const name = String(input.name ?? "").trim().slice(0, 60) || "TV da recepção";
+  const tv = await approveTvPairing(clinicId, code, name);
+  if (!tv) return { ok: false, error: "Código não encontrado. Confira os números na TV: ele muda a cada 10 minutos." };
+  revalidatePath("/clinic/tv");
+  return { ok: true, id: tv.id, name };
 }
 
 function displayUrl(kind: string, raw: string) {
@@ -115,14 +136,19 @@ async function tvForToken(token: string): Promise<{ clinicId: string; preview: b
   return tv && tv.kind === "TV" ? { clinicId: tv.clinicId, preview: false } : null;
 }
 
-export async function getTvState(token: string): Promise<{ clinicName: string; topic: string | null; calls: TvCall[] } | null> {
+export async function getTvState(token: string): Promise<TvState | null> {
   const tv = await tvForToken(token);
   if (!tv) return null;
-  const clinic = await prisma.clinic.findUnique({ where: { id: tv.clinicId }, select: { name: true, tradeName: true } });
+  const [clinic, alert, calls] = await Promise.all([
+    prisma.clinic.findUnique({ where: { id: tv.clinicId }, select: { name: true, tradeName: true } }),
+    currentAlert(tv.clinicId),
+    tv.preview ? [] : recentCalls(tv.clinicId),
+  ]);
   const name = clinic?.tradeName || clinic?.name || "";
+  const now = new Date().toISOString();
   // Prévia: sem chamadas reais nem canal ao vivo (não fala nomes de pacientes no computador da recepção).
-  if (tv.preview) return { clinicName: name, topic: null, calls: [] };
-  return { clinicName: name, topic: tvTopicFor(tv.clinicId), calls: await recentCalls(tv.clinicId) };
+  if (tv.preview) return { clinicName: name, topic: null, calls, alert, now };
+  return { clinicName: name, topic: tvTopicFor(tv.clinicId), calls, alert, now };
 }
 
 /** Lado da TV: logo da clínica (só ao abrir a página — a TV recarrega às 4 h; 12 h cobre o dia). */
@@ -175,11 +201,39 @@ export async function saveTvLogo(path: string | null): Promise<{ url: string | n
   return { url: path ? await tvLogoUrl(clinicId, 1) : null };
 }
 
-export async function getTvCall(token: string, id: string): Promise<TvCall | null> {
-  const tv = await tvForToken(token);
-  if (!tv) return null;
-  const row = await prisma.patientCall.findFirst({ where: { id, clinicId: tv.clinicId } });
-  return row ? toTvCall(row) : null;
+// ── Recado instantâneo ──────────────────────────────────────────────────────────
+
+const ALERT_KIND = "TV_ALERT";
+
+async function currentAlert(clinicId: string): Promise<TvAlert | null> {
+  return activeTvAlert(await prisma.tvMediaItem.findFirst({ where: { clinicId, kind: ALERT_KIND }, orderBy: { createdAt: "desc" } }), new Date());
+}
+
+export async function getTvAlertSetting(): Promise<TvAlert | null> {
+  const { clinicId } = await requireClinicPermission("tv");
+  return currentAlert(clinicId);
+}
+
+/** Mostra o recado em todas as TVs da clínica; um novo substitui o anterior. */
+export async function showTvAlert(input: { text: string; minutes: number }): Promise<{ ok: true; alert: TvAlert } | { ok: false; error: string }> {
+  const { clinicId } = await requireClinicPermission("tv");
+  const text = String(input.text ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return { ok: false, error: "Escreva o recado." };
+  if (text.length > TV_ALERT_MAX_CHARS) return { ok: false, error: `O recado passa de ${TV_ALERT_MAX_CHARS} caracteres.` };
+  if (!TV_ALERT_MINUTES.includes(input.minutes)) return { ok: false, error: "Escolha por quanto tempo mostrar." };
+  const [, row] = await prisma.$transaction([
+    prisma.tvMediaItem.deleteMany({ where: { clinicId, kind: ALERT_KIND } }),
+    prisma.tvMediaItem.create({ data: { clinicId, kind: ALERT_KIND, source: text, title: "Recado na TV", durationSec: input.minutes * 60 } }),
+  ]);
+  await notifyTvCall(clinicId, row.id, "notice");
+  return { ok: true, alert: { id: row.id, text, remainingMs: input.minutes * 60_000 } };
+}
+
+export async function clearTvAlert() {
+  const { clinicId } = await requireClinicPermission("tv");
+  await prisma.tvMediaItem.deleteMany({ where: { clinicId, kind: ALERT_KIND } });
+  await notifyTvCall(clinicId, "", "notice");
+  return { success: true as const };
 }
 
 // ── Mídia da TV (vídeos, propaganda, música) ────────────────────────────────────
