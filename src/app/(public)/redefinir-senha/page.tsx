@@ -26,7 +26,8 @@ function ResetForm() {
     if (pw !== pw2) return setError("As duas senhas não são iguais.");
     setSaving(true);
     try {
-      await resetPasswordWithToken(token, pw);
+      const result = await resetPasswordWithToken(token, pw);
+      if (!result.success) return setError(result.error);
       setDone(true);
     } catch (err) {
       setError(errorMessage(err, "Não foi possível salvar."));

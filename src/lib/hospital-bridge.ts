@@ -2,6 +2,7 @@ import { errorSummary } from "@/lib/safe-error";
 import "server-only";
 import type { BridgeCampaignPatient } from "@/lib/campaign-audience";
 import { prisma } from "@/lib/prisma";
+import { NoticeError } from "@/lib/notice";
 import { decryptToken } from "@/lib/token-crypto";
 import type { PlainClinicProcedureItem, PlainAppointment } from "@/lib/serialize";
 import { sendWhatsAppMessage, formatToWhatsAppNumber } from "@/lib/whatsapp";
@@ -306,17 +307,16 @@ export async function createBridgeAppointment(
   }
 ): Promise<PlainAppointment> {
   const config = await getBridgeConfig(clinicId);
-  if (!config) throw new Error("Integração hospitalar não está configurada para esta clínica.");
+  if (!config) throw new NoticeError("Integração hospitalar não está configurada para esta clínica.");
 
   const servicoId = fromBridgeProcedureId(input.clinicProcedureId);
   const convenioId = input.convenioId ? Number(input.convenioId) : undefined;
   const procedures = await fetchBridgeProcedures(clinicId, convenioId);
   const procedure = procedures.find((p) => p.id === servicoId);
-  if (!procedure) throw new Error("Procedimento não encontrado no sistema da clínica.");
+  if (!procedure) throw new NoticeError("Procedimento não encontrado no sistema da clínica.");
 
-  // Erro de rede/timeout aqui é `TypeError`/`AbortError` cru do fetch, não um Error
-  // nosso — sem esse try/catch ele sobe direto da Server Action e o Next exibe só a
-  // mensagem genérica de erro de produção, escondendo o motivo real do usuário.
+  // Sem resposta não quer dizer que não gravou: o tempo pode ter acabado depois do INSERT.
+  // Por isso o aviso manda conferir a Agenda antes de repetir (evita marcação em dobro).
   let response: Response;
   try {
     response = await fetch(`${config.apiUrl}/api/agendamentos`, {
@@ -337,12 +337,12 @@ export async function createBridgeAppointment(
       signal: AbortSignal.timeout(15000),
     });
   } catch (error) {
-    const reason = error instanceof Error ? error.message : "erro desconhecido";
-    throw new Error(`Não foi possível falar com o sistema da clínica (${reason}). Tente novamente.`);
+    console.error("Agendamento na ponte sem resposta:", errorSummary(error));
+    throw new NoticeError("O sistema da clínica não respondeu. Confira na Agenda se a marcação entrou antes de tentar de novo.");
   }
   const body = await response.json().catch(() => null);
   if (!response.ok || !body?.success) {
-    throw new Error(body?.message || `Não foi possível registrar o agendamento (HTTP ${response.status}).`);
+    throw new NoticeError(body?.message || `Não foi possível registrar o agendamento (HTTP ${response.status}).`);
   }
 
   const clinic = await prisma.clinic.findUnique({ where: { id: clinicId } });

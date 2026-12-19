@@ -336,7 +336,7 @@ export const ScheduleModal: React.FC<ScheduleModalProps> = ({
 
     setSubmitting(true);
     try {
-      const appointment = await createClinicAppointment({
+      const result = await createClinicAppointment({
         patientName,
         patientCpf: cpf || undefined,
         patientPhone: phone,
@@ -349,6 +349,8 @@ export const ScheduleModal: React.FC<ScheduleModalProps> = ({
         patientId: patientId || undefined,
         notes: notes.trim() || undefined,
       });
+      if (!result.ok) return void toast.error(result.error);
+      const appointment = result.data;
 
       setIsSuccess(true);
       const price = formatCurrency(selectedProcedure.promotionalPrice ?? selectedProcedure.price);

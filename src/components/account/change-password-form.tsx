@@ -69,7 +69,8 @@ export function ChangePasswordForm() {
     }
     setSaving(true);
     try {
-      await changeMyPassword(currentPassword, newPassword);
+      const result = await changeMyPassword(currentPassword, newPassword);
+      if (!result.success) return void toast.error(result.error);
       // A troca derruba as sessões; update() renova a deste aparelho.
       await update();
       toast.success("Senha alterada. Os outros aparelhos foram desconectados.");

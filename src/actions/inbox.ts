@@ -16,6 +16,7 @@ import { parseNewContactExtra, type NewContactExtra } from "@/lib/new-contact-ex
 import { revalidatePath } from "next/cache";
 import { ConversationStatus, Prisma, type ConversationFunnelStage } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { NoticeError } from "@/lib/notice";
 import { requireClinicSession } from "@/lib/session";
 import { assertCanSendText, dispatchOutboundText, requireWhatsAppPhone } from "@/lib/outbound-dispatch";
 import { whatsappService, formatToWhatsAppNumber, isValidWhatsAppNumber, fetchWhatsAppProfilePicture, type QuotedMessageRef } from "@/lib/whatsapp";
@@ -64,11 +65,11 @@ export async function createContact(name: string, phone: string, extra?: NewCont
 
   const trimmedName = name.trim();
   if (trimmedName.length < 2) {
-    throw new Error("Informe o nome do contato.");
+    throw new NoticeError("Informe o nome do contato.");
   }
   const fullPhone = formatToWhatsAppNumber(phone);
   if (!isValidWhatsAppNumber(fullPhone)) {
-    throw new Error("Telefone inválido. Informe com DDD e 9 dígitos (ex: 77999998888).");
+    throw new NoticeError("Telefone inválido. Informe com DDD e 9 dígitos (ex: 77999998888).");
   }
 
   const existingContact = await prisma.contact.findUnique({

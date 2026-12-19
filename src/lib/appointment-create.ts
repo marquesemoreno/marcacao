@@ -1,6 +1,7 @@
 import "server-only";
 import { errorSummary } from "@/lib/safe-error";
 import { prisma } from "@/lib/prisma";
+import { NoticeError } from "@/lib/notice";
 import { createAppointmentSchema, type CreateAppointmentInput } from "@/lib/schemas/appointment";
 import { sendAppointmentConfirmation } from "@/lib/whatsapp";
 import { toPlainAppointment } from "@/lib/serialize";
@@ -16,12 +17,12 @@ import { isBridgeId, getBridgeClinicId, createBridgeAppointment } from "@/lib/ho
 
 type AppointmentData = ReturnType<typeof parseAppointmentInput>;
 
-/** ZodError não chega legível no client (o Next redige o erro em produção e mostra só uma
- * mensagem genérica) — converte pra um Error simples com o motivo real. */
+/** ZodError não é aviso legível — converte no motivo real, que a action do painel devolve
+ * como valor (withNotices). */
 export function parseAppointmentInput(input: CreateAppointmentInput) {
   const parsed = createAppointmentSchema.safeParse(input);
   if (!parsed.success) {
-    throw new Error(parsed.error.issues[0]?.message || "Dados do agendamento inválidos.");
+    throw new NoticeError(parsed.error.issues[0]?.message || "Dados do agendamento inválidos.");
   }
   return parsed.data;
 }
@@ -76,7 +77,7 @@ export async function createCatalogAppointment(data: AppointmentData, affiliateC
 export async function createAppointmentForClinic(clinicId: string, data: AppointmentData) {
   if (isBridgeId(data.clinicProcedureId)) {
     if (getBridgeClinicId(data.clinicProcedureId) !== clinicId) {
-      throw new Error("Procedimento não encontrado nesta clínica.");
+      throw new NoticeError("Procedimento não encontrado nesta clínica.");
     }
     return createBridgeAppointment(clinicId, {
       patientName: data.patientName,
@@ -97,7 +98,7 @@ export async function createAppointmentForClinic(clinicId: string, data: Appoint
     select: { clinicId: true },
   });
   if (!procedure || procedure.clinicId !== clinicId) {
-    throw new Error("Procedimento não encontrado nesta clínica.");
+    throw new NoticeError("Procedimento não encontrado nesta clínica.");
   }
   return createCatalogAppointment(data);
 }

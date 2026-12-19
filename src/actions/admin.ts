@@ -267,7 +267,7 @@ export async function createTeamMember(formData: FormData) {
 export async function resetAttendantPassword(userId: string, newPassword: string) {
   await requireAdminSession();
   const problem = passwordProblem(newPassword);
-  if (problem) throw new Error(problem);
+  if (problem) return { success: false as const, error: problem };
   const bcrypt = (await import("bcryptjs")).default;
   const passwordHash = await bcrypt.hash(newPassword, 10);
   // Senha redefinida pelo admin derruba as sessões abertas dessa pessoa.

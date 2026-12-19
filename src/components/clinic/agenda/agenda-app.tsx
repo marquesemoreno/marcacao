@@ -865,6 +865,8 @@ export function AgendaApp({ initialDate, initialView, closedDays }: { initialDat
                 time: data.rawTime,
                 arrivalOrder: data.arrivalOrder,
                 price: data.priceValue,
+              }).then((result) => {
+                if (!result.ok) toast.error(`Agendado, mas a confirmação não saiu: ${result.error}`);
               }).catch((error) =>
                 toast.error(`Agendado, mas a confirmação não saiu: ${errorMessage(error, "tente de novo pelo Chat.")}`)
               );

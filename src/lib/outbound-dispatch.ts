@@ -1,6 +1,7 @@
 import "server-only";
 import type { ConversationChannel } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { NoticeError } from "@/lib/notice";
 import { whatsappService, type QuotedMessageRef } from "@/lib/whatsapp";
 import { sendInstagramMessage } from "@/lib/instagram";
 import { messagingWindowState } from "@/lib/instagram-webhook";
@@ -17,7 +18,7 @@ export type DispatchResult = { success: boolean; skipped?: boolean; keyId?: stri
 
 /** Mensagem de erro já pronta pra toast — lançada antes de gravar a mensagem, pra não
  * deixar balão "falhou" de algo que nunca teria como sair. */
-export class ChannelUnavailableError extends Error {}
+export class ChannelUnavailableError extends NoticeError {}
 
 /** Recursos que só existem no gateway de WhatsApp (mídia, áudio, cartão de contato,
  * reação, edição) — em conversa de Instagram, avisa em vez de tentar. Devolve o telefone

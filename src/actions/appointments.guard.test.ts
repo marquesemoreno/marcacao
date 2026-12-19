@@ -30,6 +30,7 @@ vi.mock("@/lib/hospital-bridge", () => ({
 }));
 
 import { createAppointment, createClinicAppointment } from "./appointments";
+import { NoticeError } from "@/lib/notice";
 
 const base = { patientName: "Maria Souza", patientPhone: "77999990000", date: "2026-12-01" };
 const listed = { id: "cp1", clinicId: "clinic-a", clinic: { active: true, listedInMarketplace: true } };
@@ -102,6 +103,19 @@ describe("createAppointment (público, sem login)", () => {
 });
 
 describe("createClinicAppointment (painel)", () => {
+  const otherClinic = { ok: false, error: "Procedimento não encontrado nesta clínica." };
+
+  it("devolve como valor o motivo da recusa (o Next esconde o texto da exceção)", async () => {
+    bridge.createBridgeAppointment.mockRejectedValue(new NoticeError("Horário ocupado."));
+    const r = await createClinicAppointment({ ...base, clinicProcedureId: "bridge:clinic-a:12" });
+    expect(r).toEqual({ ok: false, error: "Horário ocupado." });
+  });
+
+  it("erro inesperado continua exceção, sem vazar o texto para a tela", async () => {
+    bridge.createBridgeAppointment.mockRejectedValue(new Error("senha do banco"));
+    await expect(createClinicAppointment({ ...base, clinicProcedureId: "bridge:clinic-a:12" })).rejects.toThrow();
+  });
+
   it("sem sessão de clínica nem de admin, recusa", async () => {
     session.getClinicSessionOrNull.mockResolvedValue(null);
     session.requireAdminSession.mockRejectedValue(new Error("Não autorizado"));
@@ -110,26 +124,26 @@ describe("createClinicAppointment (painel)", () => {
   });
 
   it("grava na ponte da clínica da sessão", async () => {
-    const a = await createClinicAppointment({ ...base, clinicProcedureId: "bridge:clinic-a:12", medicoId: "7" });
-    expect(a.id).toBe("bridge-appt");
+    const r = await createClinicAppointment({ ...base, clinicProcedureId: "bridge:clinic-a:12", medicoId: "7" });
+    expect(r).toEqual({ ok: true, data: { id: "bridge-appt" } });
     expect(bridge.createBridgeAppointment).toHaveBeenCalledWith("clinic-a", expect.objectContaining({ clinicProcedureId: "bridge:clinic-a:12", medicoId: "7" }));
   });
 
   it("recusa id da ponte de outra clínica", async () => {
-    await expect(createClinicAppointment({ ...base, clinicProcedureId: "bridge:clinic-b:12" })).rejects.toThrow();
+    expect(await createClinicAppointment({ ...base, clinicProcedureId: "bridge:clinic-b:12" })).toEqual(otherClinic);
     expect(bridge.createBridgeAppointment).not.toHaveBeenCalled();
   });
 
   it("recusa procedimento do catálogo de outra clínica", async () => {
     db.clinicProcedure.findUnique.mockResolvedValue({ ...listed, clinicId: "clinic-b" });
-    await expect(createClinicAppointment({ ...base, clinicProcedureId: "cp1" })).rejects.toThrow();
+    expect(await createClinicAppointment({ ...base, clinicProcedureId: "cp1" })).toEqual(otherClinic);
     expect(db.appointment.create).not.toHaveBeenCalled();
   });
 
   it("clínica fora do marketplace agenda no próprio catálogo", async () => {
     db.clinicProcedure.findUnique.mockResolvedValue({ ...listed, clinic: { active: true, listedInMarketplace: false } });
-    const a = await createClinicAppointment({ ...base, clinicProcedureId: "cp1" });
-    expect(a.id).toBe("a1");
+    const r = await createClinicAppointment({ ...base, clinicProcedureId: "cp1" });
+    expect(r).toMatchObject({ ok: true, data: { id: "a1" } });
   });
 
   it("admin agenda na clínica dona do procedimento", async () => {

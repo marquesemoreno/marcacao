@@ -1113,7 +1113,7 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
     let sentToPatient = false;
     if (isBridgeAppointment && scope !== "admin" && data.sendToPatient !== false) {
       try {
-        await sendBookingConfirmation(selectedContactId, {
+        const result = await sendBookingConfirmation(selectedContactId, {
           patientName: selectedContact?.name ?? "",
           procedure: data.specialty,
           doctorName: data.doctorName,
@@ -1122,7 +1122,8 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
           arrivalOrder: data.arrivalOrder,
           price: data.priceValue,
         });
-        sentToPatient = true;
+        sentToPatient = result.ok;
+        if (!result.ok) toast.error(`Agendado, mas a confirmação não saiu: ${result.error}`);
       } catch (error) {
         toast.error(`Agendado, mas a confirmação não saiu: ${errorMessage(error, "tente de novo pelo Chat.")}`);
       }

@@ -3,6 +3,7 @@
 import { isMarketplaceEnabled } from "@/lib/public-features";
 import { cookies, headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { NoticeError, withNotices } from "@/lib/notice";
 import { type CreateAppointmentInput } from "@/lib/schemas/appointment";
 import { AFFILIATE_REF_COOKIE } from "@/lib/affiliate";
 import { isBridgeId } from "@/lib/hospital-bridge";
@@ -102,8 +103,10 @@ export async function createAppointment(input: CreateAppointmentInput) {
 export async function createClinicAppointment(input: CreateAppointmentInput) {
   const clinicSession = await getClinicSessionOrNull();
   if (!clinicSession) await requireAdminSession();
-  const data = parseAppointmentInput(input);
-  const clinicId = clinicSession?.clinicId ?? (await clinicIdOfProcedure(data.clinicProcedureId));
-  if (!clinicId) throw new Error("Procedimento não encontrado.");
-  return createAppointmentForClinic(clinicId, data);
+  return withNotices(async () => {
+    const data = parseAppointmentInput(input);
+    const clinicId = clinicSession?.clinicId ?? (await clinicIdOfProcedure(data.clinicProcedureId));
+    if (!clinicId) throw new NoticeError("Procedimento não encontrado.");
+    return createAppointmentForClinic(clinicId, data);
+  });
 }

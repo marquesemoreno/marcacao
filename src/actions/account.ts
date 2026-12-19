@@ -23,8 +23,8 @@ async function me() {
 export async function changeMyPassword(currentPassword: string, newPassword: string) {
   const user = await me();
   const problem = passwordProblem(newPassword);
-  if (problem) throw new Error(problem);
-  if (!(await bcrypt.compare(currentPassword, user.passwordHash))) throw new Error("Senha atual incorreta.");
+  if (problem) return { success: false as const, error: problem };
+  if (!(await bcrypt.compare(currentPassword, user.passwordHash))) return { success: false as const, error: "Senha atual incorreta." };
   const passwordHash = await bcrypt.hash(newPassword, 10);
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash, sessionVersion: { increment: 1 } } });
   return { success: true as const };
@@ -126,10 +126,12 @@ export async function checkResetToken(token: string) {
 /** Usa o link: grava a senha nova, queima o token e derruba todas as sessões. */
 export async function resetPasswordWithToken(token: string, newPassword: string) {
   const problem = passwordProblem(newPassword);
-  if (problem) throw new Error(problem);
+  if (problem) return { success: false as const, error: problem };
   const row = await prisma.passwordResetToken.findUnique({ where: { tokenHash: hashResetToken(String(token ?? "")) } });
   const status = resetTokenStatus(row);
-  if (status !== "ok" || !row) throw new Error(status === "expired" ? "O link venceu. Peça outro." : "Link inválido ou já usado. Peça outro.");
+  if (status !== "ok" || !row) {
+    return { success: false as const, error: status === "expired" ? "O link venceu. Peça outro." : "Link inválido ou já usado. Peça outro." };
+  }
   const passwordHash = await bcrypt.hash(newPassword, 10);
   await prisma.$transaction([
     prisma.passwordResetToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),

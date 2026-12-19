@@ -176,13 +176,14 @@ export function ClinicAttendantsModal({ clinicId, clinicName }: { clinicId: stri
   }
 
   async function handleResetPassword(attendantId: string) {
-    if (resetPasswordValue.length < 6) {
-      toast.error("A senha precisa ter pelo menos 6 caracteres.");
+    if (resetPasswordValue.length < 8) {
+      toast.error("A senha precisa ter pelo menos 8 caracteres, com letra e número.");
       return;
     }
     setResettingPassword(true);
     try {
-      await resetAttendantPassword(attendantId, resetPasswordValue);
+      const result = await resetAttendantPassword(attendantId, resetPasswordValue);
+      if (!result.success) return void toast.error(result.error);
       toast.success("Senha redefinida com sucesso.");
       setResetPasswordForId(null);
       setResetPasswordValue("");
@@ -381,7 +382,7 @@ export function ClinicAttendantsModal({ clinicId, clinicName }: { clinicId: stri
                         <input
                           id={`reset-pwd-${attendant.id}`}
                           type="password"
-                          placeholder="Nova senha (mín. 6 caracteres)"
+                          placeholder="Nova senha (mín. 8, com letra e número)"
                           value={resetPasswordValue}
                           onChange={(e) => setResetPasswordValue(e.target.value)}
                           autoComplete="new-password"

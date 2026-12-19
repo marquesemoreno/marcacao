@@ -477,7 +477,7 @@ export function PatientPage({ profile, autoSchedule = false }: { profile: Patien
             let sent = false;
             if (isBridge && data.sendToPatient !== false) {
               try {
-                await sendBookingConfirmation(p.conversationId, {
+                const result = await sendBookingConfirmation(p.conversationId, {
                   patientName: name,
                   procedure: data.specialty,
                   doctorName: data.doctorName,
@@ -486,7 +486,8 @@ export function PatientPage({ profile, autoSchedule = false }: { profile: Patien
                   arrivalOrder: data.arrivalOrder,
                   price: data.priceValue,
                 });
-                sent = true;
+                sent = result.ok;
+                if (!result.ok) toast.error(`Agendado, mas a confirmação não saiu: ${result.error}`);
               } catch (error) {
                 toast.error(`Agendado, mas a confirmação não saiu: ${errorMessage(error, "tente de novo pelo Chat.")}`);
               }
