@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Conecta TV</string>
+    <string name="offline">Sem conexão com %1$s.\nTentando de novo…\n\nPara conferir o endereço, aperte Voltar no controle.</string>
+    <string name="menu_continue">Continuar</string>
+    <string name="menu_reload">Recarregar</string>
+    <string name="menu_test_voice">Testar a voz</string>
+    <string name="menu_server">Endereço do servidor</string>
+    <string name="menu_disconnect">Desconectar esta TV</string>
+    <string name="menu_exit">Sair</string>
+    <string name="voice_ok">voz pronta</string>
+    <string name="voice_missing">sem voz em português</string>
+    <string name="voice_test">Paciente Maria Silva, favor dirigir-se ao Consultório 1.</string>
+    <string name="disconnect_confirm">A TV para de mostrar as chamadas e pede um código novo. Desconectar?</string>
+    <string name="cancel">Cancelar</string>
+    <string name="save">Salvar</string>
+    <string name="server_label">Servidor (internet: https; rede da clínica: IP, ex.: 192.168.0.10:3000)</string>
+    <string name="server_hint">www.conectasaudevc.com.br</string>
+    <string name="server_invalid">Endereço inválido. Sem https, só vale IP da rede da clínica.</string>
+    <string name="clinic_label">Clínica (opcional: só ela poderá aprovar esta TV)</string>
+    <string name="clinic_hint">nome-da-clinica</string>
+</resources>

@@ -6,11 +6,12 @@ import { getSupabaseClient } from "@/lib/supabase-client";
 import { getTvBackground, getTvMedia, getTvTicker, type TvMediaView } from "@/actions/tv-call";
 import { TvBackdrop } from "./tv-backdrop";
 import { isLightTvBackground, type TvBackground } from "@/lib/tv-background";
+import { ReconnectTv } from "./reconnect-tv";
 import { TvTicker } from "./tv-ticker";
 import type { TickerItem } from "@/lib/tv-ticker";
 import { TvMediaStage } from "./tv-media-stage";
 import { isFreshCall, mergeCallHistory, pushCallHistory, tvSpokenText, tvSyncDelayMs, type TvAlert, type TvCall, type TvState } from "@/lib/tv-call";
-import { audioUnlocked, playChime, speak, stopSpeaking, unlockAudio } from "@/lib/tv-audio";
+import { audioUnlocked, autoUnlockAudio, playChime, speak, stopSpeaking, unlockAudio } from "@/lib/tv-audio";
 
 const fmt = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
@@ -80,7 +81,7 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
   );
 
   useEffect(() => {
-    setSoundOn(audioUnlocked());
+    void autoUnlockAudio().then(setSoundOn);
     const t = setInterval(() => setNow(new Date()), 15_000);
     return () => clearInterval(t);
   }, []);
@@ -119,8 +120,11 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
       }
       running = true;
       clearTimeout(timer);
+      // AbortSignal.timeout e dvh não existem em TV antiga (Chrome < 103/108).
+      const ctrl = new AbortController();
+      const limit = setTimeout(() => ctrl.abort(), 15_000);
       try {
-        const res = await fetch(`/api/tv/${token}/state`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+        const res = await fetch(`/api/tv/${token}/state`, { cache: "no-store", signal: ctrl.signal });
         if (stopped) return;
         if (res.status === 404) return setRevoked(true);
         if (!res.ok) throw new Error(String(res.status));
@@ -135,6 +139,7 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
         // Uma falha solta não assusta a sala; duas seguidas mostram o aviso.
         if (failures.current >= 2) setOffline(true);
       } finally {
+        clearTimeout(limit);
         running = false;
       }
       timer = setTimeout(sync, again ? 0 : tvSyncDelayMs(failures.current));
@@ -196,7 +201,12 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
   }, []);
 
   if (revoked) {
-    return <div className="flex min-h-dvh items-center justify-center bg-slate-950 p-8 text-center text-2xl text-slate-300">Este link da TV foi desligado. Peça um novo à gestão da clínica.</div>;
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-8 bg-slate-950 p-8 text-center text-2xl text-slate-300">
+        Esta TV foi desligada em Configurações › TV.
+        <ReconnectTv />
+      </div>
+    );
   }
 
   const [current, ...history] = calls;
@@ -205,7 +215,7 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
 
   if (hasMedia) {
     return (
-      <div className={`relative isolate flex h-dvh flex-col ${th.root}`}>
+      <div className={`relative isolate flex h-screen flex-col ${th.root}`}>
         <TvBackdrop mode={bg} dim={flash} />
         <Header th={th} clinicName={clinicName} logoUrl={logoUrl} soundOn={soundOn} onUnlock={async () => setSoundOn(await unlockAudio())} now={now} offline={offline} />
         {alert && <AlertBanner text={alert.text} light={th.light} />}
@@ -242,7 +252,7 @@ export function TvCallPanel({ token, clinicName, logoUrl = null, topic, initialC
   }
 
   return (
-    <div className={`relative isolate flex min-h-dvh flex-col ${th.root}`}>
+    <div className={`relative isolate flex min-h-screen flex-col ${th.root}`}>
       <TvBackdrop mode={bg} dim={flash} />
       <header className="flex items-center justify-between px-[3vw] py-[2vh]">
         <ClinicBrand th={th} clinicName={clinicName} logoUrl={logoUrl} size="lg" />

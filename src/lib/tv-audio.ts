@@ -6,6 +6,13 @@
 
 let ctx: AudioContext | null = null;
 
+/** Voz do app da TV (android-tv/): a WebView do Android não tem speechSynthesis. O app
+ * chama window.__tvSpoken(id) quando termina de falar. */
+type NativeTv = { speak(text: string, id: string): void; stopSpeaking(): void };
+const nativeTv = () => (typeof window === "undefined" ? undefined : (window as unknown as { ConectaTV?: NativeTv }).ConectaTV);
+const nativeDone = new Map<string, () => void>();
+let nativeSeq = 0;
+
 function audio(): AudioContext | null {
   if (typeof window === "undefined") return null;
   const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -18,6 +25,14 @@ function audio(): AudioContext | null {
 export function audioUnlocked(): boolean {
   const a = audio();
   return !!a && a.state === "running";
+}
+
+/** Ao abrir: no app e no modo quiosque o navegador libera o som sozinho, mas não no mesmo instante. */
+export async function autoUnlockAudio(): Promise<boolean> {
+  const a = audio();
+  if (!a) return false;
+  await Promise.race([a.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
+  return audioUnlocked();
 }
 
 /** Chamar no toque "Ativar som". */
@@ -60,10 +75,25 @@ function ptVoice(): SpeechSynthesisVoice | null {
 
 /** Corta a fala atual (o recado dá lugar à chamada do paciente); speak() resolve pelo onerror. */
 export function stopSpeaking(): void {
+  nativeTv()?.stopSpeaking();
   if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 
 export function speak(text: string): Promise<void> {
+  const native = nativeTv();
+  if (native) {
+    return new Promise((resolve) => {
+      const id = String(++nativeSeq);
+      const done = () => {
+        nativeDone.delete(id);
+        resolve();
+      };
+      nativeDone.set(id, done);
+      (window as unknown as { __tvSpoken: (id: string) => void }).__tvSpoken = (i) => nativeDone.get(i)?.();
+      native.speak(text, id);
+      setTimeout(done, 15_000);
+    });
+  }
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return Promise.resolve();
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);

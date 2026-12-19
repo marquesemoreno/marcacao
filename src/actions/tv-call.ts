@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClinicPermission } from "@/lib/session";
 import { notifyTvCall, tvTopicFor } from "@/lib/realtime-server";
+import { createMemoryRateLimit } from "@/lib/memory-rate-limit";
+import { clinicSlug, parsePairCode } from "@/lib/tv-pair-code";
+import { approveTvPairing } from "@/lib/tv-pairing";
 import { createPatientCall, issueTvDisplay, recentCalls, recoverDisplayRaw, resolveTvDisplay } from "@/lib/tv-call-server";
 import { activeTvAlert, doctorKey, TV_ALERT_MAX_CHARS, TV_ALERT_MINUTES, TV_PREVIEW_TOKEN, type TvAlert, type TvCall, type TvState } from "@/lib/tv-call";
 import { getBaseUrl } from "@/lib/format";
@@ -29,11 +32,13 @@ export async function callPatientOnTv(input: {
 /** Salas fixas + TVs da clínica (tela Configurações › TV da sala de espera). */
 export async function getTvSettings() {
   const { clinicId } = await requireClinicPermission("tv");
-  const [rooms, displays] = await Promise.all([
+  const [clinic, rooms, displays] = await Promise.all([
+    prisma.clinic.findUnique({ where: { id: clinicId }, select: { name: true, tradeName: true } }),
     prisma.doctorRoom.findMany({ where: { clinicId }, orderBy: { doctor: "asc" } }),
     prisma.tvDisplay.findMany({ where: { clinicId, revokedAt: null }, orderBy: { createdAt: "asc" } }),
   ]);
   return {
+    pairUrl: `${getBaseUrl()}/tv/${clinicSlug(clinic?.tradeName || clinic?.name || "") || "parear"}`,
     rooms: rooms.map((r) => ({ doctor: r.doctor, room: r.room })),
     displays: displays.map((d) => ({ id: d.id, name: d.name, kind: d.kind, lastSeenAt: d.lastSeenAt?.toISOString() ?? null, fixed: !!recoverDisplayRaw(d) })),
   };
@@ -65,6 +70,22 @@ export async function createTvLink(name: string, kind: "TV" | "TOTEM" | "QR" = "
   const { id, raw } = await issueTvDisplay(clinicId, name, k);
   revalidatePath("/clinic/tv");
   return { id, url: displayUrl(k, raw) };
+}
+
+// São 1 milhão de códigos: 20 tentativas por 10 min não chegam a lugar nenhum.
+const pairAttempts = createMemoryRateLimit(20, 10 * 60_000);
+
+/** Liga a TV que está mostrando este código em /tv/parear (app ou navegador da TV). */
+export async function pairTv(input: { code: string; name: string }): Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }> {
+  const { clinicId } = await requireClinicPermission("tv");
+  const code = parsePairCode(String(input.code ?? ""));
+  if (!code) return { ok: false, error: "O código tem 6 números." };
+  if (pairAttempts.limited(clinicId)) return { ok: false, error: "Muitas tentativas. Espere 10 minutos." };
+  const name = String(input.name ?? "").trim().slice(0, 60) || "TV da recepção";
+  const tv = await approveTvPairing(clinicId, code, name);
+  if (!tv) return { ok: false, error: "Código não encontrado. Confira os números na TV: ele muda a cada 10 minutos." };
+  revalidatePath("/clinic/tv");
+  return { ok: true, id: tv.id, name };
 }
 
 function displayUrl(kind: string, raw: string) {

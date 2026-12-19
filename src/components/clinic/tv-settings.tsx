@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Copy, ExternalLink, Link2, Loader2, MonitorPlay, Printer, QrCode, RefreshCw, Ticket, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, Link2, Loader2, MonitorPlay, Printer, QrCode, RefreshCw, Ticket, Trash2, Tv } from "lucide-react";
 import { toast } from "sonner";
-import { createTvLink, getDisplayUrl, revokeTvLink, rotateTvLink, saveDoctorRoom } from "@/actions/tv-call";
+import { createTvLink, getDisplayUrl, pairTv, revokeTvLink, rotateTvLink, saveDoctorRoom } from "@/actions/tv-call";
 import { doctorKey } from "@/lib/tv-call";
 import { toTitleCase } from "@/lib/agenda-ui";
 import { QRCodeSVG } from "qrcode.react";
@@ -39,6 +39,7 @@ function ArrivalQr({ url }: { url: string }) {
 }
 
 type Settings = {
+  pairUrl: string;
   rooms: { doctor: string; room: string }[];
   displays: { id: string; name: string; kind: string; lastSeenAt: string | null; fixed: boolean }[];
 };
@@ -57,6 +58,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
   const [settings, setSettings] = useState(initial);
   const [newUrl, setNewUrl] = useState<{ url: string; kind: "TV" | "TOTEM" | "QR"; name: string; copied?: boolean } | null>(null);
   const [confirm, setConfirm] = useState<{ id: string; action: "off" | "new" } | null>(null);
+  const [pair, setPair] = useState({ code: "", name: KINDS.TV.name, error: "" });
   const [linkKind, setLinkKind] = useState<LinkKind>("TV");
   const [tvName, setTvName] = useState(KINDS.TV.name);
   // Trocar o tipo troca o nome sugerido, a menos que a pessoa já tenha escrito outro.
@@ -85,6 +87,55 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
 
   return (
     <div className="space-y-4">
+      <section className={panel} aria-labelledby="tv-parear">
+        <h3 id="tv-parear" className="flex items-center gap-2 text-sm font-semibold">
+          <Tv className="h-4 w-4 text-emerald-600" aria-hidden /> Conectar TV pelo código
+        </h3>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+          Abra o app Conecta TV, ou <b className="font-medium">{settings.pairUrl.replace(/^https?:\/\//, "")}</b> no navegador da TV, e digite o código que aparecer. Só conecte uma TV que esteja na sua frente: ela passa a mostrar os nomes chamados.
+        </p>
+        <form
+          className="mt-3 flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(async () => {
+              const r = await pairTv({ code: pair.code, name: pair.name });
+              if (!r.ok) return setPair((p) => ({ ...p, error: r.error }));
+              setSettings((s) => ({ ...s, displays: [...s.displays, { id: r.id, name: r.name, kind: "TV", lastSeenAt: null, fixed: true }] }));
+              setPair({ code: "", name: KINDS.TV.name, error: "" });
+              toast.success("TV conectada. Ela abre o painel em alguns segundos.");
+            });
+          }}
+        >
+          <label className="grid gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+            Código na TV
+            <input
+              value={pair.code}
+              onChange={(e) => setPair((p) => ({ ...p, code: e.target.value, error: "" }))}
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={7}
+              placeholder="000 000"
+              aria-invalid={!!pair.error}
+              aria-describedby={pair.error ? "tv-pair-error" : undefined}
+              className={`${input} w-28 font-normal tabular-nums text-slate-900 dark:text-slate-100`}
+            />
+          </label>
+          <label className="grid gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+            Nome na lista
+            <input value={pair.name} onChange={(e) => setPair((p) => ({ ...p, name: e.target.value }))} maxLength={60} className={`${input} w-56 font-normal text-slate-900 dark:text-slate-100`} />
+          </label>
+          <button
+            type="submit"
+            disabled={pending || pair.code.replace(/\D/g, "").length !== 6}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Conectar
+          </button>
+        </form>
+        {pair.error && <p id="tv-pair-error" role="alert" className="mt-2 text-sm text-rose-700 dark:text-rose-300">{pair.error}</p>}
+      </section>
+
       <section className={panel} aria-labelledby="tv-links">
         <h3 id="tv-links" className="flex items-center gap-2 text-sm font-semibold">
           <MonitorPlay className="h-4 w-4 text-emerald-600" aria-hidden /> Link da TV

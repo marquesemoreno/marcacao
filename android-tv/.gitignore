@@ -1,0 +1,8 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+# Chave de assinatura: nunca no git.
+keystore.properties
+*.jks
+*.keystore

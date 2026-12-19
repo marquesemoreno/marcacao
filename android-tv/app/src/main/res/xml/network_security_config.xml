@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- http é liberado aqui porque o Android não aceita faixa de IP neste arquivo. Quem barra http
+     fora da rede local é Endpoint.kt (parseServer), antes de abrir qualquer endereço. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

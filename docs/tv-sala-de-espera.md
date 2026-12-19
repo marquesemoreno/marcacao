@@ -10,6 +10,11 @@
 - A TV mostra **primeiro nome + inicial** ("Lucas M.") e a voz fala **primeiro + último nome**. Histórico: últimas 4,
   apagado depois de 24 h. O canal em tempo real só leva o id da chamada; a TV busca o resto com o token do link.
 
+## Conectar a TV pelo código
+- Na TV: abra `/tv/parear`, `/tv/<nome-da-clínica>` ou o app Conecta TV (`docs/tv-android-apk.md`). Aparece um código de 6 números, que vale 10 min.
+- Na clínica: Configurações › TV › **Conectar TV pelo código**. A TV entra no painel sozinha, sem digitar o link longo.
+- O endereço com o nome da clínica nunca mostra chamadas: só o código. Quem libera é alguém logado da própria clínica.
+
 ## Montar a TV com mini PC / Raspberry Pi
 1. Raspberry Pi OS (com desktop) ou qualquer mini PC com Chrome/Chromium, ligado na TV por HDMI, som pela TV.
 2. Abrir o navegador em modo kiosk, com som liberado sem toque:
