@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setInsuranceSettings, type InsuranceSettingsView } from "@/actions/insurance-settings";
 import { insuranceReply, parseInsuranceList } from "@/lib/insurance-reply";
+import { errorMessage } from "@/lib/error-message";
 
 /** Gestão cadastra os convênios aceitos e liga a resposta automática de "vocês aceitam X?". */
 export function InsuranceSettings(props: InsuranceSettingsView) {
@@ -28,7 +29,7 @@ export function InsuranceSettings(props: InsuranceSettingsView) {
         setSaved({ listText: text, note: s.note });
         toast.success(msg);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Não deu certo.");
+        toast.error(errorMessage(err, "Não deu certo."));
       }
     });
 

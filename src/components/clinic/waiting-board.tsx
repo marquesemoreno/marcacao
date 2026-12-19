@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/clinic/page-header";
 import { getWaitingBoard, setUnansweredReturnMinutes, type WaitingRow } from "@/actions/waiting-board";
 import { RETURN_MINUTE_OPTIONS } from "@/lib/queue-return";
+import { errorMessage } from "@/lib/error-message";
 
 type Board = Awaited<ReturnType<typeof getWaitingBoard>>;
 
@@ -34,7 +35,7 @@ export function WaitingBoard() {
       setNow(Date.now());
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível carregar.");
+      setError(errorMessage(e, "Não foi possível carregar."));
     }
   }, []);
 
@@ -52,7 +53,7 @@ export function WaitingBoard() {
       toast.success(minutes ? `Sem resposta em ${minutes} min úteis, a conversa volta para Não Atribuídas.` : "Volta à fila desligada.");
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
+      toast.error(errorMessage(e, "Não foi possível salvar."));
     } finally {
       setSaving(false);
     }

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setScribeEnabled } from "@/actions/scribe";
+import { errorMessage } from "@/lib/error-message";
 
 /** Gestão liga/desliga o "Rascunho da consulta" na tela Meus pacientes do médico. */
 export function ScribeToggle({ enabled: initial, canToggle, aiConfigured }: { enabled: boolean; canToggle: boolean; aiConfigured: boolean }) {
@@ -34,7 +35,7 @@ export function ScribeToggle({ enabled: initial, canToggle, aiConfigured }: { en
                 setEnabled(s.enabled);
                 toast.success(s.enabled ? "Rascunho da consulta ligado para os médicos." : "Rascunho da consulta desligado.");
               } catch (err) {
-                toast.error(err instanceof Error ? err.message : "Não deu certo.");
+                toast.error(errorMessage(err, "Não deu certo."));
               }
             });
           }}

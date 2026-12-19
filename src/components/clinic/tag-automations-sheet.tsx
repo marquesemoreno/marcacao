@@ -20,6 +20,7 @@ import {
   type TagAutomationAction,
   type TagAutomationInput,
 } from "@/lib/tag-automations";
+import { errorMessage } from "@/lib/error-message";
 
 type Cloud = { active: boolean; templates: ClinicCloudTemplate[] };
 
@@ -274,7 +275,7 @@ function Editor({
         onDone(true);
       } else toast.error(r.error);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
+      toast.error(errorMessage(e, "Não foi possível salvar."));
     } finally {
       setSaving(false);
     }
@@ -501,7 +502,7 @@ function Card({ automation, onEdit, onChanged }: { automation: TagAutomationView
         onChanged();
       } else toast.error(r.error);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
+      toast.error(errorMessage(e, "Não foi possível salvar."));
     } finally {
       setBusy(false);
     }
@@ -701,7 +702,7 @@ function TemplatePicker({ installed, onInstalled }: { installed: (string | null)
         onInstalled(r.id);
       } else toast.error(r.error);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível criar.");
+      toast.error(errorMessage(e, "Não foi possível criar."));
     } finally {
       setBusy(null);
     }

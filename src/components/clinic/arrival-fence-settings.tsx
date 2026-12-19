@@ -5,6 +5,7 @@ import { Loader2, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { saveArrivalFence } from "@/actions/queue-ticket";
 import { boundedInt } from "@/lib/tv-media";
+import { errorMessage } from "@/lib/error-message";
 import { input, panel, SavedTick, useSavedFlash } from "./tv-ui";
 
 const MAX_ACCURACY_M = 300;
@@ -25,7 +26,7 @@ export function ArrivalFenceSettings({ initial }: { initial: Fence }) {
         if (ok) toast.success(ok);
         else flash("radius");
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Não deu certo.");
+        toast.error(errorMessage(e, "Não deu certo."));
       }
     });
 

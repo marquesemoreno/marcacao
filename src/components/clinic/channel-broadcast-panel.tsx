@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { BroadcastPreview } from "@/components/clinic/broadcast-preview";
 import { BridgeAudiencePicker } from "@/components/clinic/bridge-audience-picker";
 import type { ParsedBroadcastRecipient } from "@/lib/broadcast-csv";
+import { errorMessage } from "@/lib/error-message";
 
 const inputClass =
   "w-full mt-1 h-9 px-3 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500";
@@ -79,7 +80,7 @@ export function ChannelCampaignFields({
       if (!result.success) toast.error(result.error);
       else toast.success(`Teste enviado para ${result.to}. ${channel === "EMAIL" ? "Confira a caixa de entrada (e o spam)." : "Deve chegar em instantes."}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível enviar o teste.");
+      toast.error(errorMessage(error, "Não foi possível enviar o teste."));
     } finally {
       setTesting(false);
     }
@@ -104,7 +105,7 @@ export function ChannelCampaignFields({
       );
       onCreated();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível criar a campanha.");
+      toast.error(errorMessage(error, "Não foi possível criar a campanha."));
     } finally {
       setBusy(false);
     }
@@ -316,7 +317,7 @@ export function ChannelConsentDialog({
       setRaw("");
       onDone();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível registrar os aceites.");
+      toast.error(errorMessage(error, "Não foi possível registrar os aceites."));
     } finally {
       setBusy(false);
     }

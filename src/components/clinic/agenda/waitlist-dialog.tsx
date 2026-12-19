@@ -17,6 +17,7 @@ import {
 } from "@/actions/waitlist";
 import { WAITLIST_PERIODS, WAITLIST_PERIOD_LABEL, type OpenSlot, type WaitlistPeriod } from "@/lib/waitlist";
 import { formatPhone } from "@/lib/format";
+import { errorMessage } from "@/lib/error-message";
 
 const input =
   "h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500";
@@ -82,7 +83,7 @@ export function WaitlistDialog({
       onChanged?.(list.filter((e) => e.status === "WAITING").length);
       await refreshCandidates();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível salvar. Tente de novo.");
+      setError(errorMessage(e, "Não foi possível salvar. Tente de novo."));
     }
   }
 

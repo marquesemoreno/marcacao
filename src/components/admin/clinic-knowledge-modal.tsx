@@ -13,6 +13,7 @@ import {
   toggleClinicKnowledgeEntry,
   deleteClinicKnowledgeEntry,
 } from "@/actions/admin-clinic-knowledge";
+import { errorMessage } from "@/lib/error-message";
 
 type Entry = Awaited<ReturnType<typeof listClinicKnowledge>>[number];
 
@@ -90,7 +91,7 @@ export function ClinicKnowledgeModal({ clinicId, clinicName }: { clinicId: strin
       setForm(EMPTY_FORM);
       await loadEntries();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao salvar.");
+      toast.error(errorMessage(error, "Erro ao salvar."));
     } finally {
       setSaving(false);
     }

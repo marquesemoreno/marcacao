@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { testConnection } from "@/actions/connections";
 import type { ConnectionCard } from "@/lib/connections";
 import { BADGE } from "@/components/clinic/connection-badge";
+import { errorMessage } from "@/lib/error-message";
 
 
 function when(d: Date | null): string | null {
@@ -32,7 +33,7 @@ function Row({ c }: { c: ConnectionCard }) {
         if (r.healthy) toast.success(`${c.label}: ${r.detail}`);
         else toast.error(`${c.label}: ${r.detail}`);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Não foi possível testar agora");
+        toast.error(errorMessage(e, "Não foi possível testar agora"));
       }
     });
   }

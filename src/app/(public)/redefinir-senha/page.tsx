@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Logo } from "@/components/brand/logo";
 import { checkResetToken, resetPasswordWithToken } from "@/actions/account";
+import { errorMessage } from "@/lib/error-message";
 
 function ResetForm() {
   const token = useSearchParams().get("token") ?? "";
@@ -28,7 +29,7 @@ function ResetForm() {
       await resetPasswordWithToken(token, pw);
       setDone(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível salvar.");
+      setError(errorMessage(err, "Não foi possível salvar."));
     } finally {
       setSaving(false);
     }

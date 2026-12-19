@@ -10,6 +10,7 @@ import { doctorKey } from "@/lib/tv-call";
 import type { AgendaItem } from "@/lib/agenda";
 import { FormResponseSection } from "@/components/clinic/agenda/form-response-section";
 import { ScribeSection } from "@/components/doctor/scribe-section";
+import { errorMessage } from "@/lib/error-message";
 
 type Data = Awaited<ReturnType<typeof getMyPatientsToday>>;
 
@@ -60,7 +61,7 @@ export function DoctorPanel({ initial, rooms, scribe = false }: { initial: Data;
       toast.success(ok);
       await reload();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não deu certo, tente de novo.");
+      toast.error(errorMessage(e, "Não deu certo, tente de novo."));
     } finally {
       setBusy(null);
     }

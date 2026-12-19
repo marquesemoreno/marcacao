@@ -5,6 +5,7 @@ import { Bot, Loader2, CheckCircle2, Circle } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { getAiAttendantConfig, saveAiAttendantConfig } from "@/actions/admin-ai-attendant";
+import { errorMessage } from "@/lib/error-message";
 
 export function AiAttendantModal({ clinicId, clinicName }: { clinicId: string; clinicName: string }) {
   const [open, setOpen] = useState(false);
@@ -40,7 +41,7 @@ export function AiAttendantModal({ clinicId, clinicName }: { clinicId: string; c
       toast.success("Atendente de IA salvo.");
       await loadConfig();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao salvar.");
+      toast.error(errorMessage(error, "Erro ao salvar."));
     } finally {
       setSaving(false);
     }

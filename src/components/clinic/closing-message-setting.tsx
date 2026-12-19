@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setClosingMessageSetting } from "@/actions/closing-message";
+import { errorMessage } from "@/lib/error-message";
 
 /** Gestão liga a despedida automática ao finalizar e edita o texto (src/lib/closing-message.ts). */
 export function ClosingMessageSetting({ enabled: initialEnabled, text: initialText, canEdit }: { enabled: boolean; text: string; canEdit: boolean }) {
@@ -20,7 +21,7 @@ export function ClosingMessageSetting({ enabled: initialEnabled, text: initialTe
         setSaved(s.text);
         toast.success(s.enabled ? "Despedida automática ligada." : "Despedida automática desligada.");
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Não deu certo.");
+        toast.error(errorMessage(err, "Não deu certo."));
       }
     });
 

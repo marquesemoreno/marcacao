@@ -47,6 +47,7 @@ import { ChannelCampaignFields, ChannelConsentDialog, type ChannelSetup } from "
 import { getChannelSetup } from "@/actions/clinic-channel-broadcast";
 import { AutomationRulesSheet } from "@/components/clinic/automation-rules-sheet";
 import { TagAutomationsSheet } from "@/components/clinic/tag-automations-sheet";
+import { errorMessage } from "@/lib/error-message";
 
 type Campaign = Awaited<ReturnType<typeof listClinicBroadcastCampaigns>>[number];
 type StartPreview = Awaited<ReturnType<typeof getClinicCampaignStartPreview>>;
@@ -213,7 +214,7 @@ export function BroadcastManagement() {
       setConfigOpen(false);
       toast.success(pausedUntil ? `Lembretes pausados até ${formatPauseUntil(pausedUntil)}` : "Lembretes retomados");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível alterar os lembretes");
+      toast.error(errorMessage(e, "Não foi possível alterar os lembretes"));
     } finally {
       setSavingReminderPause(false);
     }
@@ -404,7 +405,7 @@ export function BroadcastManagement() {
       setFormOpen(false);
       await loadCampaigns(true);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível criar a campanha.");
+      toast.error(errorMessage(error, "Não foi possível criar a campanha."));
     } finally {
       setCreating(false);
     }
@@ -480,7 +481,7 @@ export function BroadcastManagement() {
       toast.success("Rascunho excluído.");
       await loadCampaigns(true);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível excluir.");
+      toast.error(errorMessage(e, "Não foi possível excluir."));
     } finally {
       setBusyId(null);
     }

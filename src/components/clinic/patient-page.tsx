@@ -22,6 +22,7 @@ import {
   getClinicDoctorAgenda, listClinicConveniosForAppointment, listClinicDoctorsForAppointment, listClinicPatientsForAppointment,
   listClinicProceduresForAppointment, sendMessage, updateContactInfo, updateConversationFunnelStage,
 } from "@/actions/inbox";
+import { errorMessage } from "@/lib/error-message";
 
 const STAGE_LABEL: Record<string, string> = { NOVOS: "Novo", TRIAGEM: "Em atendimento", ORCAMENTO: "Orçamento", AGENDADO: "Agendado" };
 const CONSENT: Record<string, { label: string; short: string; tone: string }> = {
@@ -124,7 +125,7 @@ export function PatientPage({ profile, autoSchedule = false }: { profile: Patien
       setEditing(false);
       router.refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível salvar.");
+      toast.error(errorMessage(error, "Não foi possível salvar."));
     } finally {
       setSaving(false);
     }
@@ -487,7 +488,7 @@ export function PatientPage({ profile, autoSchedule = false }: { profile: Patien
                 });
                 sent = true;
               } catch (error) {
-                toast.error(error instanceof Error ? `Agendado, mas a confirmação não saiu: ${error.message}` : "Agendado, mas a confirmação não saiu.");
+                toast.error(`Agendado, mas a confirmação não saiu: ${errorMessage(error, "tente de novo pelo Chat.")}`);
               }
             }
             if (!sent) {
@@ -529,7 +530,7 @@ function SubjectDataExport({ conversationId }: { conversationId: string }) {
       URL.revokeObjectURL(url);
       toast.success("Arquivo gerado. Entregue só ao próprio paciente, depois de conferir a identidade.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível gerar o arquivo.");
+      toast.error(errorMessage(error, "Não foi possível gerar o arquivo."));
     } finally {
       setBusy(false);
     }

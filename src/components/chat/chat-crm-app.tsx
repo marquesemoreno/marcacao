@@ -148,6 +148,7 @@ import { NewContactDialog } from "./new-contact-dialog";
 import { getClinicDefaultTicket } from "@/actions/clinic";
 import { isOfficialWhatsappActive, sendReopenTemplate } from "@/actions/cloud-reopen";
 import type { Agent, Contact, FunnelStage, InboxFilter, Message, UpdatePatientData } from "@/types/chat-crm";
+import { errorMessage } from "@/lib/error-message";
 
 type Scope = "clinic" | "admin";
 type View = "inbox" | "crm";
@@ -657,7 +658,7 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
       toast.success("Clínica da conversa atualizada com sucesso!");
       await refreshContacts();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível trocar a clínica.");
+      toast.error(errorMessage(error, "Não foi possível trocar a clínica."));
     }
   }
 
@@ -907,7 +908,7 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
       await refreshMessages();
       refreshContacts();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao enviar arquivo.");
+      toast.error(errorMessage(error, "Erro ao enviar arquivo."));
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
     } finally {
       URL.revokeObjectURL(localPreviewUrl);
@@ -924,7 +925,7 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
       await refreshMessages();
       refreshContacts();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao enviar áudio.");
+      toast.error(errorMessage(error, "Erro ao enviar áudio."));
     }
   }
 
@@ -948,7 +949,7 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
       refreshContacts();
       toast.success(target ? `Contato de ${target.name} compartilhado!` : "Contato da clínica compartilhado!");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao compartilhar contato.");
+      toast.error(errorMessage(error, "Erro ao compartilhar contato."));
     }
   }
 
@@ -965,7 +966,7 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
       await actions.toggleReaction(messageId, emoji);
       await refreshMessages();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível enviar a reação.");
+      toast.error(errorMessage(error, "Não foi possível enviar a reação."));
     }
   }
 
@@ -979,7 +980,7 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
       await actions.forwardMessage(messageId, targetConversationId);
       toast.success("Mensagem encaminhada!");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível encaminhar a mensagem.");
+      toast.error(errorMessage(error, "Não foi possível encaminhar a mensagem."));
     }
   }
 
@@ -1123,7 +1124,7 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
         });
         sentToPatient = true;
       } catch (error) {
-        toast.error(error instanceof Error ? `Agendado, mas a confirmação não saiu: ${error.message}` : "Agendado, mas a confirmação não saiu.");
+        toast.error(`Agendado, mas a confirmação não saiu: ${errorMessage(error, "tente de novo pelo Chat.")}`);
       }
     }
     if (!sentToPatient) {

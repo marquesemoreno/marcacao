@@ -41,6 +41,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogClose } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from '@/components/ui/command';
 import { useClickOutside } from '@/hooks/use-click-outside';
+import { errorMessage } from '@/lib/error-message';
 import { toast } from "sonner";
 import { ListTodo,
   Search,
@@ -1276,7 +1277,7 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
     try {
       await onShareContact(target);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível compartilhar o contato.");
+      toast.error(errorMessage(error, "Não foi possível compartilhar o contato."));
     } finally {
       setIsSharingContact(false);
     }
@@ -1394,7 +1395,7 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
       setNewShortcutContent('');
       setIsNewQuickReplyModalOpen(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível cadastrar o atalho.");
+      toast.error(errorMessage(error, "Não foi possível cadastrar o atalho."));
     } finally {
       setIsSavingQuickReply(false);
     }
@@ -1414,7 +1415,7 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
       toast.success("Atalho atualizado com sucesso!");
       setEditingReplyId(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível atualizar o atalho.");
+      toast.error(errorMessage(error, "Não foi possível atualizar o atalho."));
     } finally {
       setIsSavingEditedReply(false);
     }
@@ -1426,7 +1427,7 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
       await onDeleteQuickReply(id);
       toast.success("Atalho excluído.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível excluir o atalho.");
+      toast.error(errorMessage(error, "Não foi possível excluir o atalho."));
     } finally {
       setPendingDeleteReplyId(null);
     }
@@ -1455,7 +1456,7 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
       toast.success("Dados do paciente atualizados com sucesso!");
       setIsEditingPatient(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível atualizar os dados do paciente.");
+      toast.error(errorMessage(error, "Não foi possível atualizar os dados do paciente."));
     } finally {
       setIsSavingPatientEdits(false);
     }
@@ -2122,7 +2123,7 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
                             await onMarkUnread();
                             toast.success("Conversa marcada como não lida!");
                           } catch (error) {
-                            toast.error(error instanceof Error ? error.message : "Não foi possível marcar como não lida.");
+                            toast.error(errorMessage(error, "Não foi possível marcar como não lida."));
                           }
                         }}
                         className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 text-slate-700 dark:text-slate-200"
@@ -2189,7 +2190,7 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
                                 toast.error(result.error || "Não foi possível abrir o chamado no GLPI.");
                               }
                             } catch (error) {
-                              toast.error(error instanceof Error ? error.message : "Não foi possível abrir o chamado no GLPI.");
+                              toast.error(errorMessage(error, "Não foi possível abrir o chamado no GLPI."));
                             } finally {
                               setIsOpeningGlpiTicket(false);
                             }
@@ -3668,7 +3669,7 @@ export const InboxLayout: React.FC<InboxLayoutProps> = ({
                     // sessão expirada, erro de rede) deixava o modal travado sem
                     // nenhum aviso — nem sucesso nem erro, parecia que o botão não
                     // fazia nada.
-                    toast.error(error instanceof Error ? error.message : "Não foi possível finalizar o atendimento. Tente novamente.");
+                    toast.error(errorMessage(error, "Não foi possível finalizar o atendimento. Tente novamente."));
                   } finally {
                     setIsFinishingAttendance(false);
                   }

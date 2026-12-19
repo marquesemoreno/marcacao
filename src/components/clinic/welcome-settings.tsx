@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setWelcomeSettings } from "@/actions/welcome-message";
+import { errorMessage } from "@/lib/error-message";
 
 type Props = { welcomeEnabled: boolean; welcomeText: string; addressEnabled: boolean; address: string; canEdit: boolean };
 
@@ -20,7 +21,7 @@ export function WelcomeSettings(props: Props) {
         setSavedText(s.welcomeText);
         toast.success(msg);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Não deu certo.");
+        toast.error(errorMessage(err, "Não deu certo."));
       }
     });
 

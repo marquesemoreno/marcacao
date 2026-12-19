@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { saveTickerSettings } from "@/actions/tv-call";
 import { TICKER_MAX_NOTICES, TICKER_NOTICE_MAX_CHARS } from "@/lib/tv-ticker";
+import { errorMessage } from "@/lib/error-message";
 import { panel, SavedTick, useSavedFlash } from "./tv-ui";
 
 
@@ -25,7 +26,7 @@ export function TvTickerSettings({ initial }: { initial: { notices: string; news
         setSaved(next);
         flash("ticker");
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
+        toast.error(errorMessage(e, "Não foi possível salvar."));
       }
     });
   }

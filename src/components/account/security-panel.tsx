@@ -13,6 +13,7 @@ import {
   regenerateRecoveryCodes,
   startTwoFactorSetup,
 } from "@/actions/account";
+import { errorMessage } from "@/lib/error-message";
 
 type Security = Awaited<ReturnType<typeof getMySecurity>>;
 
@@ -55,7 +56,7 @@ export function SecurityPanel() {
       toast.success(ok);
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível.");
+      toast.error(errorMessage(e, "Não foi possível."));
     } finally {
       setBusy(false);
     }
@@ -182,7 +183,7 @@ export function SecurityPanel() {
                 try {
                   setSetup(await startTwoFactorSetup());
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Não foi possível.");
+                  toast.error(errorMessage(e, "Não foi possível."));
                 } finally {
                   setBusy(false);
                 }

@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { toast } from "sonner";
 import { InstagramGlyph } from "@/components/chat/instagram-glyph";
 import { getInstagramAccount, saveInstagramAccount, toggleInstagramAccountActive } from "@/actions/admin-instagram-account";
+import { errorMessage } from "@/lib/error-message";
 
 type AccountState = Awaited<ReturnType<typeof getInstagramAccount>>;
 
@@ -47,7 +48,7 @@ export function InstagramAccountModal({ clinicId, clinicName }: { clinicId: stri
       setAccessToken("");
       await load();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao salvar conta.");
+      toast.error(errorMessage(error, "Erro ao salvar conta."));
     } finally {
       setSaving(false);
     }
@@ -60,7 +61,7 @@ export function InstagramAccountModal({ clinicId, clinicName }: { clinicId: stri
       await toggleInstagramAccountActive(clinicId, !account.active);
       await load();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao atualizar conta.");
+      toast.error(errorMessage(error, "Erro ao atualizar conta."));
     } finally {
       setToggling(false);
     }

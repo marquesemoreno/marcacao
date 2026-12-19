@@ -45,6 +45,7 @@ import { QueuePanel } from "@/components/clinic/queue-panel";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { WeekLoadTable } from "./week-load";
 import { isClosedDay } from "@/lib/holidays";
+import { errorMessage } from "@/lib/error-message";
 
 
 function rangeFor(view: AgendaView, date: string): { from: string; to: string; days: string[] } {
@@ -310,7 +311,7 @@ export function AgendaApp({ initialDate, initialView, closedDays }: { initialDat
       try {
         await applyStatus(item, status);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Não foi possível salvar o status. Tente de novo.");
+        toast.error(errorMessage(e, "Não foi possível salvar o status. Tente de novo."));
         throw e;
       }
       const name = toTitleCase(item.patientName || "Paciente");
@@ -865,7 +866,7 @@ export function AgendaApp({ initialDate, initialView, closedDays }: { initialDat
                 arrivalOrder: data.arrivalOrder,
                 price: data.priceValue,
               }).catch((error) =>
-                toast.error(error instanceof Error ? `Agendado, mas a confirmação não saiu: ${error.message}` : "Agendado, mas a confirmação não saiu.")
+                toast.error(`Agendado, mas a confirmação não saiu: ${errorMessage(error, "tente de novo pelo Chat.")}`)
               );
             }
             const from = schedule.patient?.from;

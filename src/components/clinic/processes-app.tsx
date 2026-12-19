@@ -10,6 +10,7 @@ import {
   updateProcessFeedback,
 } from "@/actions/processes";
 import { FEEDBACK_LABELS, SECTOR_LABELS, isProcessSector, type FeedbackKind } from "@/lib/processes";
+import { errorMessage } from "@/lib/error-message";
 
 type Process = {
   id: string;
@@ -47,7 +48,7 @@ function run(start: (cb: () => Promise<void>) => void, fn: () => Promise<unknown
       await fn();
       if (ok) toast.success(ok);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não deu certo.");
+      toast.error(errorMessage(e, "Não deu certo."));
     }
   });
 }

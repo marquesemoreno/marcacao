@@ -8,6 +8,7 @@ import { createClinicalIndications } from "@/actions/clinical-indication";
 import { INDICATION_KINDS, INDICATION_LABELS, parseIndicationInput, type IndicationKind } from "@/lib/clinical-indication";
 import type { AgendaItem } from "@/lib/agenda";
 import { toTitleCase } from "@/lib/agenda-ui";
+import { errorMessage } from "@/lib/error-message";
 
 const input =
   "h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500";
@@ -54,7 +55,7 @@ export function IndicationDialog({ item, onClose }: { item: AgendaItem | null; o
       toast.success(count === 1 ? "Indicação anotada" : `${count} indicações anotadas`);
       onClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível anotar. Tente de novo.");
+      toast.error(errorMessage(e, "Não foi possível anotar. Tente de novo."));
     } finally {
       setSaving(false);
     }

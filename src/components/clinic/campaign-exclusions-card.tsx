@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { clinicHasBridgeAudience, getCampaignExclusions, setCampaignExclusions } from "@/actions/clinic-broadcast";
+import { errorMessage } from "@/lib/error-message";
 
 /** Lista de exclusão de campanhas (vale pra todas): pacientes do sistema da clínica que
  * nunca recebem disparo. Saiu de dentro do público de cada campanha (crítica de Disparos,
@@ -36,7 +37,7 @@ export function CampaignExclusionsCard() {
       setSaved(value);
       toast.success(`Lista de exclusão salva (${count} paciente${count === 1 ? "" : "s"}).`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar a lista.");
+      toast.error(errorMessage(e, "Não foi possível salvar a lista."));
     } finally {
       setSaving(false);
     }

@@ -12,6 +12,7 @@ import {
   setSecondReminderHours,
   testHospitalIntegrationConnection,
 } from "@/actions/admin-hospital-integration";
+import { errorMessage } from "@/lib/error-message";
 
 type IntegrationState = {
   apiUrl: string;
@@ -69,7 +70,7 @@ export function HospitalIntegrationModal({ clinicId, clinicName }: { clinicId: s
       setApiToken("");
       await loadIntegration();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao salvar integração.");
+      toast.error(errorMessage(error, "Erro ao salvar integração."));
     } finally {
       setSaving(false);
     }
@@ -86,7 +87,7 @@ export function HospitalIntegrationModal({ clinicId, clinicName }: { clinicId: s
       }
       await loadIntegration();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao testar conexão.");
+      toast.error(errorMessage(error, "Erro ao testar conexão."));
     } finally {
       setTesting(false);
     }
@@ -100,7 +101,7 @@ export function HospitalIntegrationModal({ clinicId, clinicName }: { clinicId: s
       toast.success(!integration.active ? "Integração ativada." : "Integração desativada.");
       await loadIntegration();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao atualizar integração.");
+      toast.error(errorMessage(error, "Erro ao atualizar integração."));
     } finally {
       setToggling(false);
     }
@@ -118,7 +119,7 @@ export function HospitalIntegrationModal({ clinicId, clinicName }: { clinicId: s
       );
       await loadIntegration();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao atualizar integração.");
+      toast.error(errorMessage(error, "Erro ao atualizar integração."));
     } finally {
       setTogglingWeekend(false);
     }
@@ -133,7 +134,7 @@ export function HospitalIntegrationModal({ clinicId, clinicName }: { clinicId: s
       toast.success(hours ? `2º lembrete: ${hours} h antes, só para quem não respondeu.` : "2º lembrete desligado.");
       await loadIntegration();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao atualizar integração.");
+      toast.error(errorMessage(error, "Erro ao atualizar integração."));
     } finally {
       setSavingSecond(false);
     }

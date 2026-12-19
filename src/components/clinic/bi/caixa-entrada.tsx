@@ -8,6 +8,7 @@ import { acaoDocumento, concluirEnvioDocumento, iniciarEnvioDocumento, type Caix
 import { ROTULO_STATUS_DOC, tipoPorArquivo, type StatusDoc } from "@/lib/fin/caixa";
 import { formatBRL } from "@/lib/fin/money";
 import { getSupabaseClient } from "@/lib/supabase-client";
+import { errorMessage } from "@/lib/error-message";
 import { biCard as card, brDate } from "./shared";
 
 const BUCKET = "whatsapp-media";
@@ -74,7 +75,7 @@ export function CaixaEntrada({ caixa, entidadeId, podeLancar, lancar }: { caixa:
         else if (fim.duplicado) toast.warning(`${file.name}: este boleto já está lançado ou na caixa. Ficou marcado como duplicado.`);
         else ok++;
       } catch (e) {
-        toast.error(`${file.name}: ${e instanceof Error ? e.message : "falha no envio."}`);
+        toast.error(`${file.name}: ${errorMessage(e, "falha no envio.")}`);
       }
     }
     setEnviando(null);

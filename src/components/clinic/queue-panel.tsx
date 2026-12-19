@@ -7,6 +7,7 @@ import { callTicket, getQueue, getQueueServices, setTicketStatus } from "@/actio
 import type { QueueServiceView } from "@/lib/queue-ticket-server";
 import type { QueueTicketView } from "@/lib/queue-ticket-server";
 import { toTitleCase } from "@/lib/agenda-ui";
+import { errorMessage } from "@/lib/error-message";
 
 const POLL_MS = 10_000;
 const ROOM_KEY = "senhas.room";
@@ -74,7 +75,7 @@ export function QueuePanel({ initial, compact = false, defaultRoom = "" }: { ini
       try {
         await fn();
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Não deu certo.");
+        toast.error(errorMessage(e, "Não deu certo."));
       }
       await refresh();
     });

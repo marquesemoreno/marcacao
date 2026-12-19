@@ -5,6 +5,7 @@ import { KeyRound, Loader2, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "next-auth/react";
 import { changeMyPassword } from "@/actions/account";
+import { errorMessage } from "@/lib/error-message";
 
 function PasswordField({
   id,
@@ -76,7 +77,7 @@ export function ChangePasswordForm() {
       setNewPassword("");
       setConfirmPassword("");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao trocar senha.");
+      toast.error(errorMessage(error, "Erro ao trocar senha."));
     } finally {
       setSaving(false);
     }

@@ -10,6 +10,7 @@ import {
   pauseBroadcastCampaign,
 } from "@/actions/admin-broadcast";
 import { parseBroadcastCsv, BROADCAST_OPT_OUT_FOOTER, type ParsedBroadcastRecipient } from "@/lib/broadcast-csv";
+import { errorMessage } from "@/lib/error-message";
 
 type ClinicOption = { id: string; tradeName: string };
 type Campaign = Awaited<ReturnType<typeof listBroadcastCampaigns>>[number];
@@ -115,7 +116,7 @@ export function BroadcastManagement({ clinics }: { clinics: ClinicOption[] }) {
       handleRemoveImage();
       await loadCampaigns(clinicId);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao criar campanha.");
+      toast.error(errorMessage(error, "Erro ao criar campanha."));
     } finally {
       setCreating(false);
     }

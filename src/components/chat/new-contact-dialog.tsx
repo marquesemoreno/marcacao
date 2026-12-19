@@ -12,6 +12,7 @@ import {
   whatsAppInputError,
 } from "@/lib/contact-form";
 import type { NewContactExtra } from "@/lib/new-contact-extra";
+import { errorMessage } from "@/lib/error-message";
 
 export type NewContactInput = { name: string; phone: string; clinicId?: string; extra: NewContactExtra };
 type ExistingContact = { name: string; conversationId: string | null } | null;
@@ -93,7 +94,7 @@ export function NewContactDialog({
       await action();
       onOpenChange(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível salvar o contato.");
+      toast.error(errorMessage(error, "Não foi possível salvar o contato."));
     } finally {
       setSaving(false);
     }

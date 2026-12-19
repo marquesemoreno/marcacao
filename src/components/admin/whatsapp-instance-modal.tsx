@@ -15,6 +15,7 @@ import {
   disconnectInstance,
   reapplyWebhook,
 } from "@/actions/admin-whatsapp-instance";
+import { errorMessage } from "@/lib/error-message";
 
 type Status = WhatsappInstanceStatus;
 
@@ -100,7 +101,7 @@ export function WhatsappInstanceModal({ clinicId, clinicName }: { clinicId: stri
         toast.error(result.error);
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao salvar configuração.");
+      toast.error(errorMessage(error, "Erro ao salvar configuração."));
     } finally {
       setSaving(false);
     }

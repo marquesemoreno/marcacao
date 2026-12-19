@@ -5,6 +5,7 @@ import { Database, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { listBridgeAudienceDoctors, previewBridgeAudience, type BridgeAudienceFilters } from "@/actions/clinic-broadcast";
 import type { ParsedBroadcastRecipient } from "@/lib/broadcast-csv";
+import { errorMessage } from "@/lib/error-message";
 
 type Preview = Awaited<ReturnType<typeof previewBridgeAudience>>;
 
@@ -48,7 +49,7 @@ export function BridgeAudiencePicker({ onRecipients }: { onRecipients: (r: Parse
       onRecipients(result.recipients);
     } catch (error) {
       invalidate();
-      toast.error(error instanceof Error ? error.message : "Não foi possível consultar o sistema da clínica.");
+      toast.error(errorMessage(error, "Não foi possível consultar o sistema da clínica."));
     } finally {
       setLoading(false);
     }

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, Copy, Loader2, Search, Upload, X } from "lucide-react";
 import { importMarcadores, updateMarcador, type MarcadorWithStats } from "@/actions/marcadores";
+import { errorMessage } from "@/lib/error-message";
 
 function formatPhone(p: string): string {
   const d = p.replace(/\D/g, "").replace(/^55/, "");
@@ -75,7 +76,7 @@ export function MarcadoresTable({
       toast.success(r.active ? `${r.name} desativado — o link deixa de contar.` : `${r.name} reativado.`);
       router.refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
+      toast.error(errorMessage(e, "Não foi possível salvar."));
     } finally {
       setBusy(null);
     }
@@ -94,7 +95,7 @@ export function MarcadoresTable({
       setImportOpen(false);
       router.refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível importar.");
+      toast.error(errorMessage(e, "Não foi possível importar."));
     } finally {
       setImporting(false);
     }

@@ -38,6 +38,7 @@ import { PatientRecordSheet } from "@/components/chat/patient-record-sheet";
 import { NewContactDialog } from "@/components/chat/new-contact-dialog";
 import { PatientListTable } from "@/components/clinic/patient-list-table";
 import type { PatientRecordData, UpdatePatientData } from "@/types/chat-crm";
+import { errorMessage } from "@/lib/error-message";
 
 type Scope = "clinic" | "admin";
 
@@ -324,7 +325,7 @@ export function ContactsApp({ scope, basePath }: { scope: Scope; basePath: strin
         toast.error(`${result.skipped.length} linha(s) pulada(s) — confira o resumo.`);
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível importar os contatos.");
+      toast.error(errorMessage(error, "Não foi possível importar os contatos."));
     } finally {
       setIsImporting(false);
     }

@@ -6,6 +6,7 @@ import { Loader2, Search } from "lucide-react";
 import { saveReturnInterval, type getReturnIntervalSettings } from "@/actions/return-intervals";
 import { validateReturnDays } from "@/lib/return-interval";
 import { toTitleCase } from "@/lib/agenda-ui";
+import { errorMessage } from "@/lib/error-message";
 
 type Settings = Awaited<ReturnType<typeof getReturnIntervalSettings>>;
 type Kind = "DOCTOR" | "PROCEDURE";
@@ -124,7 +125,7 @@ function DaysRow({ kind, row, fallback, detail }: { kind: Kind; row: { key: stri
       setSaved(v);
       toast.success(days === null ? `${toTitleCase(row.label)}: volta ao padrão` : `${toTitleCase(row.label)}: retorno em ${days} dias`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível salvar.");
+      setError(errorMessage(e, "Não foi possível salvar."));
     } finally {
       setSaving(false);
     }

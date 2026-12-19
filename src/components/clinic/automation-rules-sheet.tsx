@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { getAutomationCloudSetup, listAutomationRules, previewAutomationRule, saveAutomationRule, type AutomationRuleView } from "@/actions/automation-rules";
 import type { ClinicCloudTemplate } from "@/actions/clinic-broadcast";
 import { renderTemplatePreview, templateLabel } from "@/lib/broadcast-cloud-template";
+import { errorMessage } from "@/lib/error-message";
 
 const STEP_HELP: Record<AutomationRuleView["kind"], string> = {
   POS_CONSULTA: "Para quem consultou — pergunta como está e abre espaço para dúvidas.",
@@ -84,7 +85,7 @@ function RuleCard({ rule, cloud, onSaved }: { rule: AutomationRuleView; cloud: {
         onSaved();
       } else toast.error(r.error);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
+      toast.error(errorMessage(e, "Não foi possível salvar."));
     } finally {
       setSaving(false);
     }

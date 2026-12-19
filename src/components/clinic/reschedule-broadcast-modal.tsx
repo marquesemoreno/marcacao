@@ -9,6 +9,7 @@ import { getDistinctDoctorNames, getAppointmentsByDoctorAndDate } from "@/action
 import { createRescheduleBroadcast } from "@/actions/clinic-broadcast";
 import { rescheduleTextProblem } from "@/lib/reschedule-text";
 import { patientsNeedingCall, urgentSendTimes } from "@/lib/broadcast-schedule";
+import { errorMessage } from "@/lib/error-message";
 
 function formatSendTime(d: Date): string {
   return d.toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Bahia" });
@@ -91,7 +92,7 @@ export function RescheduleBroadcastModal({ open, onOpenChange }: { open: boolean
       onOpenChange(false);
       reset();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao disparar aviso.");
+      toast.error(errorMessage(error, "Erro ao disparar aviso."));
     } finally {
       setSending(false);
     }

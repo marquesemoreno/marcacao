@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { saveTvLogo, startTvLogoUpload } from "@/actions/tv-call";
 import { checkTvLogoUpload, TV_LOGO_ACCEPT } from "@/lib/tv-media";
 import { getSupabaseClient } from "@/lib/supabase-client";
+import { errorMessage } from "@/lib/error-message";
 import { panel, SavedTick, useSavedFlash } from "./tv-ui";
 
 const BUCKET = "whatsapp-media";
@@ -31,7 +32,7 @@ export function TvLogoSettings({ initial }: { initial: string | null }) {
       setUrl(res.url);
       flash("logo");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Falha no envio.");
+      toast.error(errorMessage(e, "Falha no envio."));
     } finally {
       setBusy(null);
       if (fileRef.current) fileRef.current.value = "";
@@ -45,7 +46,7 @@ export function TvLogoSettings({ initial }: { initial: string | null }) {
       setUrl(null);
       flash("logo");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível remover.");
+      toast.error(errorMessage(e, "Não foi possível remover."));
     } finally {
       setBusy(null);
     }

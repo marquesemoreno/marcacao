@@ -8,6 +8,7 @@ import { exportarMesContador } from "@/actions/fin-exportar-contador";
 import { apagarArquivoPasta, concluirEnvioPasta, getPastaMes, iniciarEnvioPasta, linkArquivoPasta, type PastaMesData } from "@/actions/fin-pasta-mes";
 import { arquivoPasta } from "@/lib/fin/pasta-mes";
 import { getSupabaseClient } from "@/lib/supabase-client";
+import { errorMessage } from "@/lib/error-message";
 
 const BUCKET = "whatsapp-media";
 const btn = "inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:underline disabled:opacity-40 dark:text-slate-300";
@@ -91,7 +92,7 @@ export function PastaMes({ entidadeId }: { entidadeId?: string }) {
         if (!fim.ok) toast.error(`${file.name}: ${fim.error}`);
         else ok++;
       } catch (e) {
-        toast.error(`${file.name}: ${e instanceof Error ? e.message : "falha no envio."}`);
+        toast.error(`${file.name}: ${errorMessage(e, "falha no envio.")}`);
       }
     }
     setEnviando(null);

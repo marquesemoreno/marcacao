@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setUrgencyTagEnabled } from "@/actions/ai-actions";
+import { errorMessage } from "@/lib/error-message";
 
 /** Gestão liga/desliga a etiqueta automática "🚨 Urgência Clínica" no Chat. */
 export function UrgencyTagToggle({ enabled: initial, canToggle }: { enabled: boolean; canToggle: boolean }) {
@@ -31,7 +32,7 @@ export function UrgencyTagToggle({ enabled: initial, canToggle }: { enabled: boo
                 setEnabled(s.enabled);
                 toast.success(s.enabled ? "Etiqueta de urgência ligada." : "Etiqueta de urgência desligada e removida das conversas.");
               } catch (err) {
-                toast.error(err instanceof Error ? err.message : "Não deu certo.");
+                toast.error(errorMessage(err, "Não deu certo."));
               }
             });
           }}

@@ -9,6 +9,7 @@ import { sendMessage } from "@/actions/inbox";
 import { BudgetPixButton } from "@/components/chat/budget-pix-button";
 import { CANNED_VARIABLES } from "@/lib/canned-variables";
 import { STAGE_MESSAGE_MAX_LENGTH, STAGE_MESSAGE_STAGES, type StageMessageStage } from "@/lib/stage-messages";
+import { errorMessage } from "@/lib/error-message";
 
 const STAGE_LABEL: Record<StageMessageStage, string> = { orcamento: "Orçamento", agendado: "Agendado" };
 const textarea =
@@ -131,7 +132,7 @@ export function StageMessageSettings() {
       toast.success("Mensagens salvas.");
       setOpen(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
+      toast.error(errorMessage(e, "Não foi possível salvar."));
     } finally {
       setSaving(false);
     }

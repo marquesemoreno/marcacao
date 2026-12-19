@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { createTvLink, getDisplayUrl, revokeTvLink, rotateTvLink, saveDoctorRoom } from "@/actions/tv-call";
 import { doctorKey } from "@/lib/tv-call";
 import { toTitleCase } from "@/lib/agenda-ui";
+import { errorMessage } from "@/lib/error-message";
 import { QRCodeSVG } from "qrcode.react";
 import { input, panel, SavedTick, useSavedFlash } from "./tv-ui";
 
@@ -70,7 +71,7 @@ export function TvSettings({ initial, doctors }: { initial: Settings; doctors: s
       try {
         await fn();
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Não deu certo. Tente de novo.");
+        toast.error(errorMessage(e, "Não deu certo. Tente de novo."));
       }
     });
   const roomOf = new Map(settings.rooms.map((r) => [doctorKey(r.doctor), r.room]));
@@ -304,7 +305,7 @@ function RoomRow({ doctor, room, onSaved }: { doctor: string; room: string; onSa
         onSaved(next);
         flash("room");
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Não deu pra salvar a sala.");
+        toast.error(errorMessage(e, "Não deu pra salvar a sala."));
       }
     });
   };

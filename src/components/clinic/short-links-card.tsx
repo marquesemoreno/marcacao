@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { createShortLink, deleteShortLink, type ShortLinkView } from "@/actions/short-links";
 import { SHORT_LINK_SOURCES } from "@/lib/short-links";
+import { errorMessage } from "@/lib/error-message";
 
 function LinkRow({ link, baseUrl }: { link: ShortLinkView; baseUrl: string }) {
   const [showQr, setShowQr] = useState(false);
@@ -70,7 +71,7 @@ function LinkRow({ link, baseUrl }: { link: ShortLinkView; baseUrl: string }) {
                   await deleteShortLink(link.id);
                   toast.success("Link apagado");
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Não foi possível apagar");
+                  toast.error(errorMessage(e, "Não foi possível apagar"));
                 }
               });
             }}
@@ -107,7 +108,7 @@ export function ShortLinksCard({ links, baseUrl, hasWhatsapp }: { links: ShortLi
         setLabel("");
         toast.success("Link criado");
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Não foi possível criar o link");
+        toast.error(errorMessage(err, "Não foi possível criar o link"));
       }
     });
   }

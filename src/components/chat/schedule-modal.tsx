@@ -10,6 +10,7 @@ import { formatCurrency, appointmentTypeLabels } from '@/lib/format';
 import type { PlainClinicProcedureItem } from '@/lib/serialize';
 import { useDialogA11y } from '@/hooks/use-dialog-a11y';
 import { useClickOutside } from '@/hooks/use-click-outside';
+import { errorMessage } from '@/lib/error-message';
 
 type BridgeDoctor = { id: number; nome: string; crm: string; especialidade: string | null };
 type BridgeConvenio = { id: number; nome: string };
@@ -372,7 +373,7 @@ export const ScheduleModal: React.FC<ScheduleModalProps> = ({
         onClose();
       }, 1200);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Não foi possível criar o agendamento.');
+      toast.error(errorMessage(error, 'Não foi possível criar o agendamento.'));
     } finally {
       setSubmitting(false);
     }

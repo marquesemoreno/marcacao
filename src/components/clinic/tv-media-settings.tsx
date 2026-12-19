@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { addTvMediaLink, deleteTvMedia, finishTvMediaUpload, listTvMedia, startTvMediaUpload, updateTvMedia, type TvMediaView } from "@/actions/tv-call";
 import { boundedInt, checkTvUpload, TV_MEDIA_ACCEPT } from "@/lib/tv-media";
 import { getSupabaseClient } from "@/lib/supabase-client";
+import { errorMessage } from "@/lib/error-message";
 import { input, panel, SavedTick, useSavedFlash } from "./tv-ui";
 
 const BUCKET = "whatsapp-media";
@@ -34,7 +35,7 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
         if (ok) toast.success(ok);
         onOk?.();
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Não deu certo.");
+        toast.error(errorMessage(e, "Não deu certo."));
         await refresh().catch(() => {});
       }
     });
@@ -58,7 +59,7 @@ export function TvMediaSettings({ initial }: { initial: TvMediaView[] }) {
       await refresh();
       toast.success("Arquivo adicionado à TV");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Falha no envio.");
+      toast.error(errorMessage(e, "Falha no envio."));
     } finally {
       setUploading(null);
       if (fileRef.current) fileRef.current.value = "";

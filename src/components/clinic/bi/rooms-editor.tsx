@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteClinicRoom, saveClinicRoom, setDoctorRoomForOccupancy, type RoomView } from "@/actions/occupancy";
 import type { RoomHours, RoomKind } from "@/lib/room-occupancy";
+import { errorMessage } from "@/lib/error-message";
 
 const WEEK = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const input =
@@ -52,7 +53,7 @@ export function RoomsEditor({ rooms, allDoctors, doctorRooms }: { rooms: RoomVie
         setDraft(null);
         router.refresh();
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
+        toast.error(errorMessage(e, "Não foi possível salvar."));
       }
     });
 

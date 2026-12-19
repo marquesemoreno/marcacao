@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/clinic/page-header";
 import { createTask, deleteTask, getTaskPatient, listTaskAssignees, listTasks, setTaskDone, updateTask, type TaskView } from "@/actions/reception-tasks";
 import { TASK_TEXT_MAX, groupTasks, instantToDueDate, validateTaskInput, type TaskBucket } from "@/lib/reception-tasks";
 import { refreshMenuCounts } from "@/lib/use-unread-count";
+import { errorMessage } from "@/lib/error-message";
 
 const field =
   "h-10 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500";
@@ -54,7 +55,7 @@ function TaskForm({
         onDone(true);
       } else toast.error(r.error);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar a tarefa.");
+      toast.error(errorMessage(e, "Não foi possível salvar a tarefa."));
     } finally {
       setSaving(false);
     }

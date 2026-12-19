@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { saveTvBackgroundSetting } from "@/actions/tv-call";
 import { LANDSCAPES, TV_BACKGROUNDS, TV_BACKGROUND_LABEL, type TvBackground } from "@/lib/tv-background";
+import { errorMessage } from "@/lib/error-message";
 import { panel, SavedTick, useSavedFlash } from "./tv-ui";
 
 
@@ -60,7 +61,7 @@ export function TvBackgroundSettings({ initial }: { initial: TvBackground }) {
         flash("bg");
       } catch (e) {
         setValue(before);
-        toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
+        toast.error(errorMessage(e, "Não foi possível salvar."));
       }
     });
   }

@@ -5,6 +5,7 @@ import { Loader2, Plus, X } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { addLossReason, listLossReasons, removeLossReason } from "@/actions/loss-reasons";
 import { customLossReasonLabel, resolveLossReasons } from "@/lib/loss-reasons";
+import { errorMessage } from "@/lib/error-message";
 
 /** Desfechos ao mover um card pra "Finalizado" no CRM. Os de perda (PERDA_*) capturam a
  * objeção do paciente — base pro relatório de por que não fechou. */
@@ -56,7 +57,7 @@ export function LostReasonModal({
       setLost(await addLossReason(newReason));
       setNewReason("");
     } catch (e) {
-      setReasonError(e instanceof Error ? e.message : "Não foi possível adicionar.");
+      setReasonError(errorMessage(e, "Não foi possível adicionar."));
     }
   }
 

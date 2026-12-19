@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { setClinicInstagramActive } from "@/actions/clinic-instagram";
 import type { Lang } from "@/lib/i18n-review";
+import { errorMessage } from "@/lib/error-message";
 
 /** Liga/desliga o Instagram da clínica no Chat sem apagar a conexão. */
 export function InstagramActiveToggle({ active, lang }: { active: boolean; lang: Lang }) {
@@ -26,7 +27,7 @@ export function InstagramActiveToggle({ active, lang }: { active: boolean; lang:
             toast.success(en ? "Saved." : "Salvo.");
             router.refresh();
           } catch (e) {
-            toast.error(e instanceof Error ? e.message : en ? "Could not save." : "Não foi possível salvar.");
+            toast.error(errorMessage(e, en ? "Could not save." : "Não foi possível salvar."));
           }
         });
       }}

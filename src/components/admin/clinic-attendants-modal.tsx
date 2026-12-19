@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { toast } from "sonner";
 import { listClinicUsers, createTeamMember, updateUserMaxConcurrentChats, updateAttendantName, resetAttendantPassword, updateUserIsAttendant, updateUserClinicRole, updateUserDoctorName } from "@/actions/admin";
 import { CLINIC_ROLES, CLINIC_ROLE_LABEL, parseClinicRole, type ClinicRole } from "@/lib/clinic-permissions";
+import { errorMessage } from "@/lib/error-message";
 
 type Attendant = {
   id: string;
@@ -127,7 +128,7 @@ export function ClinicAttendantsModal({ clinicId, clinicName }: { clinicId: stri
       setMaxConcurrentChats(5);
       await loadAttendants();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao criar login.");
+      toast.error(errorMessage(error, "Erro ao criar login."));
     } finally {
       setSaving(false);
     }
@@ -147,7 +148,7 @@ export function ClinicAttendantsModal({ clinicId, clinicName }: { clinicId: stri
       });
       toast.success("Limite de conversas atualizado.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao atualizar limite.");
+      toast.error(errorMessage(error, "Erro ao atualizar limite."));
     } finally {
       setSavingMaxChatsId(null);
     }
@@ -168,7 +169,7 @@ export function ClinicAttendantsModal({ clinicId, clinicName }: { clinicId: stri
       setEditingNameForId(null);
       setEditingNameValue("");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao atualizar nome.");
+      toast.error(errorMessage(error, "Erro ao atualizar nome."));
     } finally {
       setSavingName(false);
     }
@@ -186,7 +187,7 @@ export function ClinicAttendantsModal({ clinicId, clinicName }: { clinicId: stri
       setResetPasswordForId(null);
       setResetPasswordValue("");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao redefinir senha.");
+      toast.error(errorMessage(error, "Erro ao redefinir senha."));
     } finally {
       setResettingPassword(false);
     }

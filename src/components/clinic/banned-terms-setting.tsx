@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setBannedTerms } from "@/actions/banned-terms";
+import { errorMessage } from "@/lib/error-message";
 
 /** Gestão lista as palavras que a IA não pode usar (src/lib/banned-terms.ts). */
 export function BannedTermsSetting({ terms, canEdit }: { terms: string[]; canEdit: boolean }) {
@@ -19,7 +20,7 @@ export function BannedTermsSetting({ terms, canEdit }: { terms: string[]; canEdi
         setSaved(next);
         toast.success(s.terms.length ? `${s.terms.length} termo(s) salvo(s).` : "Lista vazia: nenhum termo barrado.");
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Não deu certo.");
+        toast.error(errorMessage(err, "Não deu certo."));
       }
     });
 

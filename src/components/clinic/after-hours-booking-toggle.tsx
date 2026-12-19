@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setAfterHoursBookingEnabled, setBookingAssistEnabled } from "@/actions/ai-actions";
+import { errorMessage } from "@/lib/error-message";
 
 type Setting = { enabled: boolean; duringHours: boolean; canToggle: boolean };
 
@@ -29,7 +30,7 @@ export function AfterHoursBookingToggle({
         setDuringHours(s.duringHours);
         toast.success(next ? on : off);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Não deu certo.");
+        toast.error(errorMessage(err, "Não deu certo."));
       }
     });
 

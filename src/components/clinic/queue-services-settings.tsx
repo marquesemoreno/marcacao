@@ -5,6 +5,7 @@ import { Plus, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { addQueueService, updateQueueService } from "@/actions/queue-ticket";
 import type { QueueServiceView } from "@/lib/queue-ticket-server";
+import { errorMessage } from "@/lib/error-message";
 import { input, panel, SavedTick, useSavedFlash } from "./tv-ui";
 
 
@@ -23,7 +24,7 @@ export function QueueServicesSettings({ initial }: { initial: QueueServiceView[]
         onOk?.();
       } catch (e) {
         onFail?.();
-        toast.error(e instanceof Error ? e.message : "Não deu certo.");
+        toast.error(errorMessage(e, "Não deu certo."));
       }
     });
 
