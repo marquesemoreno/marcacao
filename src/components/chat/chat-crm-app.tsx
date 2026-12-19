@@ -19,6 +19,7 @@ import {
   refreshContactPhoto,
   assignConversationToUser,
   claimConversation,
+  claimNextUnassigned,
   takeOverConversation,
   reactivateAiForConversation,
   undoReactivateAiForConversation,
@@ -1148,25 +1149,37 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
     if (!result.success) {
       toast.error(result.message || "Não foi possível assumir a conversa.");
     } else {
-      // Desfazer (crítica #4): assumir só funciona em conversa sem responsável, então
-      // desfazer = voltar pra "sem responsável".
-      const claimedId = selectedContactId;
-      const restoreFn = scope === "admin" ? restoreConversationOwnersAdmin : restoreConversationOwners;
-      toast.success("Atendimento assumido por você.", {
-        duration: 8000,
-        action: {
-          label: "Desfazer",
-          onClick: async () => {
-            const r = await restoreFn([{ id: claimedId, assignedUserId: null }]).catch(() => ({ success: false }));
-            if (r.success) toast.success("Desfeito: a conversa voltou para Sem dono.");
-            else toast.error("Não foi possível desfazer.");
-            await refreshContacts();
-          },
-        },
-      });
+      toastClaimed(selectedContactId);
       await refreshContacts();
       await refreshMessages();
     }
+  }
+
+  /** Desfazer (crítica #4): assumir só funciona em conversa sem responsável, então
+   * desfazer = voltar pra "sem responsável". */
+  function toastClaimed(claimedId: string) {
+    const restoreFn = scope === "admin" ? restoreConversationOwnersAdmin : restoreConversationOwners;
+    toast.success("Atendimento assumido por você.", {
+      duration: 8000,
+      action: {
+        label: "Desfazer",
+        onClick: async () => {
+          const r = await restoreFn([{ id: claimedId, assignedUserId: null }]).catch(() => ({ success: false }));
+          if (r.success) toast.success("Desfeito: a conversa voltou para Sem dono.");
+          else toast.error("Não foi possível desfazer.");
+          await refreshContacts();
+        },
+      },
+    });
+  }
+
+  /** Devolve o id da conversa assumida (a tela abre ela) ou null se não havia nenhuma. */
+  async function handleClaimNext(): Promise<string | null> {
+    const result = await claimNextUnassigned().catch(() => ({ success: false as const, message: "Não foi possível pegar a próxima conversa. Tente de novo." }));
+    if (result.success) toastClaimed(result.conversationId);
+    else toast.info(result.message);
+    await refreshContacts();
+    return result.success ? result.conversationId : null;
   }
 
   /** "Assumir Conversa" — reatribui à força mesmo se já tiver dono (ver banner "Esta
@@ -1376,6 +1389,7 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
           onUpdatePatient={handleUpdatePatient}
           onUpdateFunnelStage={handleUpdateFunnelStage}
           onClaimConversation={handleClaimConversation}
+          onClaimNext={scope === "clinic" ? handleClaimNext : undefined}
           onBulkAssign={handleBulkAssign}
           onTakeOverConversation={scope === "clinic" ? handleTakeOverConversation : undefined}
           onLoadContactMedia={actions.listContactMedia}

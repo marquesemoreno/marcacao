@@ -10,6 +10,7 @@ import { sortPatientList, type PatientSort } from "@/lib/patient-list";
 import { CHAT_LIMIT_ENABLED } from "@/lib/chat-limit";
 import { customLossReasonLabel } from "@/lib/loss-reasons";
 import { maskForeignAssignee } from "@/lib/assignment-scope";
+import { compareQueue } from "@/lib/queue-order";
 import { getAttendantLoad } from "@/lib/attendant-load-server";
 
 import { parseNewContactExtra, type NewContactExtra } from "@/lib/new-contact-extra";
@@ -1343,7 +1344,7 @@ export async function getUnassignedCount() {
 export async function getOldestUnassignedWaitMinutes() {
   const { clinicId } = await requireClinicSession();
   const oldest = await prisma.conversation.findFirst({
-    where: { clinicId, assignedUserId: null, status: { in: ACTIVE_STATUSES } },
+    where: { clinicId, assignedUserId: null, status: { in: ACTIVE_STATUSES }, archivedAt: null },
     orderBy: { lastMessageAt: "asc" },
     select: { lastMessageAt: true },
   });
@@ -1415,7 +1416,9 @@ export async function markAssignmentSeen(conversationId: string) {
   });
 }
 
-export async function claimConversation(conversationId: string) {
+type ClaimResult = { success: true } | { success: false; message: string; /** Outra pessoa já é dona. */ taken?: boolean };
+
+export async function claimConversation(conversationId: string): Promise<ClaimResult> {
   const { clinicId, userId } = await requireClinicSession();
 
   const conversation = await prisma.conversation.findUnique({
@@ -1433,6 +1436,7 @@ export async function claimConversation(conversationId: string) {
     const assignedName = owned.assignedUser?.name || "outro atendente";
     return {
       success: false,
+      taken: true,
       message: `Esta conversa já foi assumida por ${assignedName}.`,
     };
   }
@@ -1459,8 +1463,9 @@ export async function claimConversation(conversationId: string) {
     };
   }
 
-  await prisma.conversation.update({
-    where: { id: conversationId },
+  // Só grava se o dono ainda for o que lemos: duas atendentes clicando juntas não ficam com a mesma conversa.
+  const claimed = await prisma.conversation.updateMany({
+    where: { id: conversationId, clinicId, assignedUserId: conversation.assignedUserId },
     data: {
       assignedUserId: userId,
       assignedAt: new Date(),
@@ -1468,6 +1473,9 @@ export async function claimConversation(conversationId: string) {
       assignmentSeenAt: assignmentSeenAtFor(userId, userId),
     },
   });
+  if (claimed.count === 0) {
+    return { success: false, taken: true, message: "Esta conversa acabou de ser assumida por outra pessoa." };
+  }
 
   await prisma.message.create({
     data: {
@@ -1484,6 +1492,20 @@ export async function claimConversation(conversationId: string) {
   revalidatePath("/clinic/crm");
   notifyInboxRealtime(clinicId).catch(() => {});
   return { success: true };
+}
+
+/** "Pegar próximo sem dono": assume a primeira conversa sem responsável na ordem da fila.
+ * Fica de fora quem a IA está atendendo e quem já foi respondido. */
+export async function claimNextUnassigned(): Promise<{ success: true; conversationId: string } | { success: false; message: string }> {
+  const candidates = (await listChatContacts("nao_atribuidas"))
+    .filter((c) => c.queueState !== "IA_ATENDENDO" && c.queueState !== "AGUARDANDO_PACIENTE")
+    .sort(compareQueue);
+  for (const c of candidates) {
+    const result = await claimConversation(c.id);
+    if (result.success) return { success: true, conversationId: c.id };
+    if (!result.taken) return result;
+  }
+  return { success: false, message: "Nenhum paciente sem dono esperando resposta agora." };
 }
 
 /** "Devolver pra IA" — reativa o atendimento automático numa conversa que um humano
