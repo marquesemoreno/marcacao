@@ -6,7 +6,8 @@ português, abrir sozinho quando a internet volta, lembrar qual TV é e atender 
 
 ## Instalar numa TV
 Vale para qualquer clínica: o mesmo APK serve em todas. Precisa de **Android 7.1.1 ou mais novo** (Android TV, Google TV,
-TV Box, Fire TV). Samsung (Tizen) e LG (webOS) não são Android: nelas, abra `/tv/parear` no navegador da TV ou ligue uma TV Box.
+TV Box, Fire TV). Samsung (Tizen) e LG (webOS) não são Android:
+ligue uma TV Box no HDMI. O navegador de Samsung de 2020 ou mais antiga (Chrome 69) não roda o painel, que exige Chrome 80.
 
 1. Copie o APK para um pendrive e abra na TV com um gerenciador de arquivos. Aceite "instalar de fontes desconhecidas" para ele.
    Pela rede: ative a depuração na TV e rode `adb connect IP_DA_TV` e `adb install -r app-release.apk`.
