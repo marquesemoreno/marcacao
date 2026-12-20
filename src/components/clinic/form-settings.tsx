@@ -68,7 +68,7 @@ function ConditionPicker({
             const p = questions.find((x) => x.id === e.target.value);
             onChange(p ? { id: p.id, equals: valueOptions(p)[0]?.[0] ?? "" } : undefined);
           }}
-          className={`${input} h-8 w-auto max-w-[16rem]`}
+          className={`${input} h-8 !w-auto max-w-[16rem]`}
         >
           <option value="">sempre</option>
           {parents.map((p) => (
@@ -83,7 +83,7 @@ function ConditionPicker({
           aria-label={`Resposta que faz a pergunta ${index + 1} aparecer`}
           value={question.showIf.equals}
           onChange={(e) => onChange({ id: parent.id, equals: e.target.value })}
-          className={`${input} h-8 w-auto`}
+          className={`${input} h-8 !w-auto`}
         >
           {valueOptions(parent).map(([v, l]) => (
             <option key={v} value={v}>
@@ -158,7 +158,7 @@ export function FormSettings({ initial }: { initial: Settings }) {
 
   return (
     <div className="space-y-4">
-      <section className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+      <section className="flex flex-wrap items-center gap-3 glass-surface p-5">
         <div className="min-w-0 flex-1">
           <p className="font-semibold">{active ? "Ligada" : "Desligada"}</p>
           <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -180,12 +180,12 @@ export function FormSettings({ initial }: { initial: Settings }) {
         </button>
       </section>
 
-      <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+      <section className="glass-surface p-5">
         <h2 className="font-semibold">Perguntas</h2>
         {initial.isDefault && <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Modelo sugerido — ajuste à vontade antes de ligar.</p>}
         <ol className="mt-3 space-y-3">
           {questions.map((q, i) => (
-            <li key={i} className="rounded-lg border border-slate-200 dark:border-slate-700 p-3">
+            <li key={i} className="glass-well p-3">
               <div className="flex flex-wrap items-start gap-2">
                 <input
                   aria-label={`Pergunta ${i + 1}`}
@@ -197,7 +197,7 @@ export function FormSettings({ initial }: { initial: Settings }) {
                   aria-label={`Tipo da pergunta ${i + 1}`}
                   value={q.type}
                   onChange={(e) => update(i, { type: e.target.value as FormQuestion["type"], options: e.target.value === "choice" ? q.options ?? ["", ""] : undefined })}
-                  className={`${input} w-auto`}
+                  className={`${input} !w-auto`}
                 >
                   {Object.entries(TYPE_LABEL).map(([v, l]) => (
                     <option key={v} value={v}>
@@ -262,7 +262,7 @@ export function FormSettings({ initial }: { initial: Settings }) {
               setQuestions((qs) => [...qs, { id: `${TMP}${Date.now().toString(36)}${tmpSeq++}`, label: "", type: "text", required: false }]);
               setDirty(true);
             }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-slate-100 px-4 text-sm font-medium hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
           >
             <Plus className="h-4 w-4" aria-hidden /> Pergunta
           </button>
@@ -270,7 +270,7 @@ export function FormSettings({ initial }: { initial: Settings }) {
             type="button"
             disabled={saving || !dirty}
             onClick={() => save()}
-            className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
+            className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
           >
             {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Salvar perguntas
           </button>
@@ -281,14 +281,14 @@ export function FormSettings({ initial }: { initial: Settings }) {
         </p>
       </section>
 
-      <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+      <section className="glass-surface p-5">
         <h2 className="font-semibold">
-          Termo que o paciente aceita <span className="text-sm font-normal text-slate-500">(versão {initial.term.version})</span>
+          Termo que o paciente aceita <span className="text-sm font-normal text-slate-600 dark:text-slate-400">(versão {initial.term.version})</span>
         </h2>
         {initial.term.isDefault && (
           <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">Termo padrão do Conecta (rascunho) — em revisão jurídica.</p>
         )}
-        <p className="mt-2 whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">{initial.term.body.replaceAll("{{clinica}}", "sua clínica")}</p>
+        <p className="mt-2 max-w-prose whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">{initial.term.body.replaceAll("{{clinica}}", "sua clínica")}</p>
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">As respostas ficam guardadas por 1 ano e são apagadas automaticamente.</p>
       </section>
     </div>

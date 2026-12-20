@@ -29,11 +29,11 @@ export function BatchReminderButton() {
       type="button"
       disabled={isPending}
       onClick={handleBatchReminders}
-      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-all shadow-xs active:scale-95 disabled:opacity-60"
+      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
       title="Disparar lembretes WhatsApp para todas as consultas pendentes"
     >
-      <Send className="w-3.5 h-3.5" />
-      <span>{isPending ? "Disparando Lembretes..." : "⚡ Disparar Lembretes em Lote"}</span>
+      <Send className="w-4 h-4" aria-hidden />
+      <span>{isPending ? "Enviando lembretes..." : "Enviar lembretes em lote"}</span>
     </button>
   );
 }

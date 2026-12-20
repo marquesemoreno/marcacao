@@ -15,30 +15,32 @@ type Kind = "DOCTOR" | "PROCEDURE";
 export function ReturnIntervalSettings({ initial }: { initial: Settings }) {
   return (
     <div className="space-y-4">
-      <p className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-sm text-slate-700 dark:text-slate-300">
+      <p className="glass-surface p-5 text-sm text-slate-700 dark:text-slate-300">
         Padrão: <strong className="tabular-nums">{initial.fallback} dias</strong> (passo Retorno da régua, em Disparos). Quando a consulta tem
         procedimento configurado, ele vale primeiro; senão, o do médico; senão, o padrão.
       </p>
-      <DoctorSection rows={initial.doctors} fallback={initial.fallback} />
-      <Section
-        title="Por procedimento"
-        hint="Procedimentos cadastrados no Conecta. Valem para as marcações feitas pelo Conecta."
-        empty="Nenhum procedimento cadastrado no Conecta."
-        kind="PROCEDURE"
-        rows={initial.procedures}
-        fallback={initial.fallback}
-      />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <DoctorSection rows={initial.doctors} fallback={initial.fallback} />
+        <Section
+          title="Por procedimento"
+          hint="Procedimentos cadastrados no Conecta. Valem para as marcações feitas pelo Conecta."
+          empty="Nenhum procedimento cadastrado no Conecta."
+          kind="PROCEDURE"
+          rows={initial.procedures}
+          fallback={initial.fallback}
+        />
+      </div>
     </div>
   );
 }
 
 function Section({ title, hint, empty, kind, rows, fallback }: { title: string; hint: string; empty: string; kind: Kind; rows: Settings["procedures"]; fallback: number }) {
   return (
-    <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+    <section className="glass-surface p-5">
       <h2 className="font-semibold">{title}</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{hint}</p>
       {rows.length === 0 ? (
-        <p className="mt-3 text-sm text-slate-500">{empty}</p>
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">{empty}</p>
       ) : (
         <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
           {rows.map((r) => (
@@ -61,13 +63,13 @@ function DoctorSection({ rows, fallback }: { rows: Settings["doctors"]; fallback
   const hidden = rows.filter((r) => !r.active).length;
   const visible = q ? rows.filter((r) => norm(r.label).includes(q)) : showAll ? rows : rows.filter((r) => r.active);
   return (
-    <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+    <section className="glass-surface p-5">
       <h2 className="font-semibold">Por médico</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
         Médicos do sistema da clínica. É o que vale na régua (pela última consulta do paciente). Primeiro, quem atendeu no último ano.
       </p>
       {rows.length === 0 ? (
-        <p className="mt-3 text-sm text-slate-500">Sem lista de médicos — o sistema da clínica não está conectado ou não respondeu.</p>
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">Sem lista de médicos — o sistema da clínica não está conectado ou não respondeu.</p>
       ) : (
         <>
           <label className="relative mt-3 block">
@@ -82,7 +84,7 @@ function DoctorSection({ rows, fallback }: { rows: Settings["doctors"]; fallback
             />
           </label>
           {visible.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">Nenhum médico com “{query.trim()}”.</p>
+            <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">Nenhum médico com “{query.trim()}”.</p>
           ) : (
             <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
               {visible.map((r) => (
@@ -136,7 +138,7 @@ function DaysRow({ kind, row, fallback, detail }: { kind: Kind; row: { key: stri
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
       <label htmlFor={id} className="min-w-0 flex-1 text-sm font-medium">
         {toTitleCase(row.label)}
-        {detail && <span className="ml-2 text-xs font-normal text-slate-500 tabular-nums">{detail}</span>}
+        {detail && <span className="ml-2 text-xs font-normal text-slate-600 dark:text-slate-400 tabular-nums">{detail}</span>}
       </label>
       <div className="flex items-center gap-2">
         {saving && <Loader2 className="h-4 w-4 animate-spin text-slate-400" aria-hidden />}
@@ -152,7 +154,7 @@ function DaysRow({ kind, row, fallback, detail }: { kind: Kind; row: { key: stri
           onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
           className="h-9 w-20 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-right text-sm tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 aria-[invalid=true]:border-red-400"
         />
-        <span className="text-sm text-slate-500">dias</span>
+        <span className="text-sm text-slate-600 dark:text-slate-400">dias</span>
       </div>
       {error && (
         <p id={`${id}-err`} role="alert" className="w-full text-xs text-red-700 dark:text-red-300">

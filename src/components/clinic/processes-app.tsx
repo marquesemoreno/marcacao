@@ -35,7 +35,7 @@ type Feedback = {
   author?: string;
 };
 
-const card = "rounded-2xl bg-white dark:bg-slate-900 p-5 shadow-xs";
+const card = "glass-surface p-5";
 const input =
   "w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40";
 const btn = "inline-flex h-9 items-center rounded-full px-4 text-sm font-medium disabled:opacity-50";
@@ -70,12 +70,12 @@ export function ProcessesApp({
   const pendingCount = feedback.filter((f) => f.status === "NOVA").length;
 
   if (processes.length === 0) {
-    return <p className={`${card} text-sm text-slate-600`}>A gestão ainda não publicou nenhum processo.</p>;
+    return <p className={`${card} text-sm text-slate-600 dark:text-slate-400`}>A gestão ainda não publicou nenhum processo.</p>;
   }
 
   return (
     <div className="space-y-4">
-      <div role="tablist" className="inline-flex rounded-full bg-slate-100 dark:bg-slate-800 p-1 text-sm">
+      <div role="tablist" className="glass-surface flex w-fit max-w-full overflow-x-auto !rounded-full p-1 text-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {(
           [
             ["processos", "Processos"],
@@ -88,7 +88,7 @@ export function ProcessesApp({
             role="tab"
             aria-selected={tab === key}
             onClick={() => setTab(key)}
-            className={`rounded-full px-4 py-1.5 ${tab === key ? "bg-white dark:bg-slate-950 font-semibold shadow-xs" : "text-slate-600 dark:text-slate-400"}`}
+            className={`shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 ${tab === key ? "bg-slate-900 font-medium text-white dark:bg-white dark:text-slate-900" : "text-slate-600 dark:text-slate-400"}`}
           >
             {label}
           </button>
@@ -96,7 +96,7 @@ export function ProcessesApp({
       </div>
 
       {tab === "processos" && (
-        <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
+        <div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
           <nav aria-label="Setores" className="space-y-1">
             {processes.map((p) => (
               <button
@@ -106,7 +106,7 @@ export function ProcessesApp({
                   p.id === selectedId ? "bg-white dark:bg-slate-900 font-semibold shadow-xs" : "hover:bg-white/60 dark:hover:bg-slate-900/60"
                 }`}
               >
-                <span className="block text-xs text-slate-500">{isProcessSector(p.sector) ? SECTOR_LABELS[p.sector] : p.sector}</span>
+                <span className="block text-xs text-slate-600 dark:text-slate-400">{isProcessSector(p.sector) ? SECTOR_LABELS[p.sector] : p.sector}</span>
                 {p.title}
                 {p.status !== "PUBLISHED" && <span className="ml-1.5 rounded bg-amber-100 dark:bg-amber-900/50 px-1.5 text-xs text-amber-800 dark:text-amber-200">rascunho</span>}
               </button>
@@ -140,7 +140,7 @@ function ProcessView({ process: p, manager }: { process: Process; manager: boole
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">{p.title}</h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               {p.status === "PUBLISHED"
                 ? `Versão ${p.version} · publicada em ${p.publishedAt ? fmt.format(new Date(p.publishedAt)) : "—"}${p.changeNote ? ` · ${p.changeNote}` : ""}`
                 : "Rascunho — só a gestão vê. Revise e publique."}
@@ -199,7 +199,7 @@ function ProcessView({ process: p, manager }: { process: Process; manager: boole
 
       <section className={card} aria-label="Tirar dúvida">
         <h3 className="font-semibold">Tirar dúvida</h3>
-        <p className="text-xs text-slate-500">A IA responde pelo texto deste processo. Se não estiver aqui, a dúvida vai para a gestão.</p>
+        <p className="text-xs text-slate-600 dark:text-slate-400">A IA responde pelo texto deste processo. Se não estiver aqui, a dúvida vai para a gestão.</p>
         <form
           className="mt-2 flex gap-2"
           onSubmit={(e) => {
@@ -216,7 +216,7 @@ function ProcessView({ process: p, manager }: { process: Process; manager: boole
           }}
         >
           <input className={input} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ex.: o que faço se o paciente não confirmar?" />
-          <button disabled={pending || question.trim().length < 5} className={`${btn} bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900`}>
+          <button disabled={pending || question.trim().length < 5} className={`${btn} bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15`}>
             Perguntar
           </button>
         </form>
@@ -257,7 +257,7 @@ function ProcessView({ process: p, manager }: { process: Process; manager: boole
               Enviar
             </button>
           </div>
-          {anonymous && <p className="text-xs text-slate-500">Sem nome, a resposta da gestão não aparece em “Minhas mensagens”.</p>}
+          {anonymous && <p className="text-xs text-slate-600 dark:text-slate-400">Sem nome, a resposta da gestão não aparece em “Minhas mensagens”.</p>}
         </form>
       </section>
     </div>
@@ -272,7 +272,7 @@ function FeedbackList({ rows, manage = false }: { rows: Feedback[]; manage?: boo
     <ul className="space-y-3">
       {rows.map((f) => (
         <li key={f.id} className={card}>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             {FEEDBACK_LABELS[f.kind as FeedbackKind] ?? f.kind} · {f.process.title} · {fmt.format(new Date(f.createdAt))}
             {f.author ? ` · ${f.author}` : ""} ·{" "}
             <span className={f.status === "NOVA" ? "font-semibold text-amber-700 dark:text-amber-300" : ""}>{STATUS_LABEL[f.status] ?? f.status}</span>

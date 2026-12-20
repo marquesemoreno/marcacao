@@ -1,4 +1,5 @@
 import type { AppointmentStatus } from "@prisma/client";
+import { CalendarDays, CheckCircle2, Clock, RefreshCw, Send } from "lucide-react";
 import { PageHeader } from "@/components/clinic/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -18,17 +19,20 @@ type AgendamentosPageProps = {
   searchParams: Promise<{ status?: string }>;
 };
 
-function getReminderBadge(reminderStatus?: string | null) {
-  switch (reminderStatus) {
-    case "SENT":
-      return <Badge className="bg-sky-100 text-sky-800 border-sky-200">✉️ Lembrete Enviado</Badge>;
-    case "CONFIRMED":
-      return <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200">✅ Confirmado</Badge>;
-    case "RESCHEDULE_REQUESTED":
-      return <Badge className="bg-amber-100 text-amber-800 border-amber-200">🔄 Reagendar</Badge>;
-    default:
-      return <Badge className="bg-slate-100 text-slate-600 border-slate-200">⏳ Pendente Envio</Badge>;
-  }
+const reminderBadges = {
+  SENT: { icon: Send, label: "Enviado", className: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200" },
+  CONFIRMED: { icon: CheckCircle2, label: "Confirmado", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" },
+  RESCHEDULE_REQUESTED: { icon: RefreshCw, label: "Quer remarcar", className: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200" },
+};
+const reminderPending = { icon: Clock, label: "Não enviado", className: "bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200" };
+
+function ReminderBadge({ status }: { status?: string | null }) {
+  const { icon: Icon, label, className } = reminderBadges[status as keyof typeof reminderBadges] ?? reminderPending;
+  return (
+    <Badge className={className}>
+      <Icon aria-hidden /> {label}
+    </Badge>
+  );
 }
 
 export default async function ClinicAppointmentsPage({ searchParams }: AgendamentosPageProps) {
@@ -37,62 +41,68 @@ export default async function ClinicAppointmentsPage({ searchParams }: Agendamen
   const appointments = await listClinicAppointments({ status });
 
   return (
-    <div className="space-y-4">
-      <PageHeader title="Agenda" subtitle={`${appointments.length} agendamento(s) na lista`} actions={<BatchReminderButton />} />
+    <div className="soft-canvas h-full overflow-y-auto text-slate-900 dark:text-slate-100">
+      <div className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6 md:p-8">
+        <PageHeader
+          title="Agendamentos"
+          subtitle={`${appointments.length} ${appointments.length === 1 ? "agendamento" : "agendamentos"} na lista`}
+          actions={<BatchReminderButton />}
+        />
 
-      <StatusFilter basePath="/clinic/agendamentos" />
+        <StatusFilter basePath="/clinic/agendamentos" />
 
-      <div className="overflow-x-auto rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Data</TableHead>
-              <TableHead>Horário</TableHead>
-              <TableHead>Paciente</TableHead>
-              <TableHead>Telefone</TableHead>
-              <TableHead>Procedimento</TableHead>
-              <TableHead>Médico</TableHead>
-              <TableHead>Status Consulta</TableHead>
-              <TableHead>Lembrete WhatsApp</TableHead>
-              <TableHead>Ações</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {appointments.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={9} className="text-center text-muted-foreground">
-                  Nenhum agendamento encontrado.
-                </TableCell>
-              </TableRow>
-            ) : (
-              appointments.map((appointment) => (
-                <TableRow key={appointment.id}>
-                  <TableCell>{formatDate(appointment.date)}</TableCell>
-                  <TableCell>{appointment.timeSlot ?? "—"}</TableCell>
-                  <TableCell>{appointment.patientName}</TableCell>
-                  <TableCell>{appointment.patientPhone}</TableCell>
-                  <TableCell>{appointment.clinicProcedure.procedure.name}</TableCell>
-                  <TableCell>
-                    <DoctorNameCell appointmentId={appointment.id} doctorName={appointment.doctorName} />
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={appointmentStatusVariant[appointment.status]}>
-                      {appointmentStatusLabels[appointment.status]}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>{getReminderBadge(appointment.reminderStatus)}</TableCell>
-                  <TableCell>
-                    <AppointmentActions
-                      appointmentId={appointment.id}
-                      status={appointment.status}
-                      reminderStatus={appointment.reminderStatus}
-                    />
-                  </TableCell>
+        {appointments.length === 0 ? (
+          <div className="glass-surface flex flex-col items-center gap-2 p-8 text-center">
+            <CalendarDays className="size-6 text-slate-400" aria-hidden />
+            <p className="text-sm text-slate-600 dark:text-slate-400">Nenhum agendamento encontrado.</p>
+          </div>
+        ) : (
+          <div className="glass-surface overflow-hidden px-2 py-1">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Quando</TableHead>
+                  <TableHead>Paciente</TableHead>
+                  <TableHead>Procedimento e médico</TableHead>
+                  <TableHead>Consulta</TableHead>
+                  <TableHead>Lembrete</TableHead>
+                  <TableHead>Ações</TableHead>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+              </TableHeader>
+              <TableBody>
+                {appointments.map((appointment) => (
+                  <TableRow key={appointment.id}>
+                    <TableCell className="min-w-28 whitespace-normal tabular-nums">
+                      <p className="font-medium">{formatDate(appointment.date)}</p>
+                      <p className="text-xs text-slate-600 dark:text-slate-400">{appointment.timeSlot ?? "—"}</p>
+                    </TableCell>
+                    <TableCell className="min-w-36 whitespace-normal">
+                      <p className="font-medium">{appointment.patientName}</p>
+                      <p className="whitespace-nowrap text-xs tabular-nums text-slate-600 dark:text-slate-400">{appointment.patientPhone}</p>
+                    </TableCell>
+                    <TableCell className="min-w-40 whitespace-normal">
+                      <p>{appointment.clinicProcedure.procedure.name}</p>
+                      <DoctorNameCell appointmentId={appointment.id} doctorName={appointment.doctorName} />
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={appointmentStatusVariant[appointment.status]}>{appointmentStatusLabels[appointment.status]}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <ReminderBadge status={appointment.reminderStatus} />
+                    </TableCell>
+                    <TableCell className="min-w-64 whitespace-normal">
+                      <AppointmentActions
+                        appointmentId={appointment.id}
+                        status={appointment.status}
+                        reminderStatus={appointment.reminderStatus}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
       </div>
     </div>
   );

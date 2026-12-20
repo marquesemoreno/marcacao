@@ -2,10 +2,12 @@
 
 import React, { useState } from "react";
 import { toast } from "sonner";
-import { DollarSign, X, CheckCircle2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { registerAffiliatePaymentAction } from "@/actions/affiliates";
 import { formatCurrency } from "@/lib/format";
+
+const field =
+  "mt-1 block h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
 
 interface AffiliatePaymentModalProps {
   affiliateId: string;
@@ -15,7 +17,6 @@ interface AffiliatePaymentModalProps {
   totalPaid: number;
   pixKey: string;
   pixType: string;
-  isOpen: boolean;
   onClose: () => void;
 }
 
@@ -27,14 +28,11 @@ export function AffiliatePaymentModal({
   totalPaid,
   pixKey,
   pixType,
-  isOpen,
   onClose,
 }: AffiliatePaymentModalProps) {
   const [amount, setAmount] = useState(availableBalance.toString());
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,91 +55,73 @@ export function AffiliatePaymentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-100 font-bold text-emerald-700 shadow-2xs">
-              <DollarSign className="size-5" />
-            </div>
-            <div>
-              <h3 className="font-bold text-slate-900 text-sm sm:text-base">Registrar Pagamento PIX</h3>
-              <p className="text-xs text-slate-500">{affiliateName}</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-          >
-            <X className="size-5" />
-          </button>
+    <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
+      <DialogContent showCloseButton={false} className="p-5 sm:max-w-md">
+        <div>
+          <DialogTitle>Registrar pagamento PIX</DialogTitle>
+          <DialogDescription className="mt-1">{affiliateName}</DialogDescription>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 space-y-2 text-xs">
-            <div className="flex justify-between">
-              <span className="text-slate-500 font-medium">Chave PIX ({pixType}):</span>
-              <span className="font-mono font-bold text-slate-800">{pixKey}</span>
-            </div>
-            <div className="flex justify-between border-t border-slate-200/60 pt-2">
-              <span className="text-slate-500 font-medium">Total Liberado (Comissões):</span>
-              <span className="font-mono text-slate-700 font-semibold">{formatCurrency(totalEarned)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500 font-medium">Total Já Pago Anteriormente:</span>
-              <span className="font-mono text-slate-700 font-semibold">{formatCurrency(totalPaid)}</span>
-            </div>
-            <div className="flex justify-between border-t border-slate-200/60 pt-2">
-              <span className="font-bold text-emerald-800">Saldo Disponível para Saque:</span>
-              <span className="font-mono font-bold text-emerald-700 text-sm">
-                {formatCurrency(availableBalance)}
-              </span>
-            </div>
-          </div>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <dl className="space-y-2 rounded-xl bg-slate-100/70 p-3.5 text-sm dark:bg-white/5">
+            <Row label={`Chave PIX (${pixType})`} value={pixKey} />
+            <Row label="Comissão liberada" value={formatCurrency(totalEarned)} />
+            <Row label="Já pago" value={formatCurrency(totalPaid)} />
+            <Row label="Saldo a pagar" value={formatCurrency(availableBalance)} strong />
+          </dl>
 
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5 font-mono">
-              Valor do Repasse (R$)
-            </label>
+          <label className="block text-sm font-medium">
+            Valor do repasse (R$)
             <input
               type="number"
               step="0.01"
               min="0.01"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all font-mono font-bold text-slate-900"
+              className={`${field} tabular-nums`}
               required
             />
-          </div>
+          </label>
 
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5 font-mono">
-              Observação / Comprovante (Opcional)
-            </label>
+          <label className="block text-sm font-medium">
+            Observação ou comprovante (opcional)
             <input
               type="text"
-              placeholder="Ex: Transferência PIX banco X - ID 12345"
+              placeholder="Ex.: transferência PIX banco X, ID 12345"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full text-xs sm:text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+              className={field}
             />
-          </div>
+          </label>
 
-          <div className="pt-2 flex items-center justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onClose} className="rounded-xl">
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="inline-flex h-9 items-center rounded-full bg-slate-100 px-4 text-sm font-medium hover:bg-slate-200 disabled:opacity-50 dark:bg-white/10 dark:hover:bg-white/15"
+            >
               Cancelar
-            </Button>
-            <Button
+            </button>
+            <button
               type="submit"
               disabled={isSubmitting}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl gap-1.5 font-semibold"
+              className="inline-flex h-9 items-center rounded-full bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
             >
-              <CheckCircle2 className="size-4" />
-              {isSubmitting ? "Registrando..." : "Confirmar Repasse PIX"}
-            </Button>
+              {isSubmitting ? "Registrando..." : "Confirmar repasse"}
+            </button>
           </div>
         </form>
-      </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <dt className="shrink-0 text-slate-600 dark:text-slate-400">{label}</dt>
+      <dd className={`min-w-0 break-all text-right tabular-nums ${strong ? "font-semibold text-emerald-700 dark:text-emerald-400" : "font-medium"}`}>{value}</dd>
     </div>
   );
 }

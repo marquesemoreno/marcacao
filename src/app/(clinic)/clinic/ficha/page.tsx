@@ -10,8 +10,8 @@ export default async function FichaPage() {
   if (!(await currentUserIsManager())) return <ManagerOnly />;
   const settings = await getFormSettings();
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-4 p-4 md:p-6">
+    <div className="soft-canvas h-full overflow-y-auto text-slate-900 dark:text-slate-100">
+      <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6 md:p-8">
         <PageHeader
           title="Ficha prévia"
           subtitle="O paciente recebe o link junto com o lembrete da véspera, responde pelo celular e avisa a chegada pelo mesmo link."

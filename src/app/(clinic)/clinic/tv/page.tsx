@@ -27,8 +27,8 @@ export default async function TvSettingsPage() {
   // Médicos com agenda nas últimas/próximas 2 semanas (o nome vem igual ao da ponte).
   const doctors = [...new Set((agenda?.items ?? []).map((i) => i.doctor?.trim()).filter((d): d is string => !!d))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-8 p-4 md:p-6">
+    <div className="soft-canvas h-full overflow-y-auto text-slate-900 dark:text-slate-100">
+      <div className="mx-auto w-full max-w-5xl space-y-8 p-4 sm:p-6 md:p-8">
         <PageHeader
           title="TV da sala de espera"
           subtitle="Painel que mostra e anuncia em voz alta o paciente chamado. Abra o link da TV num mini PC, Raspberry ou no navegador da Smart TV."
