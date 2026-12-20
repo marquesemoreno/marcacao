@@ -41,7 +41,7 @@ export function MspLeadStatusForm({ leadId, status }: { leadId: string; status: 
           ))}
         </SelectContent>
       </Select>
-      <Button size="sm" onClick={handleSave} disabled={isPending || value === status}>
+      <Button size="sm" className="h-9 rounded-full px-4" onClick={handleSave} disabled={isPending || value === status}>
         {isPending ? "Salvando..." : "Salvar"}
       </Button>
     </div>

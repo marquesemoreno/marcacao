@@ -34,7 +34,7 @@ export function GlobalWebhookButton() {
       disabled={loading}
       onClick={handleClick}
       title="Registra de novo o webhook da instância global na Evolution, com o token de segurança. Não derruba a conexão."
-      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900 border border-sky-200 dark:border-sky-800 disabled:opacity-50 rounded-xl transition-all"
+      className="glass-surface inline-flex h-9 items-center justify-center gap-1.5 !rounded-full px-4 text-sm font-medium text-slate-700 hover:text-slate-900 disabled:opacity-50 dark:text-slate-200 dark:hover:text-white"
     >
       {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
       Reaplicar webhook global

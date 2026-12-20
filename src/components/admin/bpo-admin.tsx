@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { PageHeader } from "@/components/clinic/page-header";
 import { toast } from "sonner";
 import { createBpoMember, createEscritorio, linkClinicToEscritorio, setBpoMemberActive, unlinkEntidade, type getBpoAdmin } from "@/actions/fin-admin";
 
@@ -28,17 +29,18 @@ export function BpoAdmin({ data }: { data: Data }) {
   const [novo, setNovo] = useState({ nome: "", cnpj: "" });
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto">
-      <div className="max-w-4xl space-y-6 p-4 sm:p-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold">BPO financeiro</h1>
-            <p className="text-sm text-slate-500">Escritórios, quem trabalha neles e as clínicas de cada carteira.</p>
-          </div>
-          <Link href="/bpo" className={link}>
-            Abrir a carteira
-          </Link>
-        </div>
+    <div className="soft-canvas h-full overflow-y-auto text-slate-900 dark:text-slate-100">
+      <div className="mx-auto w-full max-w-4xl space-y-6 p-4 sm:p-6 md:p-8">
+        <PageHeader
+          title="BPO financeiro"
+          subtitle="Escritórios, quem trabalha neles e as clínicas de cada carteira."
+          search={false}
+          actions={
+            <Link href="/bpo" className="glass-surface inline-flex h-9 items-center !rounded-full px-4 text-sm font-medium">
+              Abrir a carteira
+            </Link>
+          }
+        />
 
         {data.escritorios.map((e) => (
           <Escritorio key={e.id} e={e} clinicas={data.clinicasLivres} pending={pending} run={run} />

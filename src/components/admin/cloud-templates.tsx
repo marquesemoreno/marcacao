@@ -111,16 +111,16 @@ export function CloudTemplates({ assets, lang, base = "/admin/whatsapp" }: { ass
     }
   }
 
-  const panel = "rounded-2xl bg-white dark:bg-slate-900 shadow-xs";
+  const panel = "glass-surface";
   const input = "mt-1 w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500";
   const managerUrl = asset ? `https://business.facebook.com/wa/manage/message-templates/?waba_id=${asset.wabaId}` : "#";
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto"><div className="space-y-6 p-4 sm:p-6 max-w-5xl">
+    <div className="soft-canvas flex-1 min-h-0 overflow-y-auto"><div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6 md:p-8">
       <CloudTabs lang={lang} active="/admin/whatsapp/templates" base={base} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">{tt("tpl.title")}</h1>
+          <h1 className="text-xl md:text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">{tt("tpl.title")}</h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{tt("tpl.subtitle")}</p>
         </div>
         {assets.length > 0 && (

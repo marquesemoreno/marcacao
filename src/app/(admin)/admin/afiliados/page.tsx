@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/clinic/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,13 +23,9 @@ export default async function AdminAffiliatesPage() {
   const totalAvailableSum = affiliates.reduce((sum, a) => sum + a.availableBalance, 0);
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 flex-1 overflow-y-auto font-sans text-slate-900 dark:text-slate-100">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Programa de Marcadores e Afiliados</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Gestão de aprovados, contato WhatsApp, cópia de PIX e controle de repasse financeiro de indicações.
-        </p>
-      </div>
+    <div className="soft-canvas h-full overflow-y-auto text-slate-900 dark:text-slate-100">
+      <div className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6 md:p-8">
+      <PageHeader title="Marcadores" subtitle="Aprovação, contato, chave PIX e repasse de quem indica pacientes." search={false} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card className="border border-slate-200/80 shadow-2xs">
@@ -131,6 +128,7 @@ export default async function AdminAffiliatesPage() {
           </Table>
         </div>
       )}
+      </div>
     </div>
   );
 }

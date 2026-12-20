@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { MessageSquareText, Trash2 } from "lucide-react";
 import { toggleChatAutomationActive, deleteChatAutomation } from "@/actions/chat-automations";
+import { PageHeader } from "@/components/clinic/page-header";
 import { AutomationModal } from "./automation-modal";
 import { toast } from "sonner";
 
@@ -67,20 +68,14 @@ export function AutomationsManagement({
   }
 
   return (
-    <div className="space-y-6 font-sans text-slate-900 dark:text-slate-100 p-4 sm:p-6 flex-1 overflow-y-auto">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
-            Automações de Resposta no WhatsApp
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">
-            Palavras-chave que disparam uma resposta automática assim que o paciente escreve — cada uma vale só
-            para a clínica escolhida.
-          </p>
-        </div>
-
-        <AutomationModal clinics={clinics} onSaved={handleSaved} />
-      </div>
+    <div className="soft-canvas h-full overflow-y-auto text-slate-900 dark:text-slate-100">
+      <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6 md:p-8">
+      <PageHeader
+        title="Automações"
+        subtitle="Palavras-chave que respondem sozinhas no WhatsApp. Cada uma vale só para a clínica escolhida."
+        search={false}
+        actions={<AutomationModal clinics={clinics} onSaved={handleSaved} />}
+      />
 
       <div className="flex items-center gap-1.5 overflow-x-auto bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
         <button
@@ -126,7 +121,7 @@ export function AutomationsManagement({
             <p className="text-sm font-bold text-slate-700 dark:text-slate-300">Nenhuma automação encontrada</p>
             <p className="text-xs text-slate-400 dark:text-slate-500">
               {automations.length === 0
-                ? 'Clique em "Nova Automação" pra cadastrar a primeira resposta automática.'
+                ? 'Clique em "Nova automação" pra cadastrar a primeira resposta automática.'
                 : "Tente ajustar o filtro de status selecionado."}
             </p>
           </div>
@@ -188,6 +183,7 @@ export function AutomationsManagement({
             </div>
           ))
         )}
+      </div>
       </div>
     </div>
   );

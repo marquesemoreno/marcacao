@@ -1,5 +1,6 @@
 import { MessageSquare } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
+import { PageHeader } from "@/components/clinic/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,25 +19,24 @@ export default async function AdminMspLeadsPage() {
   const leads = await listMspLeads();
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 flex-1 overflow-y-auto font-sans text-slate-900 dark:text-slate-100">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Leads de Prospecção MSP</h1>
-          <p className="text-sm text-muted-foreground">
-            Prospecção de clientes de suporte de TI da própria TIVDC — primeiro contato pela
-            mesma instância WhatsApp usada no atendimento da TIVDC.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <AddMspLeadDialog />
-          <ImportMspLeadsCsvDialog />
-        </div>
-      </div>
+    <div className="soft-canvas h-full overflow-y-auto text-slate-900 dark:text-slate-100">
+      <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6 md:p-8">
+      <PageHeader
+        title="Leads de suporte de TI"
+        subtitle="Prospecção de clientes de suporte da TIVDC. O primeiro contato sai pelo WhatsApp da própria TIVDC."
+        search={false}
+        actions={
+          <>
+            <AddMspLeadDialog />
+            <ImportMspLeadsCsvDialog />
+          </>
+        }
+      />
 
       <MspOutreachControl />
 
       {leads.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhum lead de MSP cadastrado ainda.</p>
+        <p className="glass-surface p-8 text-center text-sm text-slate-600 dark:text-slate-400">Nenhum lead cadastrado ainda.</p>
       ) : (
         <div className="space-y-3">
           {leads.map((lead) => (
@@ -70,7 +70,7 @@ export default async function AdminMspLeadsPage() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
                   <div className="flex flex-wrap gap-2">
                     <SendMspOutreachButton leadId={lead.id} />
                     {lead.contactId ? (
@@ -79,7 +79,7 @@ export default async function AdminMspLeadsPage() {
                         nativeButton={false}
                         variant="outline"
                         size="sm"
-                        className="gap-1.5"
+                        className="h-9 gap-1.5 rounded-full px-4"
                       >
                         <MessageSquare className="h-4 w-4" />
                         Ver conversa
@@ -96,7 +96,7 @@ export default async function AdminMspLeadsPage() {
                         nativeButton={false}
                         variant="outline"
                         size="sm"
-                        className="gap-1.5"
+                        className="h-9 gap-1.5 rounded-full px-4"
                       >
                         <WhatsAppIcon className="h-4 w-4" />
                         Chamar no WhatsApp
@@ -110,6 +110,7 @@ export default async function AdminMspLeadsPage() {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }

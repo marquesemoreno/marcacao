@@ -73,7 +73,7 @@ export function ImportLeadsCsvDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5 rounded-full px-4" onClick={() => setOpen(true)}>
         <Upload className="h-4 w-4" />
         Importar CSV
       </Button>

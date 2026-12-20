@@ -68,7 +68,7 @@ export function SendOutreachButton({ leadId }: { leadId: string }) {
         type="button"
         variant="outline"
         size="sm"
-        className="gap-1.5"
+        className="h-9 gap-1.5 rounded-full px-4"
         onClick={handleGenerate}
         disabled={isGenerating}
       >

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Loader2, CheckCircle2, Circle } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { clinicActionClass } from "./clinic-action";
 import { toast } from "sonner";
 import { InstagramGlyph } from "@/components/chat/instagram-glyph";
 import { getInstagramAccount, saveInstagramAccount, toggleInstagramAccountActive } from "@/actions/admin-instagram-account";
@@ -69,12 +70,9 @@ export function InstagramAccountModal({ clinicId, clinicName }: { clinicId: stri
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        className="inline-flex items-center justify-center w-9 h-9 text-pink-700 dark:text-pink-300 bg-pink-50 dark:bg-pink-950/60 hover:bg-pink-100 dark:hover:bg-pink-900 border border-pink-200 dark:border-pink-800 rounded-xl transition-all cursor-pointer"
-        title="Instagram Direct"
-        aria-label="Instagram Direct"
-      >
-        <InstagramGlyph className="w-4 h-4" />
+      <DialogTrigger className={clinicActionClass} title="Instagram Direct">
+        <InstagramGlyph className="size-4" />
+        <span className="truncate">Instagram</span>
       </DialogTrigger>
 
       <DialogContent className="max-w-lg rounded-3xl p-6 sm:p-8">

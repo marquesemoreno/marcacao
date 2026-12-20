@@ -15,17 +15,17 @@ export default async function AccessLogPage({ searchParams }: { searchParams: Pr
   const fmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="space-y-5 p-4 sm:p-6 max-w-5xl">
+    <div className="soft-canvas h-full overflow-y-auto text-slate-900 dark:text-slate-100">
+      <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6 md:p-8">
         <PageHeader title="Acessos a pacientes" subtitle="Quem abriu a conversa, abriu a ficha ou editou o cadastro de cada paciente." />
         <form className="flex flex-wrap items-end gap-2" action="/clinic/acessos">
-          <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
+          <label className="w-full sm:w-auto text-xs font-medium text-slate-600 dark:text-slate-400">
             Paciente (nome ou telefone)
-            <input name="q" defaultValue={params.q ?? ""} className="mt-1 block h-9 w-64 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 text-sm" />
+            <input name="q" defaultValue={params.q ?? ""} className="mt-1 block h-9 w-full rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-4 text-sm text-slate-900 dark:text-slate-100 sm:w-64" />
           </label>
-          <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
+          <label className="w-full sm:w-auto text-xs font-medium text-slate-600 dark:text-slate-400">
             Usuário
-            <select name="usuario" defaultValue={params.usuario ?? ""} className="mt-1 block h-9 w-52 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 text-sm">
+            <select name="usuario" defaultValue={params.usuario ?? ""} className="mt-1 block h-9 w-full rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100 sm:w-52">
               <option value="">Todos</option>
               {users.map((u) => (
                 <option key={u.id} value={u.id}>
@@ -34,7 +34,7 @@ export default async function AccessLogPage({ searchParams }: { searchParams: Pr
               ))}
             </select>
           </label>
-          <button type="submit" className="h-9 rounded-md bg-slate-900 dark:bg-slate-100 px-4 text-sm font-semibold text-white dark:text-slate-900">
+          <button type="submit" className="h-9 rounded-full bg-emerald-600 px-5 text-sm font-medium text-white hover:bg-emerald-700">
             Filtrar
           </button>
           {(params.q || params.usuario) && (
@@ -43,13 +43,13 @@ export default async function AccessLogPage({ searchParams }: { searchParams: Pr
             </Link>
           )}
         </form>
-        <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="glass-surface overflow-x-auto" tabIndex={0} role="region" aria-label="Registro de acessos">
           {rows.length === 0 ? (
             <p className="p-5 text-sm text-slate-500 dark:text-slate-400">Nenhum acesso registrado com esses filtros. O registro começou em 20/10/2026.</p>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[44rem] text-sm">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-600 dark:text-slate-400">
+                <tr className="border-b border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
                   <th className="py-2 pl-4 pr-3 text-left font-medium">Quando</th>
                   <th className="px-3 text-left font-medium">Usuário</th>
                   <th className="px-3 text-left font-medium">Paciente</th>
@@ -59,13 +59,13 @@ export default async function AccessLogPage({ searchParams }: { searchParams: Pr
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {rows.map((r) => (
                   <tr key={r.id}>
-                    <td className="py-2 pl-4 pr-3 tabular-nums text-slate-600 dark:text-slate-400">{fmt.format(new Date(r.at))}</td>
+                    <td className="whitespace-nowrap py-2.5 pl-4 pr-3 tabular-nums text-slate-600 dark:text-slate-400">{fmt.format(new Date(r.at))}</td>
                     <td className="px-3">{r.user}</td>
                     <td className="px-3">
                       <Link href={`/clinic/pacientes/${r.conversationId}`} className="hover:underline underline-offset-2">
                         {r.patient}
                       </Link>
-                      {r.phone && <span className="ml-1.5 text-xs text-slate-500">{formatPhone(r.phone)}</span>}
+                      {r.phone && <span className="ml-1.5 whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{formatPhone(r.phone)}</span>}
                     </td>
                     <td className="pr-4 pl-3">{r.action}</td>
                   </tr>

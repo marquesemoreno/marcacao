@@ -48,12 +48,13 @@ export function ApproveClinicDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <Button
         type="button"
+        variant="outline"
         size="sm"
-        className="gap-1.5 bg-sky-600 text-white hover:bg-sky-700"
+        className="h-9 gap-1.5 rounded-full px-4 text-emerald-700 dark:text-emerald-400"
         onClick={() => setOpen(true)}
       >
         <CheckCircle2 className="h-4 w-4" />
-        Aprovar e Cadastrar Clínica
+        Aprovar e cadastrar clínica
       </Button>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>

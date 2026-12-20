@@ -73,7 +73,7 @@ async function waitForSignupIds(session: { current: SignupSession }, timeoutMs =
   return session.current;
 }
 
-const panel = "rounded-2xl bg-white dark:bg-slate-900 shadow-xs";
+const panel = "glass-surface";
 
 /** Tela /admin/whatsapp (só equipe TIVDC): conecta o número de uma clínica à API oficial
  * pelo Cadastro incorporado da Meta (Embedded Signup) — número novo (registro) ou
@@ -235,10 +235,10 @@ export function WhatsappCloudConnect({ rows, lang, base = "/admin/whatsapp" }: {
   const removingPhone = removing?.account?.displayPhoneNumber ?? removing?.account?.phoneNumberId ?? "";
 
   return (
-    <div lang={lang === "en" ? "en" : "pt-BR"} className="flex-1 min-h-0 overflow-y-auto"><div className="space-y-6 p-4 sm:p-6 max-w-4xl">
+    <div lang={lang === "en" ? "en" : "pt-BR"} className="soft-canvas flex-1 min-h-0 overflow-y-auto"><div className="mx-auto w-full max-w-4xl space-y-6 p-4 sm:p-6 md:p-8">
       <CloudTabs lang={lang} active="/admin/whatsapp" base={base} />
       <div>
-        <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">{tt("connect.title")}</h1>
+        <h1 className="text-xl md:text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">{tt("connect.title")}</h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{tt("connect.subtitle")}</p>
       </div>
 

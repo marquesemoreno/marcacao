@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Bot, Loader2, CheckCircle2, Circle } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { clinicActionClass } from "./clinic-action";
 import { toast } from "sonner";
 import { getAiAttendantConfig, saveAiAttendantConfig } from "@/actions/admin-ai-attendant";
 import { errorMessage } from "@/lib/error-message";
@@ -49,12 +50,9 @@ export function AiAttendantModal({ clinicId, clinicName }: { clinicId: string; c
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        className="inline-flex items-center justify-center w-9 h-9 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/60 hover:bg-violet-100 dark:hover:bg-violet-900 border border-violet-200 dark:border-violet-800 rounded-xl transition-all cursor-pointer"
-        title="Atendente de IA"
-        aria-label="Atendente de IA"
-      >
-        <Bot className="w-4 h-4" />
+      <DialogTrigger className={clinicActionClass} title="Atendente de IA">
+        <Bot aria-hidden />
+        <span className="truncate">Atendente de IA</span>
       </DialogTrigger>
 
       <DialogContent className="max-w-lg rounded-3xl p-6 sm:p-8">

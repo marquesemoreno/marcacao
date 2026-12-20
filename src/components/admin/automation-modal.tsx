@@ -49,14 +49,14 @@ export function AutomationModal({ automation, clinics, onSaved }: AutomationModa
         className={
           isEditing
             ? "inline-flex items-center justify-center w-8 h-8 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-all"
-            : "inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-98 rounded-xl shadow-xs transition-all"
+            : "inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
         }
         title={isEditing ? "Editar automação" : undefined}
       >
         {isEditing ? <Pencil className="w-3.5 h-3.5" /> : (
           <>
             <Plus className="w-4 h-4" />
-            <span>Nova Automação</span>
+            <span>Nova automação</span>
           </>
         )}
       </DialogTrigger>

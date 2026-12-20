@@ -44,7 +44,7 @@ export function MspOutreachControl() {
   if (!status) return null;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white dark:bg-slate-900 shadow-xs p-4">
+    <div className="flex flex-wrap items-center justify-between gap-3 glass-surface p-4">
       <div className="flex items-center gap-3">
         <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${status.enabled ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400" : "bg-slate-100 dark:bg-slate-800 text-slate-400"}`}>
           <Wrench className="w-4.5 h-4.5" />
@@ -65,7 +65,7 @@ export function MspOutreachControl() {
         onClick={handleToggle}
         disabled={isToggling || (status.pendingCount === 0 && !status.enabled)}
         title={status.pendingCount === 0 && !status.enabled ? "Nenhum lead novo pra contatar" : undefined}
-        className={`shrink-0 px-4 py-2 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 ${
+        className={`h-9 shrink-0 px-4 rounded-full text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 ${
           status.enabled
             ? "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60"
             : "bg-emerald-600 text-white hover:bg-emerald-700"

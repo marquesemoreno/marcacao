@@ -5,6 +5,7 @@ import type { ClinicKnowledgeCategory } from "@prisma/client";
 import { BookOpen, Loader2, Plus, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { clinicActionClass } from "./clinic-action";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   listClinicKnowledge,
@@ -119,12 +120,9 @@ export function ClinicKnowledgeModal({ clinicId, clinicName }: { clinicId: strin
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        className="inline-flex items-center justify-center w-9 h-9 text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900 border border-sky-200 dark:border-sky-800 rounded-xl transition-all cursor-pointer"
-        title="Base de Conhecimento"
-        aria-label="Base de Conhecimento"
-      >
-        <BookOpen className="w-4 h-4" />
+      <DialogTrigger className={clinicActionClass} title="Base de Conhecimento">
+        <BookOpen aria-hidden />
+        <span className="truncate">Conhecimento</span>
       </DialogTrigger>
 
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl p-6 sm:p-8">

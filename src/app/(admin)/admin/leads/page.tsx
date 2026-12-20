@@ -1,5 +1,6 @@
 import { Mail, FileText } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
+import { PageHeader } from "@/components/clinic/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,34 +27,34 @@ export default async function AdminLeadsPage() {
   const partnerUrl = `${getBaseUrl()}/demonstracao`;
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 flex-1 overflow-y-auto font-sans text-slate-900 dark:text-slate-100">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Leads de Clínicas Parceiras</h1>
-          <p className="text-sm text-muted-foreground">
-            Contatos recebidos pelo formulário público em <code>/demonstracao</code>.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <AddLeadDialog />
-          <ImportLeadsCsvDialog />
-          <Button
-            render={<a href="/demonstracao" target="_blank" rel="noopener noreferrer" />}
-            nativeButton={false}
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-          >
-            <FileText className="h-4 w-4" />
-            Página de Credenciamento
-          </Button>
-        </div>
-      </div>
+    <div className="soft-canvas h-full overflow-y-auto text-slate-900 dark:text-slate-100">
+      <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6 md:p-8">
+      <PageHeader
+        title="Leads de clínicas"
+        subtitle={<>Contatos do formulário público em <code>/demonstracao</code>.</>}
+        search={false}
+        actions={
+          <>
+            <AddLeadDialog />
+            <ImportLeadsCsvDialog />
+            <Button
+              render={<a href="/demonstracao" target="_blank" rel="noopener noreferrer" />}
+              nativeButton={false}
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 rounded-full px-4"
+            >
+              <FileText className="h-4 w-4" />
+              Página de credenciamento
+            </Button>
+          </>
+        }
+      />
 
       <AiOutreachControl />
 
       {leads.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhum lead recebido ainda.</p>
+        <p className="glass-surface p-8 text-center text-sm text-slate-600 dark:text-slate-400">Nenhum lead recebido ainda.</p>
       ) : (
         <div className="space-y-3">
           {leads.map((lead) => {
@@ -94,8 +95,8 @@ export default async function AdminLeadsPage() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-                  <div className="flex gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       render={
                         <a
@@ -109,7 +110,7 @@ export default async function AdminLeadsPage() {
                       }
                       nativeButton={false}
                       size="sm"
-                      className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+                      className="h-9 gap-1.5 rounded-full bg-emerald-600 px-4 text-white hover:bg-emerald-700"
                     >
                       <WhatsAppIcon className="h-4 w-4" />
                       Chamar no WhatsApp
@@ -120,7 +121,7 @@ export default async function AdminLeadsPage() {
                         nativeButton={false}
                         variant="outline"
                         size="sm"
-                        className="gap-1.5"
+                        className="h-9 gap-1.5 rounded-full px-4"
                       >
                         <Mail className="h-4 w-4" />
                         E-mail
@@ -140,10 +141,10 @@ export default async function AdminLeadsPage() {
                       nativeButton={false}
                       variant="outline"
                       size="sm"
-                      className="gap-1.5"
+                      className="h-9 gap-1.5 rounded-full px-4"
                     >
                       <FileText className="h-4 w-4" />
-                      Enviar Proposta
+                      Enviar proposta
                     </Button>
                     <SendOutreachButton leadId={lead.id} />
                     {lead.status !== "PARTNER" && (
@@ -163,6 +164,7 @@ export default async function AdminLeadsPage() {
           })}
         </div>
       )}
+      </div>
     </div>
   );
 }

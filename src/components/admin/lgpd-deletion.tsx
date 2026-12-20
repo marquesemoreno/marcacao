@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { PageHeader } from "@/components/clinic/page-header";
 import { toast } from "sonner";
 import { Search, Trash2 } from "lucide-react";
 import { anonymizePatientAdmin, findPatientForDeletion, type listDeletionRecords } from "@/actions/admin-lgpd";
@@ -55,15 +56,9 @@ export function LgpdDeletion({ records }: { records: Rec[] }) {
   const input = "h-9 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 text-sm";
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto">
-      <div className="space-y-6 p-4 sm:p-6 max-w-4xl">
-        <div>
-          <h1 className="text-xl font-semibold">Exclusão de dados (LGPD)</h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Para pedidos de exclusão do titular. Apaga mensagens, mídias e o cadastro do paciente na clínica escolhida. Agendamentos ficam guardados
-            (registro clínico). A ação não pode ser desfeita.
-          </p>
-        </div>
+    <div className="soft-canvas h-full overflow-y-auto text-slate-900 dark:text-slate-100">
+      <div className="mx-auto w-full max-w-4xl space-y-6 p-4 sm:p-6 md:p-8">
+        <PageHeader title="Exclusão de dados (LGPD)" subtitle="Para pedidos de exclusão do titular. Apaga mensagens, mídias e o cadastro do paciente na clínica escolhida. Agendamentos ficam guardados (registro clínico). A ação não pode ser desfeita." search={false} />
 
         <section className="rounded-2xl bg-white dark:bg-slate-900 shadow-xs p-4 space-y-3">
           <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">

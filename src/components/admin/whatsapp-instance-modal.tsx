@@ -5,6 +5,7 @@ import type { WhatsappInstanceStatus } from "@prisma/client";
 import { QrCode, RefreshCw, Power, Loader2, CheckCircle2, XCircle, Circle, ShieldCheck } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { clinicActionClass } from "./clinic-action";
 import { toast } from "sonner";
 import {
   getWhatsappInstance,
@@ -222,12 +223,9 @@ export function WhatsappInstanceModal({ clinicId, clinicName }: { clinicId: stri
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        className="inline-flex items-center justify-center w-9 h-9 text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900 border border-sky-200 dark:border-sky-800 rounded-xl transition-all cursor-pointer"
-        title="Instância WhatsApp"
-        aria-label="Instância WhatsApp"
-      >
-        <WhatsAppIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+      <DialogTrigger className={clinicActionClass} title="Instância WhatsApp">
+        <WhatsAppIcon aria-hidden />
+        <span className="truncate">WhatsApp</span>
       </DialogTrigger>
 
       <DialogContent className="max-w-lg rounded-3xl p-6 sm:p-8">

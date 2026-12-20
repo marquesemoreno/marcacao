@@ -16,7 +16,7 @@ export function PageHeader({
   search = true,
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   actions?: React.ReactNode;
   search?: boolean;
 }) {

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { PageHeader } from "@/components/clinic/page-header";
 import { toast } from "sonner";
 import { salvarLimiteIa, type UsoAdminRow } from "@/actions/admin-ai-uso";
 
@@ -18,15 +19,9 @@ export function AiUsoAdmin({ disponivel, mes, meses, rows }: { disponivel: boole
   const router = useRouter();
   const total = rows.reduce((s, r) => s + r.tokens, 0);
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto">
-      <div className="space-y-6 p-4 sm:p-6 max-w-5xl">
-        <div>
-          <h1 className="text-xl font-semibold">Consumo de IA</h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Tokens usados por clínica no mês, somados pelo portão da IA. O limite é a franquia do plano: avisa a partir de 80% e quando passa, mas não
-            bloqueia a IA.
-          </p>
-        </div>
+    <div className="soft-canvas h-full overflow-y-auto text-slate-900 dark:text-slate-100">
+      <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6 md:p-8">
+        <PageHeader title="Consumo de IA" subtitle="Tokens usados por clínica no mês, somados pelo portão da IA. O limite é a franquia do plano: avisa a partir de 80% e quando passa, mas não bloqueia a IA." search={false} />
         <form method="get" className="flex items-end gap-2">
           <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
             Mês

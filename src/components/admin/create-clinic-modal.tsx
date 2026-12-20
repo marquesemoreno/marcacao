@@ -29,10 +29,10 @@ export function CreateClinicModal() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
-        className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-98 rounded-xl shadow-xs transition-all"
+        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
       >
         <Plus className="w-4 h-4" />
-        <span>Cadastrar Nova Clínica</span>
+        <span>Nova clínica</span>
       </DialogTrigger>
       <DialogContent className="max-w-lg rounded-3xl p-6 sm:p-8">
         <DialogHeader className="space-y-1">

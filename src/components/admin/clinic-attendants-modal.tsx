@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Users, UserPlus, Loader2, Mail, KeyRound, Save, Pencil } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { clinicActionClass } from "./clinic-action";
 import { toast } from "sonner";
 import { listClinicUsers, createTeamMember, updateUserMaxConcurrentChats, updateAttendantName, resetAttendantPassword, updateUserIsAttendant, updateUserClinicRole, updateUserDoctorName } from "@/actions/admin";
 import { CLINIC_ROLES, CLINIC_ROLE_LABEL, parseClinicRole, type ClinicRole } from "@/lib/clinic-permissions";
@@ -196,12 +197,9 @@ export function ClinicAttendantsModal({ clinicId, clinicName }: { clinicId: stri
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        className="inline-flex items-center justify-center w-9 h-9 text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900 border border-indigo-200 dark:border-indigo-800 rounded-xl transition-all cursor-pointer"
-        title="Atendentes"
-        aria-label="Atendentes"
-      >
-        <Users className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+      <DialogTrigger className={clinicActionClass} title="Atendentes">
+        <Users aria-hidden />
+        <span className="truncate">Atendentes</span>
       </DialogTrigger>
 
       <DialogContent className="max-w-lg rounded-3xl p-6 sm:p-8">

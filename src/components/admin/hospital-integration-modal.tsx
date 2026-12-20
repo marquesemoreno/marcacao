@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Building2, RefreshCw, Loader2, CheckCircle2, XCircle, Circle } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { clinicActionClass } from "./clinic-action";
 import { toast } from "sonner";
 import {
   getHospitalIntegration,
@@ -142,12 +143,9 @@ export function HospitalIntegrationModal({ clinicId, clinicName }: { clinicId: s
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        className="inline-flex items-center justify-center w-9 h-9 text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 dark:hover:bg-cyan-900 border border-cyan-200 dark:border-cyan-800 rounded-xl transition-all cursor-pointer"
-        title="Integração Hospitalar"
-        aria-label="Integração Hospitalar"
-      >
-        <Building2 className="w-4 h-4" />
+      <DialogTrigger className={clinicActionClass} title="Integração Hospitalar">
+        <Building2 aria-hidden />
+        <span className="truncate">Integração</span>
       </DialogTrigger>
 
       <DialogContent className="max-w-lg rounded-3xl p-6 sm:p-8">

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ClipboardList, Stethoscope, Search } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { clinicActionClass } from "./clinic-action";
 import { getClinicProceduresAdmin } from "@/actions/admin";
 import { formatCurrency } from "@/lib/format";
 
@@ -54,17 +55,10 @@ export function ViewProceduresModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        className="relative inline-flex items-center justify-center w-9 h-9 text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-all cursor-pointer"
-        title={`Ver Procedimentos (${totalProceduresCount})`}
-        aria-label={`Ver Procedimentos (${totalProceduresCount})`}
-      >
-        <ClipboardList className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-        {totalProceduresCount > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-[10px] font-bold flex items-center justify-center">
-            {totalProceduresCount}
-          </span>
-        )}
+      <DialogTrigger className={clinicActionClass} title={`Ver Procedimentos (${totalProceduresCount})`}>
+        <ClipboardList aria-hidden />
+        <span className="truncate">Procedimentos</span>
+        <span className="ml-auto hidden tabular-nums sm:inline text-slate-500 dark:text-slate-400">{totalProceduresCount}</span>
       </DialogTrigger>
 
       <DialogContent className="max-w-2xl rounded-3xl p-6 sm:p-8">
