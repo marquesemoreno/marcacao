@@ -2,12 +2,18 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { sendEmailViaResend } from "@/lib/resend";
 import { classifyCloudFailure, parseCloudErrorCode } from "@/lib/cloud-delivery-failure";
+import { displayName, formatPatientName } from "@/lib/contact-display";
+import { formatPhone } from "@/lib/format";
+import { TASK_TEXT_MAX } from "@/lib/reception-tasks";
+import type { BridgeDailyAppointment } from "@/lib/hospital-bridge";
 
 /** Pausa automática por erro da conta: 7 dias (a gestão retoma em Disparos ao regularizar). */
 const ACCOUNT_PAUSE_MS = 7 * 86_400_000;
 /** Janela pra casar a mensagem do lembrete com o registro do lembrete (gravados juntos). */
 const REMINDER_MATCH_MS = 10 * 60_000;
 const ALERT_DEDUP_MS = 12 * 3_600_000;
+const TASK_SOURCE = "Lembrete não entregue";
+const TASK_DEDUP_MS = 86_400_000;
 
 const phoneVariants = (phone: string) => {
   const d = phone.replace(/\D/g, "");
@@ -36,11 +42,11 @@ export async function applyCloudDeliveryFailure(clinicId: string, keyId: string,
     // Lembrete de confirmação (mensagem automática no Chat com o wamid).
     const message = await prisma.message.findUnique({
       where: { whatsappKeyId: keyId },
-      select: { id: true, conversationId: true, createdAt: true, senderUserId: true, conversation: { select: { contact: { select: { phone: true } } } } },
+      select: { id: true, conversationId: true, createdAt: true, senderUserId: true, conversation: { select: { contact: { select: { phone: true, name: true } } } } },
     });
     if (message && !message.senderUserId) {
       const at = message.createdAt.getTime();
-      const log = await prisma.bridgeReminderLog.findFirst({
+      const logs = await prisma.bridgeReminderLog.findMany({
         where: {
           clinicId,
           phone: { in: phoneVariants(message.conversation.contact.phone ?? "") },
@@ -49,8 +55,12 @@ export async function applyCloudDeliveryFailure(clinicId: string, keyId: string,
             { secondSentAt: { gte: new Date(at - REMINDER_MATCH_MS), lte: new Date(at + REMINDER_MATCH_MS) } },
           ],
         },
-        select: { id: true, sentAt: true, secondSentAt: true },
+        select: { id: true, bridgeNumero: true, sentAt: true, secondSentAt: true },
       });
+      // Família no mesmo telefone: vale o lembrete gravado mais perto desta mensagem.
+      const distance = (l: { sentAt: Date; secondSentAt: Date | null }) =>
+        Math.min(Math.abs(l.sentAt.getTime() - at), l.secondSentAt ? Math.abs(l.secondSentAt.getTime() - at) : Infinity);
+      const log = logs.sort((a, b) => distance(a) - distance(b))[0];
       if (log) {
         const isSecond = !!log.secondSentAt && Math.abs(log.secondSentAt.getTime() - at) < Math.abs(log.sentAt.getTime() - at);
         if (failure.retry) {
@@ -68,6 +78,7 @@ export async function applyCloudDeliveryFailure(clinicId: string, keyId: string,
               : `⚠️ O lembrete de confirmação não chegou ao paciente: ${failure.label}. Confirme por telefone.`,
           },
         });
+        if (!failure.retry) await createCallTask(clinicId, message.conversationId, log.bridgeNumero, message.conversation.contact);
       }
     }
 
@@ -75,6 +86,35 @@ export async function applyCloudDeliveryFailure(clinicId: string, keyId: string,
   } catch (err) {
     console.error("Falha ao tratar erro de entrega da API oficial:", err instanceof Error ? err.message.split("\n")[0] : err);
   }
+}
+
+/** Lembrete que não vai sair de novo vira tarefa para hoje em /clinic/tarefas: a nota na
+ * conversa sumia quando o atendimento era finalizado por inatividade. Data, hora e médico vêm
+ * da cópia da agenda; sem ela, a tarefa sai só com o contato. */
+async function createCallTask(clinicId: string, conversationId: string, bridgeNumero: number, contact: { name: string | null; phone: string | null }) {
+  const now = new Date();
+  const snapshots = await prisma.bridgeAgendaSnapshot.findMany({ where: { clinicId }, orderBy: { takenAt: "desc" }, select: { date: true, items: true } });
+  let who = displayName(contact);
+  let when = "";
+  for (const snapshot of snapshots) {
+    const item = (snapshot.items as unknown as BridgeDailyAppointment[]).find((i) => i.numero === bridgeNumero);
+    if (!item) continue;
+    if (item.paciente) who = formatPatientName(item.paciente);
+    const [, month, day] = snapshot.date.split("-");
+    when = `, consulta em ${day}/${month}${item.hora ? ` às ${item.hora}` : ""}${item.medico ? ` com ${item.medico.slice(0, 60)}` : ""}`;
+    break;
+  }
+  const phone = contact.phone ? `, ${formatPhone(contact.phone)}` : "";
+  const text =
+    `📞 Ligar para confirmar: ${who.slice(0, 80)}${phone}${when}. O lembrete não chegou no WhatsApp; confira o telefone no cadastro.`.slice(0, TASK_TEXT_MAX);
+
+  // A Meta pode repetir o mesmo aviso (e o 2º lembrete do dia falha igual): uma tarefa só.
+  const existing = await prisma.receptionTask.findFirst({
+    where: { clinicId, conversationId, source: TASK_SOURCE, text, createdAt: { gte: new Date(now.getTime() - TASK_DEDUP_MS) } },
+    select: { id: true },
+  });
+  if (existing) return;
+  await prisma.receptionTask.create({ data: { clinicId, conversationId, text, dueAt: now, source: TASK_SOURCE } });
 }
 
 /** Erro da conta: o resto da fila falharia igual. Pausa lembretes e campanhas e avisa por
