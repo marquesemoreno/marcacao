@@ -19,6 +19,7 @@ import { datasRecorrencia, type Serie } from "@/lib/fin/recorrencia";
 import { suggestChartCode } from "@/lib/fin/account-suggest";
 import { FORMAS_PAGAMENTO } from "@/lib/fin/cadastros";
 import { agruparFaturas, vencimentoFatura } from "@/lib/fin/cartao";
+import { confirmar, pedirCodigo2fa, pedirTexto } from "@/lib/perguntar";
 import { ImportarContas } from "./importar-contas";
 
 type Dados = Extract<ContasPagarData, { ok: true }>;
@@ -320,12 +321,17 @@ function LinhaTitulo({
     start(async () => {
       let motivo: string | undefined;
       if (ev === "rejeitar" || ev === "cancelar") {
-        motivo = window.prompt(ev === "rejeitar" ? "Motivo da rejeição (volta ao escritório):" : "Motivo do cancelamento:")?.trim();
-        if (!motivo) return;
+        const dito = await pedirTexto(
+          ev === "rejeitar"
+            ? { titulo: `Rejeitar "${t.descricao}"?`, texto: "A conta volta ao escritório com o motivo.", campo: "Motivo", acao: "Rejeitar", perigo: true }
+            : { titulo: `Cancelar a conta "${t.descricao}"?`, campo: "Motivo", acao: "Cancelar a conta", perigo: true },
+        );
+        if (!dito) return;
+        motivo = dito;
       }
       let r = await acaoTitulo(t.id, ev, { motivo }, entidadeId);
       if (!r.ok && r.precisa2fa) {
-        const codigo = window.prompt("Valor acima do limite: digite o código do app de verificação.")?.trim();
+        const codigo = await pedirCodigo2fa(`"${t.descricao}" está acima do limite de valor e precisa do código.`);
         if (!codigo) return;
         r = await acaoTitulo(t.id, ev, { motivo, codigo2fa: codigo }, entidadeId);
       }
@@ -340,7 +346,7 @@ function LinhaTitulo({
   const diasAtraso = vencido ? Math.round((Date.parse(hoje()) - Date.parse(t.vencimento!)) / 86_400_000) : 0;
   const estornar = (movimentoId: string) =>
     start(async () => {
-      const motivo = window.prompt(`Motivo do estorno (o ${receber ? "recebimento" : "pagamento"} foi lançado errado?):`)?.trim();
+      const motivo = await pedirTexto({ titulo: `Estornar o ${receber ? "recebimento" : "pagamento"} de "${t.descricao}"?`, campo: "Motivo", dica: "Ex.: lançado errado.", acao: "Estornar", perigo: true });
       if (!motivo) return;
       const r = await estornarBaixa(movimentoId, motivo, entidadeId);
       if (!r.ok) {
@@ -451,7 +457,7 @@ function LinhaTitulo({
             type="button"
             className={`${link} ml-3 text-emerald-700 dark:text-emerald-400`}
             disabled={pending}
-            onClick={() => window.confirm(`Enviar a cobrança para ${devido.email}?\n\n${devido.mensagem}`) && cobrarPasso("EMAIL")}
+            onClick={async () => (await confirmar({ titulo: `Enviar a cobrança para ${devido.email}?`, texto: devido.mensagem, acao: "Enviar" })) && cobrarPasso("EMAIL")}
           >
             Cobrar por e-mail
           </button>

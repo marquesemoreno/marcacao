@@ -8,6 +8,7 @@ import { conciliar, desfazerConciliacao, ignorarLinha, importarExtrato, lancarDa
 import { ContaEspera } from "./conta-espera";
 import { executarRegras } from "@/actions/fin-regras";
 import { formatBRL } from "@/lib/fin/money";
+import { confirmar, pedirTexto } from "@/lib/perguntar";
 import { biCard as card, brDate } from "./shared";
 import { BloqueioSaldo, DespesaDaLinha, RegrasConciliacao } from "./conciliacao-regras";
 
@@ -288,8 +289,8 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
 
   const avulso = (tipo: "TARIFA" | "AJUSTE") =>
     start(async () => {
-      const desc = window.prompt(tipo === "TARIFA" ? "Descrição da tarifa:" : saida ? "Descrição da saída avulsa:" : "Descrição da entrada avulsa:", l.descricao ?? "")?.trim();
-      if (desc === undefined) return;
+      const desc = await pedirTexto({ titulo: tipo === "TARIFA" ? "Lançar como tarifa" : saida ? "Lançar como saída avulsa" : "Lançar como entrada avulsa", texto: `${brDate(l.data)} · ${formatBRL(l.valorCentavos)}`, campo: "Descrição", inicial: l.descricao ?? "", opcional: true, acao: "Lançar" });
+      if (desc === null) return;
       const r = await lancarDaLinha(l.id, tipo, desc, entidadeId);
       if (!r.ok) toast.error(r.error);
       else {
@@ -299,7 +300,7 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
     });
   const ignorar = () =>
     start(async () => {
-      const motivo = window.prompt("Por que esta linha fica de fora? (ex.: lançada duas vezes pelo banco)")?.trim();
+      const motivo = await pedirTexto({ titulo: "Deixar esta linha de fora?", texto: `${l.descricao ?? "Linha"} · ${formatBRL(l.valorCentavos)}`, campo: "Motivo", dica: "Ex.: lançada duas vezes pelo banco.", acao: "Deixar de fora" });
       if (!motivo) return;
       const r = await ignorarLinha(l.id, motivo, entidadeId);
       if (!r.ok) toast.error(r.error);
@@ -307,7 +308,7 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
     });
   const espera = () =>
     start(async () => {
-      if (!window.confirm("Mandar esta linha para “Banco a identificar”? Ela sai conciliada daqui e fica como pendência até alguém dizer de quem é.")) return;
+      if (!(await confirmar({ titulo: "Mandar para “Banco a identificar”?", texto: "A linha sai conciliada daqui e fica como pendência até alguém dizer de quem é.", acao: "Mandar" }))) return;
       const r = await mandarParaEspera(l.id, entidadeId);
       if (!r.ok) toast.error(r.error);
       else {

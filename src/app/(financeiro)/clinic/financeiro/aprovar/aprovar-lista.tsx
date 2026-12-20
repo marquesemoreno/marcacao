@@ -7,6 +7,7 @@ import { Check, Loader2, X } from "lucide-react";
 import { acaoTitulo, aprovarVarios } from "@/actions/fin-titulos";
 import { formatBRL } from "@/lib/fin/money";
 import { mesMais } from "@/lib/fin/rateio";
+import { confirmar, pedirCodigo2fa, pedirTexto } from "@/lib/perguntar";
 
 type Titulo = {
   id: string;
@@ -34,14 +35,12 @@ export function AprovarLista({ titulos }: { titulos: Titulo[] }) {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const total = titulos.reduce((s, t) => s + t.valorCentavos, 0);
 
-  const codigoSe = (precisa: boolean) => (precisa ? window.prompt("Valor acima do limite: digite o código do app de verificação.")?.trim() || null : undefined);
-
   const aprovar = (t: Titulo) =>
     start(async () => {
       setOcupado(t.id);
       let r = await acaoTitulo(t.id, "aprovar");
       if (!r.ok && r.precisa2fa) {
-        const codigo = codigoSe(true);
+        const codigo = await pedirCodigo2fa(`"${t.descricao}" está acima do limite de valor e precisa do código.`);
         if (!codigo) return setOcupado(null);
         r = await acaoTitulo(t.id, "aprovar", { codigo2fa: codigo });
       }
@@ -53,7 +52,7 @@ export function AprovarLista({ titulos }: { titulos: Titulo[] }) {
 
   const rejeitar = (t: Titulo) =>
     start(async () => {
-      const motivo = window.prompt(`Por que rejeitar "${t.descricao}"?`)?.trim();
+      const motivo = await pedirTexto({ titulo: `Rejeitar "${t.descricao}"?`, texto: "A conta volta ao escritório com o motivo.", campo: "Motivo", acao: "Rejeitar", perigo: true });
       if (!motivo) return;
       setOcupado(t.id);
       const r = await acaoTitulo(t.id, "rejeitar", { motivo });
@@ -65,11 +64,11 @@ export function AprovarLista({ titulos }: { titulos: Titulo[] }) {
 
   const aprovarTodos = () =>
     start(async () => {
-      if (!window.confirm(`Aprovar ${titulos.length} pagamento(s), total ${formatBRL(total)}?`)) return;
+      if (!(await confirmar({ titulo: `Aprovar ${titulos.length} pagamento(s)?`, texto: `Total: ${formatBRL(total)}.`, acao: "Aprovar todos" }))) return;
       setOcupado("todos");
       let r = await aprovarVarios(titulos.map((t) => t.id));
       if (!r.ok && r.precisa2fa) {
-        const codigo = codigoSe(true);
+        const codigo = await pedirCodigo2fa("Há pagamento acima do limite de valor, que precisa do código.");
         if (!codigo) return setOcupado(null);
         r = await aprovarVarios(titulos.map((t) => t.id), codigo);
       }

@@ -7,6 +7,7 @@ import { HelpCircle, Loader2 } from "lucide-react";
 import { identificarEspera } from "@/actions/fin-conciliacao";
 import { haQuanto, type PendenciaEspera } from "@/lib/fin/conta-espera";
 import { formatBRL } from "@/lib/fin/money";
+import { pedirTexto } from "@/lib/perguntar";
 import { biCard as card, brDate } from "./shared";
 
 type Espera = { contaId: string | null; itens: PendenciaEspera[]; saldoCentavos: number; maisAntigoDias: number | null };
@@ -50,7 +51,7 @@ function ItemEspera({ p, parcelas, podeConciliar, entidadeId }: { p: PendenciaEs
   const pagar = () => start(async () => feito(await identificarEspera(p.id, { tipo: "CONTA", parcelaId: escolha }, entidadeId)));
   const ajuste = () =>
     start(async () => {
-      const descricao = window.prompt(saida ? "O que foi essa saída?" : "O que foi essa entrada?", p.descricao ?? "")?.trim();
+      const descricao = await pedirTexto({ titulo: saida ? "O que foi essa saída?" : "O que foi essa entrada?", texto: `${brDate(p.data)} · ${formatBRL(saida ? -p.valorCentavos : p.valorCentavos)}`, campo: "Descrição", inicial: p.descricao ?? "", acao: "Identificar" });
       if (!descricao) return;
       feito(await identificarEspera(p.id, { tipo: "AJUSTE", descricao }, entidadeId));
     });

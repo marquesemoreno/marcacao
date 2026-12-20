@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { concluirTarefa, gerarRoteiroFechamento, removerTarefa, salvarTarefa, type TarefaItem } from "@/actions/fin-tarefas";
 import type { SituacaoTarefa } from "@/lib/fin/tarefas";
+import { confirmar } from "@/lib/perguntar";
 import { biCard as card, brDate, monthLabel } from "./shared";
 
 type Dados = { itens: TarefaItem[]; responsaveis: { id: string; nome: string }[]; hoje: string; mesFechamento: string; podeEditar: boolean; meuId: string };
@@ -56,7 +57,7 @@ export function TarefasLista({ dados, entidadeId, basePath }: { dados: Dados; en
     });
   const remover = (t: TarefaItem) =>
     start(async () => {
-      if (!window.confirm(`Apagar a tarefa "${t.titulo}"?`)) return;
+      if (!(await confirmar({ titulo: `Apagar a tarefa "${t.titulo}"?`, acao: "Apagar", perigo: true }))) return;
       const r = await removerTarefa(t.id, entidadeId);
       if (!r.ok) return void toast.error(r.error);
       router.refresh();

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { removerBem, removerItemBalanco, salvarBem, salvarItemBalanco, type getBalanco } from "@/actions/fin-balanco";
 import { CATEGORIAS_BEM, GRUPOS, type CategoriaBem, type Grupo } from "@/lib/fin/balanco";
 import { formatBRL, toCentavos } from "@/lib/fin/money";
+import { confirmar } from "@/lib/perguntar";
 import { biCard as card, brDate } from "./shared";
 
 type Dados = Extract<Awaited<ReturnType<typeof getBalanco>>, { ok: true }>;
@@ -211,7 +212,7 @@ export function BalancoEditor({ dados, entidadeId }: { dados: Dados; entidadeId?
                           <button type="button" className={link} disabled={pending} onClick={() => setFb({ id: x.id, descricao: x.descricao, categoria: x.categoria as CategoriaBem, aquisicao: x.aquisicao, valor: reais(x.valorCentavos), residual: x.residualCentavos ? reais(x.residualCentavos) : "", vida: String(x.vidaUtilMeses), baixa: x.baixa ?? "" })}>
                             Editar
                           </button>
-                          <button type="button" className={link} disabled={pending} onClick={() => window.confirm(`Apagar "${x.descricao}"? Venda ou descarte se registra em Editar › Vendido/descartado.`) && rodar(() => removerBem(x.id, entidadeId), "Bem apagado.")}>
+                          <button type="button" className={link} disabled={pending} onClick={async () => (await confirmar({ titulo: `Apagar "${x.descricao}"?`, texto: "Venda ou descarte se registra em Editar › Vendido/descartado.", acao: "Apagar", perigo: true })) && rodar(() => removerBem(x.id, entidadeId), "Bem apagado.")}>
                             Apagar
                           </button>
                         </span>
@@ -291,7 +292,7 @@ export function BalancoEditor({ dados, entidadeId }: { dados: Dados; entidadeId?
                       <button type="button" className={link} disabled={pending} onClick={() => setFi({ id: m.id, grupo: m.grupo as Grupo, descricao: m.descricao, valor: (m.valorCentavos < 0 ? "-" : "") + reais(Math.abs(m.valorCentavos)) })}>
                         Editar
                       </button>
-                      <button type="button" className={link} disabled={pending} onClick={() => window.confirm(`Apagar "${m.descricao}"?`) && rodar(() => removerItemBalanco(m.id, entidadeId), "Linha apagada.")}>
+                      <button type="button" className={link} disabled={pending} onClick={async () => (await confirmar({ titulo: `Apagar "${m.descricao}"?`, acao: "Apagar", perigo: true })) && rodar(() => removerItemBalanco(m.id, entidadeId), "Linha apagada.")}>
                         Apagar
                       </button>
                     </>

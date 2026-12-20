@@ -9,6 +9,7 @@ import { ROTULO_STATUS_DOC, tipoPorArquivo, type StatusDoc } from "@/lib/fin/cai
 import { formatBRL } from "@/lib/fin/money";
 import { getSupabaseClient } from "@/lib/supabase-client";
 import { errorMessage } from "@/lib/error-message";
+import { pedirTexto } from "@/lib/perguntar";
 import { biCard as card, brDate } from "./shared";
 
 const BUCKET = "whatsapp-media";
@@ -139,14 +140,14 @@ function ItemDoc({ d, entidadeId, podeTratar, podeEnviar, podeLancar, lancar }: 
   const c = confianca(d.confiancaBp);
   const aberto = ABERTOS.includes(d.status);
 
-  const rodar = (evento: "pedir_info" | "responder" | "descartar" | "restaurar" | "reler") => {
-    let texto: string | undefined;
-    if (evento === "pedir_info") texto = window.prompt("O que falta saber? (ex.: este boleto é de qual unidade?)")?.trim();
-    if (evento === "responder") texto = window.prompt(d.pendencia ?? "Sua resposta")?.trim();
-    if (evento === "descartar") texto = window.prompt("Por que descartar? (ex.: não é conta, já paga)")?.trim();
+  const rodar = async (evento: "pedir_info" | "responder" | "descartar" | "restaurar" | "reler") => {
+    let texto: string | null | undefined;
+    if (evento === "pedir_info") texto = await pedirTexto({ titulo: "Pedir informação", campo: "O que falta saber?", dica: "Ex.: este boleto é de qual unidade?", acao: "Perguntar" });
+    if (evento === "responder") texto = await pedirTexto({ titulo: "Responder", texto: d.pendencia ?? undefined, campo: "Sua resposta", acao: "Responder" });
+    if (evento === "descartar") texto = await pedirTexto({ titulo: `Descartar "${d.nome}"?`, campo: "Por que descartar?", dica: "Ex.: não é conta, já paga.", acao: "Descartar", perigo: true });
     if ((evento === "pedir_info" || evento === "responder" || evento === "descartar") && !texto) return;
     start(async () => {
-      const r = await acaoDocumento(d.id, evento, texto, entidadeId);
+      const r = await acaoDocumento(d.id, evento, texto ?? undefined, entidadeId);
       if (!r.ok) return void toast.error(r.error);
       toast.success(evento === "reler" ? "Lido de novo." : "Feito.");
       router.refresh();

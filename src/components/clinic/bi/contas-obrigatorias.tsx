@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { lancarFaltantes, removerObrigatoria, salvarObrigatoria, sugerirValorMedio } from "@/actions/fin-obrigatorias";
 import { formatBRL, toCentavos } from "@/lib/fin/money";
+import { confirmar } from "@/lib/perguntar";
 import { biCard as card } from "./shared";
 
 type Item = {
@@ -62,14 +63,14 @@ export function ContasObrigatorias({ dados, entidadeId }: { dados: Dados; entida
     });
   const remover = (i: Item) =>
     start(async () => {
-      if (!window.confirm(`Tirar "${i.nome}" das contas obrigatórias?`)) return;
+      if (!(await confirmar({ titulo: `Tirar "${i.nome}" das contas obrigatórias?`, acao: "Tirar", perigo: true }))) return;
       const r = await removerObrigatoria(i.id, entidadeId);
       if (!r.ok) return void toast.error(r.error);
       router.refresh();
     });
   const lancar = () =>
     start(async () => {
-      if (!window.confirm(`Lançar ${faltam.length} conta(s) em rascunho com o valor médio? Confira o valor real antes de enviar.`)) return;
+      if (!(await confirmar({ titulo: `Lançar ${faltam.length} conta(s) em rascunho?`, texto: "Entram com o valor médio. Confira o valor real antes de enviar.", acao: "Lançar" }))) return;
       const r = await lancarFaltantes(dados.mes, entidadeId);
       if (!r.ok) return void toast.error(r.error);
       if (r.erros.length) toast.error(r.erros.join(" · "));
@@ -241,7 +242,7 @@ export function LancarFaltantesDre({ mes, entidadeId }: { mes: string; entidadeI
       pending={pending}
       onClick={() =>
         start(async () => {
-          if (!window.confirm("Lançar as contas obrigatórias que faltam em rascunho, com o valor médio? Confira o valor real antes de enviar.")) return;
+          if (!(await confirmar({ titulo: "Lançar as contas que faltam em rascunho?", texto: "São as contas obrigatórias do mês, com o valor médio. Confira o valor real antes de enviar.", acao: "Lançar" }))) return;
           const r = await lancarFaltantes(mes, entidadeId);
           if (!r.ok) return void toast.error(r.error);
           if (r.erros.length) toast.error(r.erros.join(" · "));

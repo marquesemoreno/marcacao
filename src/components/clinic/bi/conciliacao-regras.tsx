@@ -8,6 +8,7 @@ import type { ConciliacaoData } from "@/actions/fin-conciliacao";
 import { bloquearSaldo, lancarDespesaDaLinha, liberarSaldo, mexerNaRegra, salvarRegra } from "@/actions/fin-regras";
 import { MAX_CONDICOES, OPERADORES_DO_CAMPO, ROTULO_CAMPO, ROTULO_OPERADOR, textoParaRegra, type CampoRegra, type CondicaoRegra, type OperadorRegra } from "@/lib/fin/regras-conciliacao";
 import { formatBRL, toCentavos } from "@/lib/fin/money";
+import { confirmar, pedirTexto } from "@/lib/perguntar";
 import { biCard as card, brDate } from "./shared";
 
 type Dados = Extract<ConciliacaoData, { ok: true; vazio: false }>;
@@ -38,10 +39,10 @@ export function BloqueioSaldo({ dados, entidadeId }: { dados: Dados; entidadeId?
         router.refresh();
       }
     });
-  const liberar = () => {
-    const horas = Number(window.prompt("Liberar por quantas horas? (1 a 24)", "2"));
+  const liberar = async () => {
+    const horas = Number(await pedirTexto({ titulo: "Liberar o saldo por quanto tempo?", texto: "O bloqueio volta sozinho no fim do prazo.", campo: "Horas (1 a 24)", tipo: "numero", min: 1, max: 24, inicial: "2", acao: "Continuar" }));
     if (!horas) return;
-    const motivo = window.prompt("Motivo da liberação (fica no histórico):")?.trim();
+    const motivo = await pedirTexto({ titulo: `Liberar por ${horas} hora(s)`, campo: "Motivo", dica: "Fica no histórico.", acao: "Liberar" });
     if (!motivo) return;
     rodar(() => liberarSaldo(dados.contaId, { horas, motivo }, entidadeId), "Liberado. O bloqueio volta sozinho no horário.");
   };
@@ -91,7 +92,7 @@ export function BloqueioSaldo({ dados, entidadeId }: { dados: Dados; entidadeId?
               type="button"
               className={`${link} ml-1 text-rose-700 dark:text-rose-400`}
               disabled={pending}
-              onClick={() => window.confirm("Tirar o bloqueio desta conta?") && rodar(() => liberarSaldo(dados.contaId, "desbloquear", entidadeId), "Bloqueio retirado.")}
+              onClick={async () => (await confirmar({ titulo: "Tirar o bloqueio desta conta?", texto: "O período conferido volta a aceitar mudanças.", acao: "Desbloquear", perigo: true })) && rodar(() => liberarSaldo(dados.contaId, "desbloquear", entidadeId), "Bloqueio retirado.")}
             >
               Desbloquear
             </button>
@@ -256,7 +257,7 @@ export function RegrasConciliacao({ dados, entidadeId }: { dados: Dados; entidad
                   <button type="button" className={link} disabled={pending} onClick={() => setEditando(r)}>
                     Editar
                   </button>
-                  <button type="button" className={`${link} text-rose-700 dark:text-rose-400`} disabled={pending} onClick={() => window.confirm(`Apagar a regra “${r.nome}”?`) && mexer(r.id, "apagar")} aria-label={`Apagar ${r.nome}`}>
+                  <button type="button" className={`${link} text-rose-700 dark:text-rose-400`} disabled={pending} onClick={async () => (await confirmar({ titulo: `Apagar a regra “${r.nome}”?`, acao: "Apagar", perigo: true })) && mexer(r.id, "apagar")} aria-label={`Apagar ${r.nome}`}>
                     <Trash2 className="h-3.5 w-3.5" aria-hidden />
                   </button>
                 </span>

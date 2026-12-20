@@ -30,6 +30,7 @@ import {
 } from "@/lib/fin/cadastros";
 import { formatBRL, toCentavos } from "@/lib/fin/money";
 import { pctTxt } from "@/lib/fin/rateio";
+import { pedirCodigo2fa } from "@/lib/perguntar";
 import { biCard as card, brDate } from "./shared";
 import { ImportarContatos } from "./importar-contatos";
 
@@ -83,7 +84,7 @@ function ChavePix({ dados, entidadeId }: { dados: Dados; entidadeId?: string }) 
   const salvar = async (): Promise<Res> => {
     const r = await saveChavePix({ chave, nome }, undefined, entidadeId);
     if (r.ok || !r.precisa2fa) return r;
-    const codigo = window.prompt("Para trocar a chave Pix, digite o código do app de verificação.")?.trim();
+    const codigo = await pedirCodigo2fa("Trocar a chave Pix muda para onde vai o dinheiro das cobranças.");
     return codigo ? saveChavePix({ chave, nome }, codigo, entidadeId) : { ok: false, error: "A chave não foi trocada." };
   };
   return (

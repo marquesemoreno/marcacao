@@ -9,6 +9,7 @@ import { apagarArquivoPasta, concluirEnvioPasta, getPastaMes, iniciarEnvioPasta,
 import { arquivoPasta } from "@/lib/fin/pasta-mes";
 import { getSupabaseClient } from "@/lib/supabase-client";
 import { errorMessage } from "@/lib/error-message";
+import { confirmar, pedirTexto } from "@/lib/perguntar";
 
 const BUCKET = "whatsapp-media";
 const btn = "inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:underline disabled:opacity-40 dark:text-slate-300";
@@ -53,10 +54,10 @@ export function PastaMes({ entidadeId }: { entidadeId?: string }) {
     if (!competencia) return;
     const rot = competencia.split("-").reverse().join("/");
     let motivo = "";
-    if (fechar && !window.confirm(`Fechar ${rot}? Depois disso nada com data ou competência em ${rot} entra, sai ou muda até alguém reabrir.`)) return;
+    if (fechar && !(await confirmar({ titulo: `Fechar ${rot}?`, texto: `Depois disso nada com data ou competência em ${rot} entra, sai ou muda até alguém reabrir.`, acao: "Fechar o mês" }))) return;
     if (!fechar) {
-      motivo = window.prompt(`Por que reabrir ${rot}? (fica no histórico)`) ?? "";
-      if (!motivo.trim()) return;
+      motivo = (await pedirTexto({ titulo: `Reabrir ${rot}?`, campo: "Motivo", dica: "Fica no histórico.", acao: "Reabrir o mês", perigo: true })) ?? "";
+      if (!motivo) return;
     }
     setMexendoMes(true);
     const r = fechar ? await fecharMes(competencia, entidadeId) : await reabrirMes(competencia, motivo, entidadeId);
@@ -134,7 +135,7 @@ export function PastaMes({ entidadeId }: { entidadeId?: string }) {
   }
 
   async function apagar(id: string, nome: string) {
-    if (!window.confirm(`Apagar "${nome}" da pasta? O arquivo sai do armazenamento e não volta.`)) return;
+    if (!(await confirmar({ titulo: `Apagar "${nome}" da pasta?`, texto: "O arquivo sai do armazenamento e não volta.", acao: "Apagar", perigo: true }))) return;
     const r = await apagarArquivoPasta(id, entidadeId);
     if (!r.ok) return void toast.error(r.error);
     toast.success("Arquivo apagado.");

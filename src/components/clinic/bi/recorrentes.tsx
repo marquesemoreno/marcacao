@@ -7,6 +7,7 @@ import { Loader2, Repeat } from "lucide-react";
 import { pararRecorrencia } from "@/actions/fin-titulos";
 import type { Serie } from "@/lib/fin/recorrencia";
 import { formatBRL } from "@/lib/fin/money";
+import { confirmar } from "@/lib/perguntar";
 import { biCard as card, brDate } from "./shared";
 
 /** Contas a pagar › Recorrentes: cada série "repetir todo mês até…", com o que falta e o botão de parar. */
@@ -16,7 +17,7 @@ export function Recorrentes({ series, podeParar, entidadeId }: { series: Serie[]
   if (!series.length) return null;
   const parar = (s: Serie) =>
     start(async () => {
-      if (!window.confirm(`Parar a repetição de "${s.descricao}"? ${s.paraParar.length} conta(s) futura(s) sem pagamento serão canceladas.`)) return;
+      if (!(await confirmar({ titulo: `Parar a repetição de "${s.descricao}"?`, texto: `${s.paraParar.length} conta(s) futura(s) sem pagamento serão canceladas.`, acao: "Parar repetição", perigo: true }))) return;
       const r = await pararRecorrencia(s.serieId, entidadeId);
       if (!r.ok) return void toast.error(r.error);
       toast.success(`${r.canceladas} conta(s) cancelada(s).`);

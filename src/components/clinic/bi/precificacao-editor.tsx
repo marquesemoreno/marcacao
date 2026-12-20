@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { removerProcedimento, salvarProcedimento, type getPrecificacao } from "@/actions/fin-precificacao";
 import { formatBRL, toCentavos } from "@/lib/fin/money";
+import { confirmar } from "@/lib/perguntar";
 import { biCard as card, monthLabel } from "./shared";
 
 type Dados = Extract<Awaited<ReturnType<typeof getPrecificacao>>, { ok: true }>;
@@ -52,7 +53,7 @@ export function PrecificacaoEditor({ dados, entidadeId }: { dados: Dados; entida
     });
   const remover = (p: Proc) =>
     start(async () => {
-      if (!window.confirm(`Tirar "${p.nome}" da precificação?`)) return;
+      if (!(await confirmar({ titulo: `Tirar "${p.nome}" da precificação?`, acao: "Tirar", perigo: true }))) return;
       const r = await removerProcedimento(p.id, entidadeId);
       if (!r.ok) return void toast.error(r.error);
       router.refresh();
