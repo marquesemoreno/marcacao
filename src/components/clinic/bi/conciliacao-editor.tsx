@@ -324,13 +324,13 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
   const travado = pending || ocupado || !dados.podeConciliar;
 
   return (
-    <li className="grid gap-2 py-3 md:grid-cols-[6rem_1fr_8rem_minmax(16rem,1.2fr)] md:items-start">
+    <li className="grid gap-2 py-3 xl:grid-cols-[6rem_1fr_8rem_minmax(16rem,1.2fr)] xl:items-start">
       <span className="text-sm tabular-nums text-slate-600 dark:text-slate-300">{brDate(l.data)}</span>
       <span className="text-sm">
         {l.descricao ?? "—"}
         {l.documento && <span className="block text-xs text-slate-500">doc. {l.documento}</span>}
       </span>
-      <span className={`text-sm font-semibold tabular-nums md:text-right ${valorCor(l.valorCentavos)}`}>{formatBRL(l.valorCentavos)}</span>
+      <span className={`text-sm font-semibold tabular-nums xl:text-right ${valorCor(l.valorCentavos)}`}>{formatBRL(l.valorCentavos)}</span>
       <div className="space-y-1.5">
         {s && (
           <div className="rounded-lg bg-slate-50 p-2 text-xs dark:bg-white/5">

@@ -56,7 +56,7 @@ function ItemEspera({ p, parcelas, podeConciliar, entidadeId }: { p: PendenciaEs
       feito(await identificarEspera(p.id, { tipo: "AJUSTE", descricao }, entidadeId));
     });
   return (
-    <li className="grid gap-2 py-3 md:grid-cols-[6rem_1fr_8rem_minmax(16rem,1.2fr)] md:items-start">
+    <li className="grid gap-2 py-3 xl:grid-cols-[6rem_1fr_8rem_minmax(16rem,1.2fr)] xl:items-start">
       <span className="text-sm tabular-nums text-slate-600 dark:text-slate-300">{brDate(p.data)}</span>
       <span className="text-sm">
         {p.descricao ?? "—"}
@@ -64,7 +64,7 @@ function ItemEspera({ p, parcelas, podeConciliar, entidadeId }: { p: PendenciaEs
           {saida ? "saiu do banco" : "entrou no banco"} · {haQuanto(p.dias)}
         </span>
       </span>
-      <span className={`text-sm font-semibold tabular-nums md:text-right ${saida ? "text-rose-700 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}`} data-valor>
+      <span className={`text-sm font-semibold tabular-nums xl:text-right ${saida ? "text-rose-700 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}`} data-valor>
         {formatBRL(saida ? -p.valorCentavos : p.valorCentavos)}
       </span>
       {podeConciliar && (
