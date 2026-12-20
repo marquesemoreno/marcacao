@@ -31,11 +31,13 @@ export async function getBalanco(entidadeId?: string) {
   const hoje = hojeBr();
   const mes = hoje.slice(0, 7);
   try {
-    const [bens, manuais, contas, somas, titulos] = await Promise.all([
+    const contas = await prisma.finContaBancaria.findMany({ where: { entidadeId: ctx.entidadeId, ativo: true }, select: { id: true, tipo: true, apelido: true, saldoInicialCentavos: true, saldoInicialData: true } });
+    const ate = new Date(`${hoje}T00:00:00Z`);
+    const [bens, manuais, somas, titulos] = await Promise.all([
       prisma.finBem.findMany({ where: { entidadeId: ctx.entidadeId, ativo: true }, orderBy: { aquisicao: "desc" } }),
       prisma.finBalancoItem.findMany({ where: { entidadeId: ctx.entidadeId }, orderBy: { createdAt: "asc" } }),
-      prisma.finContaBancaria.findMany({ where: { entidadeId: ctx.entidadeId, ativo: true }, select: { id: true, tipo: true, apelido: true, saldoInicialCentavos: true } }),
-      prisma.finMovimento.groupBy({ by: ["contaBancariaId"], where: { entidadeId: ctx.entidadeId, dataCaixa: { lte: new Date(`${hoje}T00:00:00Z`) } }, _sum: { valorCentavos: true } }),
+      // O saldo inicial já resume o que veio antes dele (como na Conciliação).
+      prisma.finMovimento.groupBy({ by: ["contaBancariaId"], where: { entidadeId: ctx.entidadeId, OR: contas.map((c) => ({ contaBancariaId: c.id, dataCaixa: { gte: c.saldoInicialData, lte: ate } })) }, _sum: { valorCentavos: true } }),
       // shortcut: conta parcialmente paga entra pelo valor cheio; trocar por saldo das parcelas se o BPO pedir.
       prisma.finTitulo.groupBy({ by: ["natureza"], where: { entidadeId: ctx.entidadeId, etapa: { in: EM_ABERTO } }, _sum: { valorCentavos: true } }),
     ]);
