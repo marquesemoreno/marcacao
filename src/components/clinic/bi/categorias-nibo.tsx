@@ -31,7 +31,7 @@ export function CategoriasNibo({ natureza, entidadeId, conf, bloqueado, aoSalvar
       <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">Confira a conta do plano de cada categoria. O que aparece como sugestão só vale depois de salvar.</p>
       <ul className="mt-2 max-h-80 divide-y divide-slate-200 overflow-y-auto dark:divide-slate-800">
         {[...faltam, ...conf.categorias.filter((c) => c.planoCodigo)].map((c) => (
-          <li key={c.chave} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:gap-3">
+          <li key={c.chave} className="flex flex-col gap-1 py-2 xl:flex-row xl:items-center xl:gap-3">
             <label htmlFor={`nibo-${natureza}-${c.chave}`} className="min-w-0 flex-1 text-sm">
               {c.nome}{" "}
               <span className="text-xs text-slate-500">
@@ -44,7 +44,7 @@ export function CategoriasNibo({ natureza, entidadeId, conf, bloqueado, aoSalvar
               value={valor(c)}
               disabled={pending || bloqueado}
               onChange={(e) => setEscolhas((a) => ({ ...a, [c.chave]: e.target.value }))}
-              className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm sm:w-72 dark:border-slate-700 dark:bg-slate-900"
+              className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm xl:w-72 dark:border-slate-700 dark:bg-slate-900"
             >
               <option value="">Escolha a conta…</option>
               {conf.opcoes.map((o) => (
