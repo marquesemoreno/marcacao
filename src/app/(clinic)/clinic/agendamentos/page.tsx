@@ -1,11 +1,10 @@
 import type { AppointmentStatus } from "@prisma/client";
-import { CalendarDays, CheckCircle2, Clock, RefreshCw, Send } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { PageHeader } from "@/components/clinic/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { StatusFilter } from "@/components/clinic/status-filter";
 import { AppointmentActions } from "@/components/clinic/appointment-actions";
-import { BatchReminderButton } from "@/components/clinic/batch-reminder-button";
 import { DoctorNameCell } from "@/components/clinic/doctor-name-cell";
 import { listClinicAppointments } from "@/actions/clinic";
 import { appointmentStatusLabels, appointmentStatusVariant, formatDate } from "@/lib/format";
@@ -19,22 +18,6 @@ type AgendamentosPageProps = {
   searchParams: Promise<{ status?: string }>;
 };
 
-const reminderBadges = {
-  SENT: { icon: Send, label: "Enviado", className: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200" },
-  CONFIRMED: { icon: CheckCircle2, label: "Confirmado", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" },
-  RESCHEDULE_REQUESTED: { icon: RefreshCw, label: "Quer remarcar", className: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200" },
-};
-const reminderPending = { icon: Clock, label: "Não enviado", className: "bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200" };
-
-function ReminderBadge({ status }: { status?: string | null }) {
-  const { icon: Icon, label, className } = reminderBadges[status as keyof typeof reminderBadges] ?? reminderPending;
-  return (
-    <Badge className={className}>
-      <Icon aria-hidden /> {label}
-    </Badge>
-  );
-}
-
 export default async function ClinicAppointmentsPage({ searchParams }: AgendamentosPageProps) {
   const params = await searchParams;
   const status = params.status as AppointmentStatus | undefined;
@@ -46,7 +29,6 @@ export default async function ClinicAppointmentsPage({ searchParams }: Agendamen
         <PageHeader
           title="Agendamentos"
           subtitle={`${appointments.length} ${appointments.length === 1 ? "agendamento" : "agendamentos"} na lista`}
-          actions={<BatchReminderButton />}
         />
 
         <StatusFilter basePath="/clinic/agendamentos" />
@@ -65,7 +47,6 @@ export default async function ClinicAppointmentsPage({ searchParams }: Agendamen
                   <TableHead>Paciente</TableHead>
                   <TableHead>Procedimento e médico</TableHead>
                   <TableHead>Consulta</TableHead>
-                  <TableHead>Lembrete</TableHead>
                   <TableHead>Ações</TableHead>
                 </TableRow>
               </TableHeader>
@@ -87,14 +68,10 @@ export default async function ClinicAppointmentsPage({ searchParams }: Agendamen
                     <TableCell>
                       <Badge variant={appointmentStatusVariant[appointment.status]}>{appointmentStatusLabels[appointment.status]}</Badge>
                     </TableCell>
-                    <TableCell>
-                      <ReminderBadge status={appointment.reminderStatus} />
-                    </TableCell>
                     <TableCell className="min-w-64 whitespace-normal">
                       <AppointmentActions
                         appointmentId={appointment.id}
                         status={appointment.status}
-                        reminderStatus={appointment.reminderStatus}
                       />
                     </TableCell>
                   </TableRow>
