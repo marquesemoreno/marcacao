@@ -382,7 +382,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
                   tipo: s.tipo,
                   alvoId: s.alvoId,
                   confiancaBp: s.confiancaBp,
-                  rotulo: s.tipo === "MOVIMENTO" ? `${l.valorCentavos > 0 ? "Recebimento" : "Pagamento"} lançado: ${rotuloMov(alvo as (typeof movs)[number])}` : `${(alvo as (typeof parcelasAbertas)[number]).natureza === "RECEBER" ? "Receber" : "Pagar"} a conta: ${[(alvo as (typeof parcelasAbertas)[number]).descricao, (alvo as (typeof parcelasAbertas)[number]).contraparte].filter(Boolean).join(" · ")}, vence ${(alvo as (typeof parcelasAbertas)[number]).vencimento.split("-").reverse().join("/")}`,
+                  rotulo: s.tipo === "MOVIMENTO" ? (alvo as (typeof movs)[number]).tipo === "TRANSFERENCIA" ? rotuloMov(alvo as (typeof movs)[number]) : `${l.valorCentavos > 0 ? "Recebimento" : "Pagamento"} lançado: ${rotuloMov(alvo as (typeof movs)[number])}` : `${(alvo as (typeof parcelasAbertas)[number]).natureza === "RECEBER" ? "Receber" : "Pagar"} a conta: ${[(alvo as (typeof parcelasAbertas)[number]).descricao, (alvo as (typeof parcelasAbertas)[number]).contraparte].filter(Boolean).join(" · ")}, vence ${(alvo as (typeof parcelasAbertas)[number]).vencimento.split("-").reverse().join("/")}`,
                 }
               : null,
         };

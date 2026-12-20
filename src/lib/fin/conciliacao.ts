@@ -6,7 +6,7 @@ export type MovimentoAberto = { id: string; dataCaixa: string; valorCentavos: nu
 export type ParcelaAberta = { id: string; vencimento: string; saldoCentavos: number; contraparte: string | null; descricao: string; natureza: "PAGAR" | "RECEBER" };
 export type Sugestao = { linhaId: string; tipo: "MOVIMENTO" | "PARCELA"; alvoId: string; regra: "VALOR_DATA"; confiancaBp: number };
 
-const JANELA_MOVIMENTO = 3;
+export const JANELA_MOVIMENTO = 3;
 const JANELA_VENCIMENTO = 7;
 
 const dias = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;

@@ -117,7 +117,7 @@ export async function conciliarNaTx(tx: Tx, ctx: Ctx, linhaId: string, movimento
   if (linha.status === "CONCILIADA") throw new Recusa("Esta linha já foi conciliada.");
   const mov = await tx.finMovimento.findFirst({
     where: { id: movimentoId, entidadeId: ctx.entidadeId },
-    select: { id: true, tipo: true, valorCentavos: true, contaBancariaId: true, criadoPor: true, origem: true, parcela: { select: { tituloId: true } }, estorno: { select: { id: true } }, conciliacoes: { where: { desfeitaEm: null }, select: { id: true } } },
+    select: { id: true, tipo: true, valorCentavos: true, contaBancariaId: true, criadoPor: true, origem: true, transferenciaParId: true, parcela: { select: { tituloId: true } }, estorno: { select: { id: true } }, conciliacoes: { where: { desfeitaEm: null }, select: { id: true } } },
   });
   if (!mov) throw new Recusa("Lançamento não encontrado.");
   if (mov.contaBancariaId !== linha.contaBancariaId) throw new Recusa("O lançamento é de outra conta bancária.");
@@ -125,8 +125,10 @@ export async function conciliarNaTx(tx: Tx, ctx: Ctx, linhaId: string, movimento
   if (mov.tipo === "ESTORNO" || mov.estorno) throw new Recusa("Este lançamento foi estornado.");
   if (mov.conciliacoes.length) throw new Recusa("Este lançamento já está conciliado com outra linha.");
   // Revisor ≠ preparador (§4.1): quem lançou o pagamento não concilia — salvo sem escritório
-  // (uma pessoa só) ou quando o movimento nasceu da própria linha do extrato.
-  const preparadoPor = mov.origem === "EXTRATO" ? null : mov.criadoPor;
+  // (uma pessoa só), quando o movimento nasceu da própria linha do extrato ou quando é o outro lado
+  // de uma transferência que nasceu do extrato (o banco já provou a saída ou a entrada).
+  const par = mov.tipo === "TRANSFERENCIA" && mov.transferenciaParId ? await tx.finMovimento.findFirst({ where: { id: mov.transferenciaParId, entidadeId: ctx.entidadeId }, select: { origem: true } }) : null;
+  const preparadoPor = mov.origem === "EXTRATO" || par?.origem === "EXTRATO" ? null : mov.criadoPor;
   const sozinho = !ctx.escritorioId;
   if (!sozinho && preparadoPor && preparadoPor === ctx.userId) throw new Recusa("Quem lançou o pagamento não concilia: peça a outra pessoa.");
   await tx.finConciliacao.create({

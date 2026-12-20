@@ -10,7 +10,7 @@ import { executarRegras } from "@/actions/fin-regras";
 import { formatBRL } from "@/lib/fin/money";
 import { confirmar, pedirTexto } from "@/lib/perguntar";
 import { biCard as card, brDate } from "./shared";
-import { Transferencias } from "./transferencias";
+import { TransferenciaDaLinha, Transferencias } from "./transferencias";
 import { BloqueioSaldo, DespesaDaLinha, RegrasConciliacao } from "./conciliacao-regras";
 
 type Dados = Extract<ConciliacaoData, { ok: true; vazio: false }>;
@@ -207,7 +207,7 @@ function Prova({ prova, diaria, saldoInicial }: { prova: Dados["prova"]; diaria:
           )}
           {prova.movimentosSemExtrato.quantidade > 0 && (
             <li>
-              {prova.movimentosSemExtrato.quantidade} {prova.movimentosSemExtrato.quantidade === 1 ? "pagamento lançado que não apareceu" : "pagamentos lançados que não apareceram"} no extrato ({formatBRL(prova.movimentosSemExtrato.somaCentavos)}): confira a data ou estorne.
+              {prova.movimentosSemExtrato.quantidade} {prova.movimentosSemExtrato.quantidade === 1 ? "lançamento que não apareceu" : "lançamentos que não apareceram"} no extrato ({formatBRL(prova.movimentosSemExtrato.somaCentavos)}): confira a data ou estorne.
             </li>
           )}
           {prova.linhasIgnoradas.quantidade > 0 && (
@@ -281,6 +281,9 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
   const [ocupado, start] = useTransition();
   const [escolha, setEscolha] = useState("");
   const [despesa, setDespesa] = useState(false);
+  const [transf, setTransf] = useState(false);
+  const proprias = dados.transferencias.contas;
+  const outras = proprias.some((c) => c.id === dados.contaId) ? proprias.filter((c) => c.id !== dados.contaId) : [];
   const s = l.sugestao;
   const saida = l.valorCentavos < 0;
   // À mão: lançamento de mesmo valor, ou conta em aberto (a pagar na saída, a receber na entrada) que cabe no valor.
@@ -378,7 +381,7 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
               </>
             )}
             {saida && dados.b4b && (
-              <button type="button" className={link} disabled={travado} onClick={() => setDespesa((d) => !d)} aria-expanded={despesa}>
+              <button type="button" className={link} disabled={travado} onClick={() => { setDespesa((d) => !d); setTransf(false); }} aria-expanded={despesa}>
                 Despesa…
               </button>
             )}
@@ -390,6 +393,11 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
             <button type="button" className={link} disabled={travado} onClick={() => avulso("AJUSTE")}>
               {saida ? "Saída avulsa" : "Entrada avulsa"}
             </button>
+            {outras.length > 0 && (
+              <button type="button" className={link} disabled={travado} onClick={() => { setTransf((t) => !t); setDespesa(false); }} aria-expanded={transf}>
+                Transferência…
+              </button>
+            )}
             <button type="button" className={link} disabled={travado} onClick={espera} title="Não sabe de quem é? Ela espera numa conta à parte e a conciliação segue.">
               Banco a identificar
             </button>
@@ -400,6 +408,7 @@ function LinhaPendente({ l, dados, pending, casar, entidadeId }: { l: Pendente; 
           </div>
         )}
         {despesa && dados.podeConciliar && <DespesaDaLinha linha={l} opcoes={dados.opcoes} entidadeId={entidadeId} fechar={() => setDespesa(false)} />}
+        {transf && dados.podeConciliar && <TransferenciaDaLinha linha={l} contas={outras} entidadeId={entidadeId} fechar={() => setTransf(false)} />}
       </div>
     </li>
   );

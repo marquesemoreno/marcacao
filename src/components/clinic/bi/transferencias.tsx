@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeftRight, Loader2 } from "lucide-react";
-import { estornarTransferencia, transferir } from "@/actions/fin-transferencia";
+import { estornarTransferencia, transferir, transferirDaLinha } from "@/actions/fin-transferencia";
 import type { ConciliacaoData } from "@/actions/fin-conciliacao";
 import { formatBRL, toCentavos } from "@/lib/fin/money";
 import { pedirTexto } from "@/lib/perguntar";
@@ -160,5 +160,50 @@ export function Transferencias({ dados, contaId, entidadeId }: { dados: Dados; c
         </details>
       )}
     </section>
+  );
+}
+
+/** Na linha do extrato: para qual conta foi (saída) ou de qual veio (entrada). Lança e já concilia. */
+export function TransferenciaDaLinha({ linha, contas, entidadeId, fechar }: { linha: { id: string; valorCentavos: number }; contas: Dados["contas"]; entidadeId?: string; fechar: () => void }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [contaId, setConta] = useState(contas.length === 1 ? contas[0].id : "");
+  const salvar = () =>
+    start(async () => {
+      const r = await transferirDaLinha(linha.id, contaId, entidadeId);
+      if (!r.ok) return void toast.error(r.error);
+      toast.success("Transferência lançada e linha conciliada.");
+      fechar();
+      router.refresh();
+    });
+  return (
+    <form
+      className="space-y-2 rounded-lg bg-slate-50 p-2 dark:bg-white/5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        salvar();
+      }}
+    >
+      <label className={rotulo}>
+        {linha.valorCentavos < 0 ? "Para qual conta foi?" : "De qual conta veio?"}
+        <select required className={campo} value={contaId} onChange={(e) => setConta(e.target.value)}>
+          <option value="">Escolha…</option>
+          {contas.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.apelido}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="text-xs text-slate-500 dark:text-slate-400">No extrato da outra conta, o outro lado aparece como sugestão.</p>
+      <div className="flex items-center gap-4">
+        <button type="submit" className={botao} disabled={pending || !contaId}>
+          {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Lançar transferência
+        </button>
+        <button type="button" className={link} disabled={pending} onClick={fechar}>
+          Cancelar
+        </button>
+      </div>
+    </form>
   );
 }
