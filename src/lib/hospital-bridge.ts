@@ -6,7 +6,7 @@ import { NoticeError } from "@/lib/notice";
 import { decryptToken } from "@/lib/token-crypto";
 import type { PlainClinicProcedureItem, PlainAppointment } from "@/lib/serialize";
 import { sendWhatsAppMessage, formatToWhatsAppNumber } from "@/lib/whatsapp";
-import { buildBridgeConfirmationMessage, UROLASER_RETURN_POLICY_NOTICE } from "@/lib/bridge-confirmation";
+import { bridgePolicyNotice, buildBridgeConfirmationMessage } from "@/lib/bridge-confirmation";
 import { DEMO_CLINIC_CNPJ } from "@/lib/demo-clinic";
 import { demoBridgeResponse } from "@/lib/bi/demo-bridge";
 
@@ -304,6 +304,9 @@ export async function createBridgeAppointment(
      * clínica só se o bridge dela já aceitar o campo `observacao` (Urolaser
      * aceita, ver index.js do bridge; extra ignorado pelas que ainda não). */
     notes?: string;
+    /** Confirmação ao paciente por aqui. Só o admin usa: no painel da clínica quem manda é a
+     * tela (sendBookingConfirmation) — as duas juntas chegavam em dobro ao paciente. */
+    notifyPatient: boolean;
   }
 ): Promise<PlainAppointment> {
   const config = await getBridgeConfig(clinicId);
@@ -348,16 +351,8 @@ export async function createBridgeAppointment(
   const clinic = await prisma.clinic.findUnique({ where: { id: clinicId } });
   if (!clinic) throw new Error("Clínica com integração hospitalar não encontrada.");
 
-  // Confirmação automática — antes disso não existia nenhuma mensagem pro
-  // agendamento feito pelo bridge (createAppointment não chama
-  // sendAppointmentConfirmation nesse caminho, ela é só pro marketplace), e as
-  // atendentes digitavam esse texto na mão a cada vez. Busca o nome do médico
-  // à parte (o bridge só devolve o id na resposta do POST). Com `await` (não
-  // fire-and-forget): testado em produção e confirmado que, sem esperar, a
-  // função serverless da Vercel pode encerrar antes do envio terminar — o
-  // agendamento gravava certinho no Firebird, mas a mensagem nunca saía.
-  // Em try/catch isolado: o agendamento já é real a essa altura, uma falha só
-  // no envio da confirmação não pode derrubar a resposta de sucesso.
+  // Com `await`: sem esperar, a função da Vercel pode encerrar antes do envio terminar.
+  // Em try/catch isolado: o agendamento já é real, falha aqui não derruba o sucesso.
   // Fora do try/catch de baixo (que só cobre o envio da confirmação) porque o
   // espelho no Postgres, mais abaixo, também precisa desse nome — sem isso o
   // aviso de remarcação em massa (getDistinctDoctorNames) nunca via nada pra
@@ -367,21 +362,8 @@ export async function createBridgeAppointment(
     const doctors = input.medicoId ? await fetchBridgeDoctors(clinicId) : [];
     const doctor = doctors.find((d) => String(d.id) === String(input.medicoId));
     doctorName = doctor?.nome ?? null;
-    const [year, month, day] = input.date.split("-");
-    const messageText = buildBridgeConfirmationMessage({
-      patientName: input.patientName,
-      doctorName: doctor?.nome ?? null,
-      dateFormatted: `${day}/${month}/${year}`,
-      time: input.timeSlot || null,
-      byArrivalOrder: input.arrivalOrder,
-      policyNotice: clinic.tradeName.includes("Urolaser") ? UROLASER_RETURN_POLICY_NOTICE : undefined,
-    });
-    await sendWhatsAppMessage(input.patientPhone, messageText, "appointment.bridge_confirmation", clinicId);
 
-    // Espelha a mensagem na plataforma — sem isso, o texto real só aparecia no
-    // WhatsApp do paciente, nunca na tela da atendente (mesmo bug já corrigido em
-    // outras mensagens deste arquivo, ver bridge_confirmation_followup/reschedule_ack
-    // logo abaixo — só faltava consertar essa, a primeira do fluxo).
+    // A conversa existe mesmo sem envio: é onde aparece o aviso de "não gravou" mais abaixo.
     const phone = formatToWhatsAppNumber(input.patientPhone);
     let contact = await prisma.contact.findUnique({ where: { phone } });
     if (!contact) {
@@ -393,10 +375,22 @@ export async function createBridgeAppointment(
         data: { clinicId, contactId: contact.id, status: "OPEN", lastMessageAt: new Date(), tags: ["✅ Agendado"] },
       });
     }
-    await prisma.message.create({
-      data: { conversationId: conversation.id, direction: "OUTBOUND", content: messageText, status: "DELIVERED" },
-    });
-    await prisma.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: new Date() } });
+    if (input.notifyPatient) {
+      const [year, month, day] = input.date.split("-");
+      const messageText = buildBridgeConfirmationMessage({
+        patientName: input.patientName,
+        doctorName,
+        dateFormatted: `${day}/${month}/${year}`,
+        time: input.timeSlot || null,
+        byArrivalOrder: input.arrivalOrder,
+        policyNotice: bridgePolicyNotice(clinic.tradeName),
+      });
+      const sent = await sendWhatsAppMessage(input.patientPhone, messageText, "appointment.bridge_confirmation", clinicId);
+      await prisma.message.create({
+        data: { conversationId: conversation.id, direction: "OUTBOUND", content: messageText, status: sent.success ? "DELIVERED" : "FAILED" },
+      });
+      await prisma.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: new Date() } });
+    }
   } catch (error) {
     console.error("Falha ao enviar confirmação do agendamento (bridge):", errorSummary(error));
   }
@@ -404,8 +398,7 @@ export async function createBridgeAppointment(
   // Confere se o agendamento sobreviveu no Firebird — na criação isso normalmente é
   // confiável (o bridge só faz INSERT aqui, e os triggers de reserva de horário só
   // disparam em UPDATE, ver risco documentado no index.js do bridge da Urolaser),
-  // mas serve de rede de segurança caso mude. Não bloqueia o fluxo (o paciente já
-  // recebeu a confirmação acima) nem cria conversa do zero só pra isso — só avisa
+  // mas serve de rede de segurança caso mude. Não bloqueia o fluxo nem cria conversa do zero só pra isso — só avisa
   // numa conversa que já exista.
   try {
     const numero = body?.numero;
@@ -423,7 +416,7 @@ export async function createBridgeAppointment(
               conversationId: conversation.id,
               direction: "OUTBOUND",
               type: "INTERNAL_NOTE",
-              content: `⚠️ ATENÇÃO: o paciente ${input.patientName} recebeu confirmação de agendamento (NUMERO ${numero}), mas ele não aparece na agenda do sistema da clínica. Confirme manualmente com a recepção.`,
+              content: `⚠️ ATENÇÃO: o agendamento de ${input.patientName} (NUMERO ${numero}) foi enviado, mas não aparece na agenda do sistema da clínica. Confirme manualmente com a recepção.`,
               status: "SENT",
             },
           });

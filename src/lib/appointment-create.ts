@@ -74,7 +74,7 @@ export async function createCatalogAppointment(data: AppointmentData, affiliateC
 /** Agendamento feito por alguém da clínica `clinicId` (painel ou atendente virtual): ponte
  * (Firebird) ou catálogo, sempre conferindo que o procedimento é DESSA clínica — o id vem do
  * navegador (ou do modelo de IA) e não é confiável. */
-export async function createAppointmentForClinic(clinicId: string, data: AppointmentData) {
+export async function createAppointmentForClinic(clinicId: string, data: AppointmentData, notifyPatient: boolean) {
   if (isBridgeId(data.clinicProcedureId)) {
     if (getBridgeClinicId(data.clinicProcedureId) !== clinicId) {
       throw new NoticeError("Procedimento não encontrado nesta clínica.");
@@ -91,6 +91,7 @@ export async function createAppointmentForClinic(clinicId: string, data: Appoint
       convenioId: data.convenioId,
       patientId: data.patientId,
       notes: data.notes,
+      notifyPatient,
     });
   }
   const procedure = await prisma.clinicProcedure.findUnique({

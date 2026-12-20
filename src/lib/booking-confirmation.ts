@@ -40,6 +40,8 @@ export function buildBookingConfirmation(input: {
   clinicName: string;
   address?: string | null;
   preparation?: string | null;
+  /** Aviso próprio da clínica (retorno, pagamento). */
+  policyNotice?: string;
 }): string {
   const first = /^\+?\d/.test(input.patientName.trim()) ? "" : greetingFirstName(input.patientName);
   const lines = [
@@ -55,6 +57,7 @@ export function buildBookingConfirmation(input: {
   }
   lines.push(`📍 ${input.clinicName}${input.address?.trim() ? ` — ${input.address.trim()}` : ""}`);
   if (input.preparation?.trim()) lines.push("", `📋 Preparo: ${input.preparation.trim()}`);
+  if (input.policyNotice) lines.push("", `📌 *${input.policyNotice}*`);
   lines.push("", "Se precisar remarcar, é só responder por aqui.");
   return lines.join("\n");
 }

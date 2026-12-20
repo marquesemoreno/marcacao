@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { NoticeError, withNotices } from "@/lib/notice";
 import { requireClinicSession } from "@/lib/session";
+import { bridgePolicyNotice } from "@/lib/bridge-confirmation";
 import { buildBookingConfirmation } from "@/lib/booking-confirmation";
 import { createContact, sendMessage } from "@/actions/inbox";
 import { formatToWhatsAppNumber, toggleNinthDigit } from "@/lib/whatsapp";
@@ -43,6 +44,7 @@ async function sendConfirmation(clinicId: string, conversationId: string, data: 
     price: data.price,
     clinicName: c.tradeName,
     address: c.address && c.address !== "Uso interno" ? address : null,
+    policyNotice: bridgePolicyNotice(c.tradeName),
   });
   await sendMessage(conversationId, text);
   return text;

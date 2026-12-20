@@ -53,6 +53,8 @@ export function buildBridgeConfirmationMessage(input: BridgeConfirmationInput): 
 export const UROLASER_RETURN_POLICY_NOTICE =
   "As consultas têm o prazo de no máximo 30 dias para retorno, gentileza entrar em contato antes do prazo para agendar. Caso passe do prazo será cobrado uma nova consulta! Formas de pagamento: Dinheiro, Pix, Cartão de Crédito e Débito.";
 
+export const bridgePolicyNotice = (tradeName: string) => (tradeName.includes("Urolaser") ? UROLASER_RETURN_POLICY_NOTICE : undefined);
+
 export type BridgeConfirmationFollowUpInput = {
   address: string | null;
   neighborhood: string | null;

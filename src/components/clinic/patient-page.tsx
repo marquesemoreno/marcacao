@@ -478,7 +478,7 @@ export function PatientPage({ profile, autoSchedule = false }: { profile: Patien
             if (isBridge && data.sendToPatient !== false) {
               try {
                 const result = await sendBookingConfirmation(p.conversationId, {
-                  patientName: name,
+                  patientName: data.patientName || name,
                   procedure: data.specialty,
                   doctorName: data.doctorName,
                   date: data.date,

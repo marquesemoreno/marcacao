@@ -44,6 +44,11 @@ describe("buildBookingConfirmation", () => {
     expect(buildBookingConfirmation({ ...base, preparation: "Jejum de 8 horas." })).toContain("📋 Preparo: Jejum de 8 horas.");
   });
 
+  it("inclui a política da clínica quando existe", () => {
+    expect(buildBookingConfirmation({ ...base, policyNotice: "Retorno em até 30 dias." })).toContain("📌 *Retorno em até 30 dias.*");
+    expect(buildBookingConfirmation(base)).not.toContain("📌");
+  });
+
   it("nome que é número não entra na saudação", () => {
     expect(buildBookingConfirmation({ ...base, patientName: "5577999311841" })).toContain("✅ Agendamento confirmado!");
   });

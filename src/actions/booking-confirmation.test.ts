@@ -34,6 +34,13 @@ describe("confirmação do agendamento", () => {
     expect(await sendBookingConfirmation("c1", data)).toEqual({ ok: false, error: "Conversa não encontrada" });
     expect(inbox.sendMessage).not.toHaveBeenCalled();
   });
+  it("só a Urolaser leva o aviso de retorno e pagamento", async () => {
+    await sendBookingConfirmation("c1", data);
+    expect(inbox.sendMessage.mock.calls[0][1]).not.toContain("30 dias");
+    db.conversation.findUnique.mockResolvedValue({ clinicId: "clinic-a", clinic: { ...clinic, tradeName: "Urolaser - Clínica de Urologia" } });
+    await sendBookingConfirmation("c1", data);
+    expect(inbox.sendMessage.mock.calls[1][1]).toContain("30 dias para retorno");
+  });
   it("erro inesperado continua exceção", async () => {
     inbox.sendMessage.mockRejectedValue(new Error("banco"));
     await expect(sendBookingConfirmation("c1", data)).rejects.toThrow();

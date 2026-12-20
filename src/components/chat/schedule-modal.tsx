@@ -348,6 +348,7 @@ export const ScheduleModal: React.FC<ScheduleModalProps> = ({
         convenioId: convenioId || undefined,
         patientId: patientId || undefined,
         notes: notes.trim() || undefined,
+        sendToPatient,
       });
       if (!result.ok) return void toast.error(result.error);
       const appointment = result.data;

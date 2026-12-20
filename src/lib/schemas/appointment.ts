@@ -43,6 +43,8 @@ export const createAppointmentSchema = z.object({
   /** Idem — paciente já cadastrado no sistema hospitalar, escolhido via busca por
    * nome, pra reaproveitar o cadastro em vez de criar um novo. */
   patientId: z.string().optional(),
+  /** "Enviar confirmação ao paciente" do painel (ponte). */
+  sendToPatient: z.boolean().optional(),
 });
 
 export type CreateAppointmentInput = z.input<typeof createAppointmentSchema>;

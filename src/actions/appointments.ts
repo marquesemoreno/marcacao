@@ -107,6 +107,7 @@ export async function createClinicAppointment(input: CreateAppointmentInput) {
     const data = parseAppointmentInput(input);
     const clinicId = clinicSession?.clinicId ?? (await clinicIdOfProcedure(data.clinicProcedureId));
     if (!clinicId) throw new NoticeError("Procedimento não encontrado.");
-    return createAppointmentForClinic(clinicId, data);
+    // Na clínica a própria tela manda a confirmação da ponte; a do admin não manda.
+    return createAppointmentForClinic(clinicId, data, !clinicSession && data.sendToPatient !== false);
   });
 }

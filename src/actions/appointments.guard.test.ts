@@ -129,6 +129,20 @@ describe("createClinicAppointment (painel)", () => {
     expect(bridge.createBridgeAppointment).toHaveBeenCalledWith("clinic-a", expect.objectContaining({ clinicProcedureId: "bridge:clinic-a:12", medicoId: "7" }));
   });
 
+  // Desde 07/11 o paciente recebia duas confirmações: a da ponte e a que a tela manda.
+  it("pela clínica, a ponte não confirma ao paciente: quem manda é a tela", async () => {
+    await createClinicAppointment({ ...base, clinicProcedureId: "bridge:clinic-a:12", sendToPatient: true });
+    expect(bridge.createBridgeAppointment).toHaveBeenCalledWith("clinic-a", expect.objectContaining({ notifyPatient: false }));
+  });
+
+  it("pelo admin a ponte confirma, a não ser que a opção esteja desmarcada", async () => {
+    session.getClinicSessionOrNull.mockResolvedValue(null);
+    session.requireAdminSession.mockResolvedValue({ userId: "admin" });
+    await createClinicAppointment({ ...base, clinicProcedureId: "bridge:clinic-b:3" });
+    await createClinicAppointment({ ...base, clinicProcedureId: "bridge:clinic-b:3", sendToPatient: false });
+    expect(bridge.createBridgeAppointment.mock.calls.map((c) => c[1].notifyPatient)).toEqual([true, false]);
+  });
+
   it("recusa id da ponte de outra clínica", async () => {
     expect(await createClinicAppointment({ ...base, clinicProcedureId: "bridge:clinic-b:12" })).toEqual(otherClinic);
     expect(bridge.createBridgeAppointment).not.toHaveBeenCalled();

@@ -1104,6 +1104,7 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
     arrivalOrder?: boolean;
     priceValue?: number | null;
     sendToPatient?: boolean;
+    patientName?: string;
   }) {
     if (!selectedContactId) return;
     // Agendamentos gravados no sistema hospitalar da Santa Clara (via bridge) não têm
@@ -1115,7 +1116,7 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
     if (isBridgeAppointment && scope !== "admin" && data.sendToPatient !== false) {
       try {
         const result = await sendBookingConfirmation(selectedContactId, {
-          patientName: selectedContact?.name ?? "",
+          patientName: data.patientName || selectedContact?.name || "",
           procedure: data.specialty,
           doctorName: data.doctorName,
           date: data.date,
