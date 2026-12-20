@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { useState } from "react";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -21,8 +22,8 @@ export function GlobalWebhookButton() {
       } else {
         toast.warning("Webhook global reaplicado, mas sem token: WHATSAPP_WEBHOOK_SECRET não está configurado.");
       }
-    } catch {
-      toast.error("Erro ao reaplicar o webhook global.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao reaplicar o webhook global."));
     } finally {
       setLoading(false);
     }

@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { decryptToken, encryptToken } from "@/lib/token-crypto";
@@ -36,7 +37,7 @@ export async function saveHospitalIntegrationConfig(clinicId: string, input: { a
   // edição, mantém o que já estava salvo em vez de forçar reenvio dele toda vez.
   const apiToken = input.apiToken.trim() || (existing ? decryptToken(existing.apiToken) : "");
   if (!apiUrl || !apiToken) {
-    throw new Error("Preencha a URL e o token da integração.");
+    throw new NoticeError("Preencha a URL e o token da integração.");
   }
 
   await prisma.hospitalIntegration.upsert({
@@ -73,7 +74,7 @@ export async function toggleSkipWeekendReminders(clinicId: string, skipWeekendRe
 export async function setSecondReminderHours(clinicId: string, hours: number | null) {
   await requireAdminSession();
   if (hours !== null && (!Number.isInteger(hours) || hours < 1 || hours > 6)) {
-    throw new Error("Escolha de 1 a 6 horas antes, ou desligado.");
+    throw new NoticeError("Escolha de 1 a 6 horas antes, ou desligado.");
   }
   await prisma.hospitalIntegration.update({ where: { clinicId }, data: { secondReminderHours: hours } });
   revalidatePath("/admin/clinicas");
@@ -84,7 +85,7 @@ export async function setSecondReminderHours(clinicId: string, hours: number | n
 export async function testHospitalIntegrationConnection(clinicId: string) {
   await requireAdminSession();
   const integration = await prisma.hospitalIntegration.findUnique({ where: { clinicId } });
-  if (!integration) throw new Error("Nenhuma integração cadastrada para esta clínica.");
+  if (!integration) throw new NoticeError("Nenhuma integração cadastrada para esta clínica.");
 
   // Testa direto contra a URL/token salvos, sem depender de `active` — o admin pode
   // querer testar antes de reativar uma integração que estava desligada.

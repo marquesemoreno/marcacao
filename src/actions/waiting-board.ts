@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getClinicRole, requireClinicPermission, requireClinicSession } from "@/lib/session";
@@ -73,7 +74,7 @@ export async function getWaitingBoard() {
 export async function setUnansweredReturnMinutes(minutes: number | null) {
   const { clinicId } = await requireClinicPermission("config");
   if (minutes !== null && !(RETURN_MINUTE_OPTIONS as readonly number[]).includes(minutes)) {
-    throw new Error("Escolha 15, 30, 60 ou 120 minutos, ou desligado.");
+    throw new NoticeError("Escolha 15, 30, 60 ou 120 minutos, ou desligado.");
   }
   await prisma.clinic.update({ where: { id: clinicId }, data: { unansweredReturnMinutes: minutes } });
   revalidatePath("/clinic/esperando");

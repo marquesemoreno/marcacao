@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import type { WhatsappInstanceStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -50,7 +51,7 @@ export async function saveWhatsappInstanceConfig(
   // edição, mantém a que já estava salva em vez de forçar reenvio dela toda vez.
   const apiKey = input.apiKey.trim() || (existing ? decryptToken(existing.apiKey) : "");
   if (!apiUrl || !apiKey || !instanceName) {
-    throw new Error("Preencha URL, API Key e nome da instância.");
+    throw new NoticeError("Preencha URL, API Key e nome da instância.");
   }
 
   const config: EvolutionInstanceConfig = { apiUrl, apiKey, instanceName };
@@ -78,7 +79,7 @@ export async function saveWhatsappInstanceConfig(
 
 async function getInstanceConfigOrThrow(clinicId: string): Promise<EvolutionInstanceConfig> {
   const instance = await prisma.whatsappInstance.findUnique({ where: { clinicId } });
-  if (!instance) throw new Error("Nenhuma instância cadastrada para esta clínica.");
+  if (!instance) throw new NoticeError("Nenhuma instância cadastrada para esta clínica.");
   return { apiUrl: instance.apiUrl, apiKey: decryptToken(instance.apiKey), instanceName: instance.instanceName };
 }
 

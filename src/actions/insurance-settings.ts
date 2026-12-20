@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { prisma } from "@/lib/prisma";
 import { requireClinicManager, requireClinicSession } from "@/lib/session";
 import { parseInsuranceList } from "@/lib/insurance-reply";
@@ -21,7 +22,7 @@ export async function getInsuranceSettings(): Promise<InsuranceSettingsView> {
 export async function setInsuranceSettings(input: { enabled: boolean; acceptedText: string; note: string }): Promise<InsuranceSettingsView> {
   const { clinicId } = await requireClinicManager();
   const accepted = parseInsuranceList(input.acceptedText);
-  if (input.enabled && accepted.length === 0) throw new Error("Cadastre pelo menos um convênio antes de ligar.");
+  if (input.enabled && accepted.length === 0) throw new NoticeError("Cadastre pelo menos um convênio antes de ligar.");
   const data = { enabled: input.enabled, accepted, note: input.note.trim().slice(0, NOTE_MAX) || null };
   await prisma.clinicInsuranceSettings.upsert({ where: { clinicId }, create: { clinicId, ...data }, update: data });
   return getInsuranceSettings();

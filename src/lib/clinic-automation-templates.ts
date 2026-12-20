@@ -4,6 +4,7 @@
  *
  * Regra dos textos: a tela de bloqueio do celular é pública. Nenhum texto que vai para o
  * paciente nomeia doença, exame, procedimento ou especialidade (ver findClinicalTerm). */
+import { NoticeError } from "@/lib/notice";
 import type { ExtraStepInput, TagAutomationInput } from "./tag-automations";
 
 export type AutomationTemplateKey = "PAROU_ANTES_DE_MARCAR" | "PEDIDO_NAO_MARCADO" | "ORCAMENTO_EM_DECISAO" | "FALTOU";
@@ -139,7 +140,7 @@ export function isAutomationTemplateKey(key: unknown): key is AutomationTemplate
  * As mensagens ficam sem modelo da Meta: a gestão escolhe antes de ligar. */
 export function templateInput(key: AutomationTemplateKey): TagAutomationInput {
   const t = byKey(key);
-  if (!t) throw new Error("Modelo de automação desconhecido.");
+  if (!t) throw new NoticeError("Modelo de automação desconhecido.");
   const [first, ...rest] = t.steps.map((s) => ({ delayHours: s.delayHours, action: s.action, reminderText: s.reminderText, cloudTemplateName: null, cloudTemplateParams: [] as string[] }));
   return {
     name: t.title,

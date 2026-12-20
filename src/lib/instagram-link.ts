@@ -1,3 +1,4 @@
+import { NoticeError } from "@/lib/notice";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { decryptToken, encryptToken } from "@/lib/token-crypto";
@@ -79,7 +80,7 @@ export async function linkInstagramAccount(clinicId: string, accessToken: string
 
   const igUserId = String(me.user_id);
   const other = await prisma.instagramAccount.findUnique({ where: { igUserId } });
-  if (other && other.clinicId !== clinicId) throw new Error("Essa conta do Instagram já está vinculada a outra clínica.");
+  if (other && other.clinicId !== clinicId) throw new NoticeError("Essa conta do Instagram já está vinculada a outra clínica.");
 
   const existing = await prisma.instagramAccount.findUnique({ where: { clinicId } });
   const sameToken = existing ? decryptToken(existing.accessToken) === accessToken : false;

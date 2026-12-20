@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClinicManager, requireClinicSession } from "@/lib/session";
@@ -44,7 +45,7 @@ export async function addWaitlistEntry(input: {
 }) {
   const { clinicId } = await requireClinicSession();
   const parsed = normalizeWaitlistInput(input);
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) throw new NoticeError(parsed.error);
   await prisma.waitlistEntry.create({ data: { clinicId, ...parsed.value } });
   revalidatePath("/clinic/agenda");
   return listWaitlist();
@@ -56,12 +57,12 @@ const NEXT_STATUSES = ["WAITING", "OFFERED", "BOOKED", "CANCELLED"] as const;
  * para a fila (ex.: o paciente recusou a vaga). */
 export async function setWaitlistEntryStatus(id: string, status: (typeof NEXT_STATUSES)[number]) {
   const { clinicId } = await requireClinicSession();
-  if (!NEXT_STATUSES.includes(status)) throw new Error("Status inválido.");
+  if (!NEXT_STATUSES.includes(status)) throw new NoticeError("Status inválido.");
   const { count } = await prisma.waitlistEntry.updateMany({
     where: { id, clinicId },
     data: { status, offeredAt: status === "OFFERED" ? new Date() : status === "WAITING" ? null : undefined },
   });
-  if (count === 0) throw new Error("Paciente não encontrado na lista.");
+  if (count === 0) throw new NoticeError("Paciente não encontrado na lista.");
   revalidatePath("/clinic/agenda");
   return listWaitlist();
 }

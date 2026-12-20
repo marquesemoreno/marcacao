@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { prisma } from "@/lib/prisma";
 import { requireClinicPermission } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-server";
@@ -28,11 +29,11 @@ export async function createClinicalIndications(input: {
 }): Promise<{ count: number }> {
   const { clinicId, userId } = await requireClinicPermission("ficha.ver");
   const parsed = parseIndicationInput(input);
-  if (input.source !== "BRIDGE" && input.source !== "LOCAL") throw new Error("Origem inválida.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new Error("Data inválida.");
+  if (input.source !== "BRIDGE" && input.source !== "LOCAL") throw new NoticeError("Origem inválida.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new NoticeError("Data inválida.");
   if (input.source === "LOCAL") {
     const appt = await prisma.appointment.findFirst({ where: { id: input.externalId, clinicProcedure: { clinicId } }, select: { id: true } });
-    if (!appt) throw new Error("Agendamento não encontrado.");
+    if (!appt) throw new NoticeError("Agendamento não encontrado.");
   }
   const sourceKey = `${input.source}:${input.externalId}`.slice(0, 120);
   const base = {

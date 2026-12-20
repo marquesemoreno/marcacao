@@ -54,8 +54,8 @@ export function StageMessagePrompt({
       await sendMessage(target.conversationId, text.trim());
       toast.success(`Mensagem enviada para ${target.patientName}.`);
       onClose();
-    } catch {
-      toast.error("Não foi possível enviar. Tente pelo Chat.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível enviar. Tente pelo Chat."));
     } finally {
       setSending(false);
     }

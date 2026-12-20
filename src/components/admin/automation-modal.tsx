@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { useState } from "react";
 import { Plus, Pencil, MessageSquareText } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -36,8 +37,8 @@ export function AutomationModal({ automation, clinics, onSaved }: AutomationModa
       toast.success(automation ? "Automação atualizada com sucesso!" : "Automação criada com sucesso!");
       onSaved?.(saved);
       setOpen(false);
-    } catch {
-      toast.error("Erro ao salvar. Confira se essa palavra-chave já não está em uso.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao salvar. Confira se essa palavra-chave já não está em uso."));
     } finally {
       setIsSubmitting(false);
     }

@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { normalizeBroadcastVariants, previewBroadcastVariants, countSentByVariant } from "@/lib/broadcast-variants";
 
 import { NO_CONSENT_MESSAGE } from "@/lib/marketing-consent";
@@ -198,7 +199,7 @@ export async function setClinicReminderPause(days: number | null): Promise<{ pau
   const { clinicId } = await requireClinicManager();
   const pausedUntil = days === null ? null : reminderPauseUntil(days);
   const updated = await prisma.hospitalIntegration.updateMany({ where: { clinicId, active: true }, data: { remindersPausedUntil: pausedUntil } });
-  if (updated.count === 0) throw new Error("Esta clínica não tem lembretes automáticos");
+  if (updated.count === 0) throw new NoticeError("Esta clínica não tem lembretes automáticos");
   revalidatePath("/clinic/disparos");
   return { pausedUntil: pausedUntil?.toISOString() ?? null };
 }
@@ -352,7 +353,7 @@ export async function deleteClinicDraftCampaign(campaignId: string) {
   const { clinicId } = await requireClinicPermission("disparos");
   await assertClinicOwnsCampaign(campaignId, clinicId);
   const c = await prisma.broadcastCampaign.findUnique({ where: { id: campaignId }, select: { status: true } });
-  if (c?.status !== "DRAFT") throw new Error("Só dá para excluir campanha que ainda não começou.");
+  if (c?.status !== "DRAFT") throw new NoticeError("Só dá para excluir campanha que ainda não começou.");
   await prisma.$transaction([
     prisma.broadcastRecipient.deleteMany({ where: { campaignId } }),
     prisma.broadcastCampaign.delete({ where: { id: campaignId } }),
@@ -370,7 +371,7 @@ export async function getClinicCampaignForDuplicate(campaignId: string) {
     where: { id: campaignId },
     select: { name: true, messageTemplate: true, messageVariants: true, cloudTemplateName: true, cloudTemplateParams: true, cloudTemplateVariants: true, recipients: { select: { phone: true, variables: true } } },
   });
-  if (!c) throw new Error("Campanha não encontrada");
+  if (!c) throw new NoticeError("Campanha não encontrada");
   return {
     name: `${c.name} (cópia)`,
     template: c.messageTemplate,
@@ -398,7 +399,7 @@ export async function setClinicCampaignAiFollowUp(campaignId: string, aiFollowUp
   const { clinicId } = await requireClinicManager();
   await assertClinicOwnsCampaign(campaignId, clinicId);
   const campaign = await prisma.broadcastCampaign.findUnique({ where: { id: campaignId }, select: { channel: true } });
-  if (campaign?.channel !== "WHATSAPP") throw new Error("A Lara só responde campanhas de WhatsApp.");
+  if (campaign?.channel !== "WHATSAPP") throw new NoticeError("A Lara só responde campanhas de WhatsApp.");
   await prisma.broadcastCampaign.update({ where: { id: campaignId }, data: { aiFollowUp } });
   revalidatePath("/clinic/disparos");
   return { success: true as const };
@@ -422,18 +423,18 @@ export async function createClinicBroadcastCampaign(
   if (cloud.active) {
     // Fora da janela de 24 h a Meta só aceita modelo aprovado.
     const tpl = cloud.templates.find((t) => t.name === cloudTemplate?.name);
-    if (!tpl) throw new Error("Escolha um modelo aprovado pela Meta — na API oficial não dá para disparar texto livre.");
+    if (!tpl) throw new NoticeError("Escolha um modelo aprovado pela Meta — na API oficial não dá para disparar texto livre.");
     const params = (cloudTemplate?.params ?? []).slice(0, tpl.variableCount).map((p) => p.trim());
     const problem = checkTemplateParamSources(tpl.variableCount, params, Object.keys(recipients[0]?.variables ?? {}));
-    if (problem) throw new Error(problem);
+    if (problem) throw new NoticeError(problem);
     const extraNames = [...new Set((cloudTemplate?.extraNames ?? []).map((n) => n.trim()).filter(Boolean))];
     const extras = extraNames.map((n) => {
       const t = cloud.templates.find((x) => x.name === n);
-      if (!t) throw new Error(`O modelo “${n}” não está aprovado — escolha outro.`);
+      if (!t) throw new NoticeError(`O modelo “${n}” não está aprovado — escolha outro.`);
       return t;
     });
     const variantProblem = checkCloudTemplateVariants(tpl, extras);
-    if (variantProblem) throw new Error(variantProblem);
+    if (variantProblem) throw new NoticeError(variantProblem);
     templateData = {
       cloudTemplateName: tpl.name,
       cloudTemplateLanguage: tpl.language,
@@ -449,19 +450,19 @@ export async function createClinicBroadcastCampaign(
     const headerFile = imageFormData?.get("attachment") ?? imageFormData?.get("image");
     const headerMime = headerFile instanceof File && headerFile.size > 0 ? headerFile.type : null;
     const headerProblem = checkTemplateHeaderImage(Boolean(tpl.headerImage), headerMime);
-    if (headerProblem) throw new Error(headerProblem);
+    if (headerProblem) throw new NoticeError(headerProblem);
     if (!tpl.headerImage) imageFormData = undefined;
   }
 
   const trimmedName = name.trim();
   const trimmedTemplate = messageTemplate.trim();
   if (!trimmedName || !trimmedTemplate) {
-    throw new Error("Preencha o nome da campanha e o texto da mensagem.");
+    throw new NoticeError("Preencha o nome da campanha e o texto da mensagem.");
   }
   const checked = normalizeBroadcastVariants(trimmedTemplate, extraVariants);
-  if (!checked.ok) throw new Error(checked.error);
+  if (!checked.ok) throw new NoticeError(checked.error);
   if (recipients.length === 0) {
-    throw new Error("A lista de destinatários está vazia — confira o CSV.");
+    throw new NoticeError("A lista de destinatários está vazia — confira o CSV.");
   }
 
   // Anexo opcional: imagem ou documento (PDF, Word, Excel). A chave "image" é a antiga e
@@ -471,11 +472,11 @@ export async function createClinicBroadcastCampaign(
   let attachment: { mimeType: string; fileName: string } | null = null;
   if (attachmentFile instanceof File && attachmentFile.size > 0) {
     const checked = checkBroadcastAttachment({ name: attachmentFile.name, type: attachmentFile.type, size: attachmentFile.size });
-    if (!checked.ok) throw new Error(checked.error);
+    if (!checked.ok) throw new NoticeError(checked.error);
     attachmentBuffer = Buffer.from(await attachmentFile.arrayBuffer());
     // Conteúdo confere com o tipo? Antes de criar a campanha (senão sobra rascunho sem anexo).
     const content = checkFileContent(checked.mimeType, attachmentBuffer);
-    if (!content.ok) throw new Error(content.error);
+    if (!content.ok) throw new NoticeError(content.error);
     attachment = { mimeType: checked.mimeType, fileName: checked.fileName };
   }
 
@@ -516,7 +517,7 @@ export async function createClinicBroadcastCampaign(
   if (attachmentBuffer && attachment) {
     const uploaded = await uploadWhatsAppMedia(campaign.id, attachmentBuffer, attachment.mimeType, { strict: true });
     if (!uploaded) {
-      throw new Error("Campanha criada, mas não foi possível subir o anexo. Duplique a campanha, anexe o arquivo de novo e exclua o rascunho antigo.");
+      throw new NoticeError("Campanha criada, mas não foi possível subir o anexo. Duplique a campanha, anexe o arquivo de novo e exclua o rascunho antigo.");
     }
     await prisma.broadcastCampaign.update({
       where: { id: campaign.id },
@@ -533,7 +534,7 @@ export async function createClinicBroadcastCampaign(
 async function assertClinicOwnsCampaign(campaignId: string, clinicId: string) {
   const campaign = await prisma.broadcastCampaign.findUnique({ where: { id: campaignId }, select: { clinicId: true } });
   if (!campaign || campaign.clinicId !== clinicId) {
-    throw new Error("Campanha não encontrada");
+    throw new NoticeError("Campanha não encontrada");
   }
 }
 
@@ -658,12 +659,12 @@ export async function getClinicNumberHealth(campaignPending?: number) {
 export async function createRescheduleBroadcast(doctorName: string, date: Date, messageTemplate: string) {
   const { clinicId, userId } = await requireClinicPermission("disparos");
   // Demo: o aviso nasceria já enviando para números fictícios (falhas na lista) — não cria.
-  if (await isDemoClinic(clinicId)) throw new Error("Clínica de demonstração: o aviso de remarcação não é enviado.");
+  if (await isDemoClinic(clinicId)) throw new NoticeError("Clínica de demonstração: o aviso de remarcação não é enviado.");
 
   // Sai sem aceite de marketing: o texto tem que ser mesmo um aviso de remarcação.
   const trimmedTemplate = messageTemplate.trim();
   const problem = rescheduleTextProblem(trimmedTemplate);
-  if (problem) throw new Error(problem);
+  if (problem) throw new NoticeError(problem);
 
   const appointments = await prisma.appointment.findMany({
     where: {
@@ -676,7 +677,7 @@ export async function createRescheduleBroadcast(doctorName: string, date: Date, 
     orderBy: { timeSlot: "asc" },
   });
   if (appointments.length === 0) {
-    throw new Error("Nenhum paciente agendado com esse médico nessa data.");
+    throw new NoticeError("Nenhum paciente agendado com esse médico nessa data.");
   }
   const dataIso = date.toISOString().slice(0, 10);
 
@@ -735,7 +736,7 @@ export async function createRescheduleBroadcast(doctorName: string, date: Date, 
 export async function setRecipientCalled(recipientId: string, called: boolean) {
   const { clinicId } = await requireClinicSession();
   const r = await prisma.broadcastRecipient.findUnique({ where: { id: recipientId }, select: { campaign: { select: { clinicId: true } } } });
-  if (!r || r.campaign.clinicId !== clinicId) throw new Error("Paciente não encontrado.");
+  if (!r || r.campaign.clinicId !== clinicId) throw new NoticeError("Paciente não encontrado.");
   await prisma.broadcastRecipient.update({ where: { id: recipientId }, data: { calledAt: called ? new Date() : null } });
   revalidatePath("/clinic/disparos");
   return { success: true as const };
@@ -764,7 +765,7 @@ export async function previewBridgeAudience(filters: BridgeAudienceFilters) {
         maxMonths: Math.min(Math.max(Math.round(filters.retorno.maxMonths) || 12, 1), 120),
       }
     : null;
-  if (retorno && retorno.maxMonths <= retorno.minMonths) throw new Error("A faixa de meses está invertida.");
+  if (retorno && retorno.maxMonths <= retorno.minMonths) throw new NoticeError("A faixa de meses está invertida.");
   // No retorno o bridge precisa trazer todo mundo com marcação desde o fim da faixa.
   const months = retorno ? retorno.maxMonths : Math.min(Math.max(Math.round(filters.months) || 12, 1), 60);
   const since = new Date();
@@ -775,10 +776,10 @@ export async function previewBridgeAudience(filters: BridgeAudienceFilters) {
     desde: since.toISOString().slice(0, 10),
   });
   if (filters.doctorId && patients.length > 0 && !patients.some((p) => "medicoUltima" in p)) {
-    throw new Error("O sistema desta clínica está com o bridge antigo — atualize o index.js e reinicie o pm2 para filtrar por médico.");
+    throw new NoticeError("Para filtrar por médico, a integração com o sistema da clínica precisa ser atualizada. Fale com o suporte.");
   }
   if (retorno && patients.length > 0 && !patients.some((p) => "ultimaPassada" in p)) {
-    throw new Error("O sistema desta clínica está com o bridge antigo — atualize o index.js e reinicie o pm2 para usar o público Retorno.");
+    throw new NoticeError("Para usar o público Retorno, a integração com o sistema da clínica precisa ser atualizada. Fale com o suporte.");
   }
   const optedOutPhones = new Set(
     (await prisma.contact.findMany({ where: { optedOutOfBroadcastsAt: { not: null }, phone: { not: null } }, select: { phone: true } }))
@@ -831,8 +832,8 @@ export async function getCampaignExclusions() {
 export async function setCampaignExclusions(raw: string) {
   const { clinicId } = await requireClinicPermission("disparos");
   const ids = [...new Set(raw.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean).map(Number))];
-  if (ids.some((n) => !Number.isInteger(n) || n <= 0)) throw new Error("Use só os códigos numéricos dos pacientes.");
-  if (ids.length > 5000) throw new Error("Lista grande demais.");
+  if (ids.some((n) => !Number.isInteger(n) || n <= 0)) throw new NoticeError("Use só os códigos numéricos dos pacientes.");
+  if (ids.length > 5000) throw new NoticeError("Lista grande demais.");
   await prisma.clinic.update({ where: { id: clinicId }, data: { campaignExcludedPatientIds: ids.sort((a, b) => a - b) } });
   return ids.length;
 }

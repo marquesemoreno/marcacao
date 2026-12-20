@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClinicManager } from "@/lib/session";
@@ -73,19 +74,19 @@ export async function saveClinicRoom(input: {
 }) {
   const { clinicId } = await requireClinicManager();
   const name = input.name.trim().slice(0, 40);
-  if (!name) throw new Error("Dê um nome para a sala.");
+  if (!name) throw new NoticeError("Dê um nome para a sala.");
   const hours = parseRoomHours(input.hours);
   if (input.hours.some((h) => !HHMM.test(h.start) || !HHMM.test(h.end) || h.end <= h.start)) {
-    throw new Error("Confira os horários: use HH:MM e o fim depois do início.");
+    throw new NoticeError("Confira os horários: use HH:MM e o fim depois do início.");
   }
   const slotMinutes = Math.round(input.slotMinutes);
-  if (!Number.isFinite(slotMinutes) || slotMinutes < 5 || slotMinutes > 240) throw new Error("Duração padrão entre 5 e 240 minutos.");
+  if (!Number.isFinite(slotMinutes) || slotMinutes < 5 || slotMinutes > 240) throw new NoticeError("Duração padrão entre 5 e 240 minutos.");
   const procedureKeywords =
     input.kind === "PROCEDIMENTO" ? [...new Set(input.procedureKeywords.map((k) => k.trim()).filter(Boolean))].slice(0, 30) : [];
   const data = { name, kind: input.kind === "PROCEDIMENTO" ? "PROCEDIMENTO" : "CONSULTORIO", hours, procedureKeywords, slotMinutes };
   if (input.id) {
     const own = await prisma.clinicRoom.findFirst({ where: { id: input.id, clinicId }, select: { name: true } });
-    if (!own) throw new Error("Sala não encontrada.");
+    if (!own) throw new NoticeError("Sala não encontrada.");
     await prisma.clinicRoom.update({ where: { id: input.id }, data });
     // Renomeou: os médicos ligados à sala acompanham (DoctorRoom guarda o nome).
     if (own.name !== name) await prisma.doctorRoom.updateMany({ where: { clinicId, room: own.name }, data: { room: name } });
@@ -107,7 +108,7 @@ export async function deleteClinicRoom(id: string) {
 export async function setDoctorRoomForOccupancy(doctor: string, room: string) {
   const { clinicId } = await requireClinicManager();
   const name = doctor.trim();
-  if (!name) throw new Error("Escolha o médico.");
+  if (!name) throw new NoticeError("Escolha o médico.");
   const key = doctorKey(name);
   if (!room.trim()) {
     await prisma.doctorRoom.deleteMany({ where: { clinicId, doctorKey: key } });

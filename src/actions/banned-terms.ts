@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { prisma } from "@/lib/prisma";
 import { requireClinicManager, requireClinicSession } from "@/lib/session";
 import { parseBannedTerms } from "@/lib/banned-terms";
@@ -18,7 +19,7 @@ export async function getBannedTermsSetting() {
 export async function setBannedTerms(raw: string) {
   const { clinicId } = await requireClinicManager();
   const text = String(raw ?? "");
-  if (text.length > 2000) throw new Error("Lista grande demais: até 30 termos de até 40 letras.");
+  if (text.length > 2000) throw new NoticeError("Lista grande demais: até 30 termos de até 40 letras.");
   const bannedTerms = parseBannedTerms(text);
   // Cria a config desligada se a clínica ainda não tem atendente: a lista vale também
   // para o Assistente de Marketing.

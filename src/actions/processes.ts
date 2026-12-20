@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { aiChat, isAiConfigured } from "@/lib/ai-gateway";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -42,7 +43,7 @@ export async function listProcesses() {
 
 async function ownProcess(clinicId: string, id: string) {
   const p = await prisma.clinicProcess.findUnique({ where: { id } });
-  if (!p || p.clinicId !== clinicId) throw new Error("Processo não encontrado");
+  if (!p || p.clinicId !== clinicId) throw new NoticeError("Processo não encontrado");
   return p;
 }
 
@@ -52,7 +53,7 @@ export async function saveProcess(id: string, input: { title: string; body: stri
   const p = await ownProcess(clinicId, id);
   const title = input.title.trim().slice(0, 120);
   const body = input.body.trim().slice(0, PROCESS_BODY_MAX);
-  if (title.length < 3 || body.length < 20) throw new Error("Título ou texto curto demais.");
+  if (title.length < 3 || body.length < 20) throw new NoticeError("Título ou texto curto demais.");
   const published = p.status === "PUBLISHED";
   await prisma.clinicProcess.update({
     where: { id },
@@ -82,7 +83,7 @@ export async function askProcess(id: string, question: string): Promise<{ answer
   const { clinicId, userId } = await requireClinicSession();
   const p = await ownProcess(clinicId, id);
   const q = question.trim().slice(0, 500);
-  if (q.length < 5) throw new Error("Escreva a dúvida.");
+  if (q.length < 5) throw new NoticeError("Escreva a dúvida.");
   let result: ReturnType<typeof interpretProcessAnswer> = { answered: false };
   if (isAiConfigured()) {
     try {
@@ -121,7 +122,7 @@ export async function sendProcessFeedback(id: string, input: { kind: string; tex
   const { clinicId, userId } = await requireClinicSession();
   await ownProcess(clinicId, id);
   const parsed = parseFeedback(input);
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) throw new NoticeError(parsed.error);
   await prisma.processFeedback.create({
     data: { clinicId, processId: id, userId: parsed.anonymous ? null : userId, kind: parsed.kind, text: parsed.text },
   });
@@ -158,8 +159,8 @@ export async function listProcessFeedback() {
 export async function updateProcessFeedback(id: string, input: { status: string; managerReply?: string }) {
   const { clinicId } = await requireClinicManager();
   const f = await prisma.processFeedback.findUnique({ where: { id }, select: { clinicId: true } });
-  if (!f || f.clinicId !== clinicId) throw new Error("Mensagem não encontrada");
-  if (!(FEEDBACK_STATUSES as readonly string[]).includes(input.status)) throw new Error("Status inválido");
+  if (!f || f.clinicId !== clinicId) throw new NoticeError("Mensagem não encontrada");
+  if (!(FEEDBACK_STATUSES as readonly string[]).includes(input.status)) throw new NoticeError("Status inválido");
   await prisma.processFeedback.update({
     where: { id },
     data: {

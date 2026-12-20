@@ -538,7 +538,7 @@ export async function getConversation(conversationId: string) {
   });
 
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
   await recordPatientAccess({ clinicId, userId, conversationId, action: "ABRIU_CONVERSA" });
 
@@ -553,7 +553,7 @@ export async function markConversationRead(conversationId: string) {
     select: { clinicId: true },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
 
   await prisma.message.updateMany({
@@ -573,7 +573,7 @@ export async function markConversationUnread(conversationId: string) {
     select: { clinicId: true },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
 
   const lastInbound = await prisma.message.findFirst({
@@ -666,7 +666,7 @@ export async function sendMessage(
     include: { contact: CONTACT_WITH_PROFILES },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
 
   if (isInternalNote) {
@@ -740,12 +740,12 @@ export async function sendMediaMessage(conversationId: string, formData: FormDat
   const { clinicId, userId } = await requireClinicSession();
 
   const file = formData.get("file");
-  if (!(file instanceof File)) throw new Error("Nenhum arquivo enviado");
+  if (!(file instanceof File)) throw new NoticeError("Nenhum arquivo enviado");
   if (!ALLOWED_MEDIA_MIME_TYPES.includes(file.type)) {
-    throw new Error("Tipo de arquivo não suportado. Envie uma imagem ou um PDF.");
+    throw new NoticeError("Tipo de arquivo não suportado. Envie uma imagem ou um PDF.");
   }
   if (file.size > MAX_MEDIA_SIZE_BYTES) {
-    throw new Error("Arquivo muito grande. O limite é 15 MB.");
+    throw new NoticeError("Arquivo muito grande. O limite é 15 MB.");
   }
   // Legenda da foto (editor do Chat). Só imagem/documento — o WhatsApp limita a 1024 caracteres.
   const rawCaption = formData.get("caption");
@@ -756,14 +756,14 @@ export async function sendMediaMessage(conversationId: string, formData: FormDat
     include: { contact: CONTACT_WITH_PROFILES },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
   const waPhone = requireWhatsAppPhone(conversation);
 
   const buffer = Buffer.from(await file.arrayBuffer());
   const uploaded = await uploadWhatsAppMedia(conversationId, buffer, file.type, { strict: true });
   if (!uploaded) {
-    throw new Error("Não foi possível processar o arquivo. Tente novamente.");
+    throw new NoticeError("Não foi possível processar o arquivo. Tente novamente.");
   }
 
   const message = await prisma.message.create({
@@ -813,12 +813,12 @@ export async function sendAudioMessage(conversationId: string, formData: FormDat
   const { clinicId, userId } = await requireClinicSession();
 
   const file = formData.get("file");
-  if (!(file instanceof File)) throw new Error("Nenhum áudio enviado");
+  if (!(file instanceof File)) throw new NoticeError("Nenhum áudio enviado");
   if (!file.type.startsWith("audio/")) {
-    throw new Error("Arquivo inválido. Envie um áudio.");
+    throw new NoticeError("Arquivo inválido. Envie um áudio.");
   }
   if (file.size > MAX_MEDIA_SIZE_BYTES) {
-    throw new Error("Áudio muito grande. O limite é 15 MB.");
+    throw new NoticeError("Áudio muito grande. O limite é 15 MB.");
   }
   const durationSeconds = Number(formData.get("duration")) || 0;
 
@@ -827,14 +827,14 @@ export async function sendAudioMessage(conversationId: string, formData: FormDat
     include: { contact: CONTACT_WITH_PROFILES },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
   const waPhone = requireWhatsAppPhone(conversation);
 
   const buffer = Buffer.from(await file.arrayBuffer());
   const uploaded = await uploadWhatsAppMedia(conversationId, buffer, file.type, { strict: true });
   if (!uploaded) {
-    throw new Error("Não foi possível processar o áudio. Tente novamente.");
+    throw new NoticeError("Não foi possível processar o áudio. Tente novamente.");
   }
 
   const message = await prisma.message.create({
@@ -888,14 +888,14 @@ export async function shareContact(conversationId: string, target?: { name: stri
     include: { contact: CONTACT_WITH_PROFILES, clinic: true },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
   const waPhone = requireWhatsAppPhone(conversation);
 
   const contactName = target?.name ?? conversation.clinic.tradeName;
   const contactPhone = target?.phone ?? (conversation.clinic.phone ?? conversation.clinic.whatsapp);
   if (!contactPhone) {
-    throw new Error(target ? "Contato sem telefone cadastrado." : "Clínica sem telefone cadastrado.");
+    throw new NoticeError(target ? "Contato sem telefone cadastrado." : "Clínica sem telefone cadastrado.");
   }
 
   const message = await prisma.message.create({
@@ -947,11 +947,11 @@ export async function toggleReaction(messageId: string, emoji: string) {
     include: { conversation: { include: { contact: CONTACT_WITH_PROFILES } } },
   });
   if (!message || message.conversation.clinicId !== clinicId) {
-    throw new Error("Mensagem não encontrada");
+    throw new NoticeError("Mensagem não encontrada");
   }
   const waPhone = requireWhatsAppPhone(message.conversation);
   if (!message.whatsappKeyId) {
-    throw new Error("Essa mensagem nunca chegou a sincronizar com o WhatsApp.");
+    throw new NoticeError("Essa mensagem nunca chegou a sincronizar com o WhatsApp.");
   }
 
   const isRemoving = message.agentReaction === emoji;
@@ -963,7 +963,7 @@ export async function toggleReaction(messageId: string, emoji: string) {
 
   const result = await sendWhatsAppReaction(target, isRemoving ? "" : emoji, "chat.outbound.reaction", clinicId);
   if (!result.success && !result.skipped) {
-    throw new Error("Não foi possível enviar a reação.");
+    throw new NoticeError("Não foi possível enviar a reação.");
   }
 
   const updated = await prisma.message.update({
@@ -987,7 +987,7 @@ export async function toggleStarred(messageId: string) {
     include: { conversation: true },
   });
   if (!message || message.conversation.clinicId !== clinicId) {
-    throw new Error("Mensagem não encontrada");
+    throw new NoticeError("Mensagem não encontrada");
   }
 
   const updated = await prisma.message.update({
@@ -1010,13 +1010,13 @@ export async function forwardMessage(messageId: string, targetConversationId: st
 
   const source = await prisma.message.findUnique({ where: { id: messageId } });
   if (!source) {
-    throw new Error("Mensagem não encontrada");
+    throw new NoticeError("Mensagem não encontrada");
   }
   await assertClinicOwnsConversation(source.conversationId, clinicId);
   await assertClinicOwnsConversation(targetConversationId, clinicId);
 
   if (source.type === "INTERNAL_NOTE") {
-    throw new Error("Nota interna não pode ser encaminhada.");
+    throw new NoticeError("Nota interna não pode ser encaminhada.");
   }
 
   if (source.type === "TEXT") {
@@ -1030,11 +1030,11 @@ export async function forwardMessage(messageId: string, targetConversationId: st
 
   // ATTACHMENT / AUDIO — baixa o arquivo original do Storage e reenvia como mensagem nova.
   if (!source.mediaPath || !source.mimeType) {
-    throw new Error("Arquivo original não encontrado para encaminhar.");
+    throw new NoticeError("Arquivo original não encontrado para encaminhar.");
   }
   const buffer = await downloadWhatsAppMedia(source.mediaPath);
   if (!buffer) {
-    throw new Error("Não foi possível baixar o arquivo original.");
+    throw new NoticeError("Não foi possível baixar o arquivo original.");
   }
   const fileName = source.attachmentName || `arquivo.${source.mimeType.split("/")[1] || "bin"}`;
   const file = new File([new Uint8Array(buffer)], fileName, { type: source.mimeType });
@@ -1632,7 +1632,7 @@ export async function transferConversation(
 export async function assignConversationToMe(conversationId: string) {
   const result = await claimConversation(conversationId);
   if (!result.success) {
-    throw new Error(result.message);
+    throw new NoticeError(result.message);
   }
 }
 
@@ -1679,7 +1679,7 @@ export async function resolveConversation(
     select: { clinicId: true, status: true, clinic: { select: { closingMessageEnabled: true, closingMessageText: true } } },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
 
   // Idempotência: um duplo clique no botão "Finalizar Atendimento" (resposta lenta
@@ -1764,7 +1764,7 @@ export async function reopenConversation(conversationId: string) {
     select: { clinicId: true },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
 
   await prisma.conversation.update({
@@ -1783,7 +1783,7 @@ export async function updateConversationTags(conversationId: string, tags: strin
     select: { clinicId: true },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
 
   await prisma.conversation.update({
@@ -1895,7 +1895,7 @@ export async function refreshContactPhoto(conversationId: string) {
     select: { clinicId: true, contact: { select: { id: true, phone: true, photoUrl: true, photoUpdatedAt: true } } },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
   const { contact } = conversation;
   // Contato de Instagram não tem telefone — a foto vem do perfil do Instagram
@@ -1977,7 +1977,7 @@ export async function createCannedResponse(shortcut: string, content: string) {
   const normalizedShortcut = shortcut.trim().startsWith("/") ? shortcut.trim() : `/${shortcut.trim()}`;
   const trimmedContent = content.trim();
   if (normalizedShortcut === "/" || !trimmedContent) {
-    throw new Error("Preencha o atalho e o texto da resposta.");
+    throw new NoticeError("Preencha o atalho e o texto da resposta.");
   }
 
   try {
@@ -1986,7 +1986,7 @@ export async function createCannedResponse(shortcut: string, content: string) {
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      throw new Error(`Já existe uma resposta rápida com o atalho "${normalizedShortcut}".`);
+      throw new NoticeError(`Já existe uma resposta rápida com o atalho "${normalizedShortcut}".`);
     }
     throw error;
   }
@@ -1997,7 +1997,7 @@ export async function createCannedResponse(shortcut: string, content: string) {
 async function assertOwnCannedResponse(id: string, clinicId: string) {
   const existing = await prisma.cannedResponse.findUnique({ where: { id }, select: { clinicId: true } });
   if (!existing || existing.clinicId !== clinicId) {
-    throw new Error("Resposta rápida não encontrada.");
+    throw new NoticeError("Resposta rápida não encontrada.");
   }
 }
 
@@ -2008,7 +2008,7 @@ export async function updateCannedResponse(id: string, shortcut: string, content
   const normalizedShortcut = shortcut.trim().startsWith("/") ? shortcut.trim() : `/${shortcut.trim()}`;
   const trimmedContent = content.trim();
   if (normalizedShortcut === "/" || !trimmedContent) {
-    throw new Error("Preencha o atalho e o texto da resposta.");
+    throw new NoticeError("Preencha o atalho e o texto da resposta.");
   }
 
   try {
@@ -2018,7 +2018,7 @@ export async function updateCannedResponse(id: string, shortcut: string, content
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      throw new Error(`Já existe uma resposta rápida com o atalho "${normalizedShortcut}".`);
+      throw new NoticeError(`Já existe uma resposta rápida com o atalho "${normalizedShortcut}".`);
     }
     throw error;
   }
@@ -2057,7 +2057,7 @@ async function assertClinicOwnsConversation(conversationId: string, clinicId: st
     select: { clinicId: true },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
 }
 
@@ -2129,7 +2129,7 @@ export async function getChatContactHistory(conversationId: string) {
     select: { clinicId: true, contact: { select: { phone: true } } },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
   await recordPatientAccess({ clinicId, userId, conversationId, action: "ABRIU_CONVERSA" });
   // Contato de Instagram (sem telefone) não tem como casar com agendamento.
@@ -2179,7 +2179,7 @@ export async function listContactMedia(conversationId: string) {
     select: { clinicId: true },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
   await recordPatientAccess({ clinicId, userId, conversationId, action: "ABRIU_CONVERSA" });
 
@@ -2213,10 +2213,10 @@ export async function assignConversationToUser(conversationId: string, targetUse
     select: { clinicId: true },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
   if (!(await userBelongsToClinic(targetUserId, clinicId))) {
-    throw new Error("Atendente de destino não encontrado.");
+    throw new NoticeError("Atendente de destino não encontrado.");
   }
 
   await prisma.conversation.update({
@@ -2234,7 +2234,7 @@ export async function updateConversationFunnelStage(conversationId: string, stag
     include: { contact: CONTACT_WITH_PROFILES, clinic: true },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
 
   // Tag automática ao entrar em Orçamento/Agendado (ver conversation-tags.ts) — ajuda
@@ -2331,7 +2331,7 @@ export async function updateConversationDepartment(conversationId: string, depar
     select: { clinicId: true },
   });
   if (!conversation || conversation.clinicId !== clinicId) {
-    throw new Error("Conversa não encontrada");
+    throw new NoticeError("Conversa não encontrada");
   }
 
   await prisma.conversation.update({

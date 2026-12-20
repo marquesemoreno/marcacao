@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { useState } from "react";
 import { toast } from "sonner";
 import { formatDate, formatPhone } from "@/lib/format";
@@ -36,8 +37,8 @@ export function ActionConfirmationCard({ action, onSettled }: { action: PendingA
                   await confirmCopilotCancelAppointment(c.appointmentId);
                   toast.success("Agendamento cancelado — paciente avisado por WhatsApp.");
                   onSettled();
-                } catch {
-                  toast.error("Não foi possível cancelar. Tente de novo.");
+                } catch (error) {
+                  toast.error(errorMessage(error, "Não foi possível cancelar. Tente de novo."));
                   setBusy(false);
                 }
               }}
@@ -76,8 +77,8 @@ export function ActionConfirmationCard({ action, onSettled }: { action: PendingA
               });
               toast.success("Rascunho criado — revise em Disparos antes de enviar.");
               onSettled();
-            } catch {
-              toast.error("Não foi possível criar o rascunho.");
+            } catch (error) {
+              toast.error(errorMessage(error, "Não foi possível criar o rascunho."));
               setBusy(false);
             }
           }}

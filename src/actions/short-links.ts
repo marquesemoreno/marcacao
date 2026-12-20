@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClinicPermission } from "@/lib/session";
@@ -50,11 +51,11 @@ export async function createShortLink(input: { label: string; source: string }) 
   const { clinicId } = await requireClinicPermission("config");
   const label = input.label.trim().slice(0, 60);
   const campaign = shortLinkCampaign(label);
-  if (!campaign) throw new Error("Dê um nome ao link (ex.: Bio do Instagram).");
-  if (!sourceOf(input.source)) throw new Error("Escolha de onde o paciente vem.");
+  if (!campaign) throw new NoticeError("Dê um nome ao link (ex.: Bio do Instagram).");
+  if (!sourceOf(input.source)) throw new NoticeError("Escolha de onde o paciente vem.");
   const clinic = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { whatsapp: true } });
-  if (!clinic?.whatsapp) throw new Error("Cadastre o WhatsApp da clínica antes de criar links.");
-  if ((await prisma.shortLink.count({ where: { clinicId } })) >= 50) throw new Error("Limite de 50 links por clínica.");
+  if (!clinic?.whatsapp) throw new NoticeError("Cadastre o WhatsApp da clínica antes de criar links.");
+  if ((await prisma.shortLink.count({ where: { clinicId } })) >= 50) throw new NoticeError("Limite de 50 links por clínica.");
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       await prisma.shortLink.create({ data: { clinicId, slug: newShortSlug(), label, source: input.source, campaign } });

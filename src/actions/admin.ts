@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { CLINIC_ROLES, type ClinicRole } from "@/lib/clinic-permissions";
 import { prisma } from "@/lib/prisma";
@@ -237,12 +238,12 @@ export async function createTeamMember(formData: FormData) {
   const maxConcurrentChats = Number(formData.get("maxConcurrentChats")) || 5;
 
   if (!name || !email || !password || !clinicId) {
-    throw new Error("Preencha todos os campos obrigatórios.");
+    throw new NoticeError("Preencha todos os campos obrigatórios.");
   }
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
-    throw new Error("Já existe um usuário cadastrado com este e-mail.");
+    throw new NoticeError("Já existe um usuário cadastrado com este e-mail.");
   }
 
   const bcrypt = (await import("bcryptjs")).default;
@@ -280,7 +281,7 @@ export async function updateAttendantName(userId: string, name: string) {
   await requireAdminSession();
   const trimmed = name.trim();
   if (!trimmed) {
-    throw new Error("O nome não pode ficar em branco.");
+    throw new NoticeError("O nome não pode ficar em branco.");
   }
   await prisma.user.update({ where: { id: userId }, data: { name: trimmed } });
   revalidatePath("/admin/clinicas");
@@ -311,7 +312,7 @@ export async function updateUserIsManager(userId: string, isManager: boolean) {
  * isManager fica espelhado em GESTAO pra quem ainda lê a coluna antiga. Vale na hora. */
 export async function updateUserClinicRole(userId: string, role: ClinicRole) {
   await requireAdminSession();
-  if (!(CLINIC_ROLES as readonly string[]).includes(role)) throw new Error("Função inválida.");
+  if (!(CLINIC_ROLES as readonly string[]).includes(role)) throw new NoticeError("Função inválida.");
   // Médico não atende chat (não recebe conversa automática).
   await prisma.user.update({ where: { id: userId }, data: { clinicRole: role, isManager: role === "GESTAO", ...(role === "MEDICO" ? { isAttendant: false } : {}) } });
   revalidatePath("/admin/clinicas");

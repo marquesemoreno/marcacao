@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import React, { useState } from "react";
 import { toast } from "sonner";
 import { MessageSquare, Copy, Check, DollarSign, CheckCircle2, Ban, RefreshCw } from "lucide-react";
@@ -58,8 +59,8 @@ export function AffiliateActionsCell({
           ? "aprovado/reativado"
           : "suspenso";
       toast.success(`Status do marcador ${actionText} com sucesso!`);
-    } catch {
-      toast.error("Falha ao atualizar status do marcador.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Falha ao atualizar status do marcador."));
     } finally {
       setIsUpdatingStatus(false);
     }

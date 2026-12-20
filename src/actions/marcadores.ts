@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { isClinicManager, requireClinicSession } from "@/lib/session";
@@ -140,9 +141,9 @@ export async function updateMarcador(
   const { clinicId, userId } = await requireClinicSession();
   if (input.phone !== undefined && !(await isClinicManager(userId))) return { success: false, error: MANAGER_ONLY };
   const m = await prisma.marcador.findFirst({ where: { id, clinicId } });
-  if (!m) throw new Error("Marcador não encontrado.");
+  if (!m) throw new NoticeError("Marcador não encontrado.");
   const phone = input.phone?.replace(/\D/g, "");
-  if (phone !== undefined && (phone.length < 10 || phone.length > 13)) throw new Error("Telefone inválido.");
+  if (phone !== undefined && (phone.length < 10 || phone.length > 13)) throw new NoticeError("Telefone inválido.");
   await prisma.marcador.update({
     where: { id },
     data: {

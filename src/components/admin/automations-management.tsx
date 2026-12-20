@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { useState } from "react";
 import { MessageSquareText, Trash2 } from "lucide-react";
 import { toggleChatAutomationActive, deleteChatAutomation } from "@/actions/chat-automations";
@@ -40,9 +41,9 @@ export function AutomationsManagement({
     try {
       await toggleChatAutomationActive(id, nextState);
       toast.success(nextState ? "Automação ativada!" : "Automação pausada.");
-    } catch {
+    } catch (error) {
       setAutomations((prev) => prev.map((a) => (a.id === id ? { ...a, active: currentActive } : a)));
-      toast.error("Erro ao alterar status da automação.");
+      toast.error(errorMessage(error, "Erro ao alterar status da automação."));
     }
   }
 
@@ -62,9 +63,9 @@ export function AutomationsManagement({
     try {
       await deleteChatAutomation(id);
       toast.success("Automação excluída.");
-    } catch {
+    } catch (error) {
       setAutomations(previous);
-      toast.error("Erro ao excluir a automação.");
+      toast.error(errorMessage(error, "Erro ao excluir a automação."));
     }
   }
 

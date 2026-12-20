@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -41,8 +42,8 @@ export function GooglePresenceCard({ setup }: { setup: GooglePresenceSetup }) {
       try {
         const result = await fn();
         if (!result.ok) toast.error(result.error);
-      } catch {
-        toast.error("Não deu certo. Tente de novo.");
+      } catch (error) {
+        toast.error(errorMessage(error, "Não deu certo. Tente de novo."));
       }
     });
 

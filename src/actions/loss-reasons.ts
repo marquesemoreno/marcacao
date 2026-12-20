@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { prisma } from "@/lib/prisma";
 import { getClinicSessionOrNull, requireClinicSession } from "@/lib/session";
 import { normalizeLossReasonLabel, resolveLossReasons } from "@/lib/loss-reasons";
@@ -16,13 +17,13 @@ export async function listLossReasons() {
 export async function addLossReason(rawLabel: string) {
   const { clinicId } = await requireClinicSession();
   const label = normalizeLossReasonLabel(rawLabel);
-  if (!label) throw new Error("Escreva o motivo.");
+  if (!label) throw new NoticeError("Escreva o motivo.");
   // O resultado passa pelo mesmo filtro da lista: um motivo que repete um padrão (ou outro
   // da clínica) não é gravado.
   const existing = await prisma.lossReason.findMany({ where: { clinicId }, select: { label: true } });
   const before = resolveLossReasons(existing.map((e) => e.label)).length;
   const after = resolveLossReasons([...existing.map((e) => e.label), label]).length;
-  if (after === before) throw new Error("Esse motivo já existe.");
+  if (after === before) throw new NoticeError("Esse motivo já existe.");
   await prisma.lossReason.create({ data: { clinicId, label } });
   return (await listLossReasons())!;
 }

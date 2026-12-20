@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, QrCode, RotateCw } from "lucide-react";
@@ -56,8 +57,8 @@ export function WhatsappQrCard() {
         setQr(r.base64);
         startPoll();
       } else toast.error(r.error);
-    } catch {
-      toast.error("Não foi possível gerar o QR agora.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível gerar o QR agora."));
     } finally {
       setBusy(null);
     }

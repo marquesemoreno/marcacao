@@ -1,3 +1,4 @@
+import { NoticeError } from "@/lib/notice";
 import { errorSummary } from "@/lib/safe-error";
 import "server-only";
 import { randomBytes } from "crypto";
@@ -65,7 +66,7 @@ export async function issueQueueTicket(
   const service = input.serviceId
     ? await prisma.queueService.findFirst({ where: { id: input.serviceId, clinicId, active: true }, select: { id: true, name: true, letter: true } })
     : null;
-  if (input.serviceId && !service) throw new Error("Serviço indisponível.");
+  if (input.serviceId && !service) throw new NoticeError("Serviço indisponível.");
   const series = seriesFor(service?.letter, input.type);
   const day = todayInBahia();
   const digits = (input.identifier ?? "").replace(/\D/g, "");
@@ -106,7 +107,7 @@ export async function issueQueueTicket(
       if ((e as { code?: string }).code !== "P2002") throw e; // dois toques ao mesmo tempo: tenta o próximo número
     }
   }
-  if (!row) throw new Error("Não deu pra gerar a senha. Tente de novo.");
+  if (!row) throw new NoticeError("Não deu pra gerar a senha. Tente de novo.");
 
   if (match) await markArrived(clinicId, match);
   await notifyAgenda(clinicId);
@@ -193,7 +194,7 @@ export async function callQueueTicket(clinicId: string, userId: string, input: {
     if (!next) return null;
     ticket = await prisma.queueTicket.findUnique({ where: { id: next.id } });
   }
-  if (!ticket) throw new Error("Senha não encontrada.");
+  if (!ticket) throw new NoticeError("Senha não encontrada.");
   // Corrida entre dois guichês chamando "próxima": só um leva a senha.
   const updated = await prisma.queueTicket.updateMany({
     where: { id: ticket.id, ...(input.ticketId ? {} : { status: "WAITING" }) },
@@ -217,7 +218,7 @@ export async function finishQueueTicket(clinicId: string, id: string, status: "D
     where: { id, clinicId },
     data: { status, finishedAt: status === "WAITING" ? null : new Date() },
   });
-  if (res.count === 0) throw new Error("Senha não encontrada.");
+  if (res.count === 0) throw new NoticeError("Senha não encontrada.");
   await syncAgendaWithTicket(clinicId, id, status);
   await notifyAgenda(clinicId);
 }

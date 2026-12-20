@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Sparkles } from "lucide-react";
@@ -34,8 +35,8 @@ export function PatientSuggestionBanner({ conversationId, refreshKey }: { conver
       await action();
       setSuggestion(null);
       toast.success(done);
-    } catch {
-      toast.error("Não foi possível salvar. Tente de novo.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível salvar. Tente de novo."));
     } finally {
       setBusy(false);
     }

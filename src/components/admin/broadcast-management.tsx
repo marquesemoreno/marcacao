@@ -140,8 +140,8 @@ export function BroadcastManagement({ clinics }: { clinics: ClinicOption[] }) {
         await startBroadcastCampaign(campaign.id);
       }
       await loadCampaigns(clinicId);
-    } catch {
-      toast.error("Erro ao atualizar campanha.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao atualizar campanha."));
     } finally {
       setTogglingId(null);
     }

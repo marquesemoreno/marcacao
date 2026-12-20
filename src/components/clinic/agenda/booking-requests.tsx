@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -52,9 +53,9 @@ export function BookingRequests({ refreshKey, onCount }: { refreshKey: number; o
       toast.success(status === "SCHEDULED" ? "Pedido marcado como agendado" : "Pedido descartado", {
         action: { label: "Desfazer", onClick: () => void resolveBookingRequest(req.id, "OPEN").then(() => restore(req)) },
       });
-    } catch {
+    } catch (error) {
       restore(req);
-      toast.error("Não foi possível salvar. Tente de novo.");
+      toast.error(errorMessage(error, "Não foi possível salvar. Tente de novo."));
     }
   };
 

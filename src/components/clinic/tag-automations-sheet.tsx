@@ -516,8 +516,8 @@ function Card({ automation, onEdit, onChanged }: { automation: TagAutomationView
         toast.success("Automação excluída.");
         onChanged();
       } else toast.error(r.error);
-    } catch {
-      toast.error("Não foi possível excluir.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível excluir."));
     } finally {
       setBusy(false);
       setConfirmDelete(false);

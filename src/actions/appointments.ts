@@ -74,23 +74,23 @@ const UNAVAILABLE = "Este agendamento não está disponível por aqui. Fale com 
 
 /** Agendamento público do site. Só com o marketplace ligado e catálogo de clínica ativa e listada. */
 export async function createAppointment(input: CreateAppointmentInput) {
-  if (!isMarketplaceEnabled()) throw new Error(UNAVAILABLE);
+  if (!isMarketplaceEnabled()) throw new NoticeError(UNAVAILABLE);
   const data = parseAppointmentInput(input);
 
   // Procedimento do sistema hospitalar (ponte) só pelo painel, com login: daqui qualquer
   // pessoa gravaria na agenda real da clínica.
-  if (isBridgeId(data.clinicProcedureId)) throw new Error(UNAVAILABLE);
+  if (isBridgeId(data.clinicProcedureId)) throw new NoticeError(UNAVAILABLE);
 
   const procedure = await prisma.clinicProcedure.findUnique({
     where: { id: data.clinicProcedureId },
     select: { clinic: { select: { active: true, listedInMarketplace: true } } },
   });
-  if (!procedure || !procedure.clinic.active || !procedure.clinic.listedInMarketplace) throw new Error(UNAVAILABLE);
+  if (!procedure || !procedure.clinic.active || !procedure.clinic.listedInMarketplace) throw new NoticeError(UNAVAILABLE);
 
   const recentForPhone = await prisma.appointment.count({
     where: { patientPhone: data.patientPhone, createdAt: { gte: new Date(Date.now() - 3_600_000) } },
   });
-  if (recentForPhone >= MAX_PER_PHONE_PER_HOUR || visitorLimited(await visitorIp())) throw new Error(TOO_MANY);
+  if (recentForPhone >= MAX_PER_PHONE_PER_HOUR || visitorLimited(await visitorIp())) throw new NoticeError(TOO_MANY);
 
   // Campos da ponte (médico, convênio, paciente cadastrado) não valem no site.
   return createCatalogAppointment(

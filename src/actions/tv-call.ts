@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClinicPermission } from "@/lib/session";
@@ -48,7 +49,7 @@ export async function saveDoctorRoom(input: { doctor: string; room: string }) {
   const { clinicId } = await requireClinicPermission("tv");
   const doctor = input.doctor.trim();
   const room = input.room.trim().slice(0, 40);
-  if (!doctor) throw new Error("Escolha o médico.");
+  if (!doctor) throw new NoticeError("Escolha o médico.");
   const key = doctorKey(doctor);
   if (!room) {
     await prisma.doctorRoom.deleteMany({ where: { clinicId, doctorKey: key } });
@@ -104,7 +105,7 @@ export async function getDisplayUrl(id: string): Promise<{ url: string }> {
   const { clinicId } = await requireClinicPermission("tv");
   const row = await prisma.tvDisplay.findFirst({ where: { id, clinicId, revokedAt: null } });
   const raw = row && recoverDisplayRaw(row);
-  if (!row || !raw) throw new Error("Este link foi gerado antes de 15/12 e não dá pra mostrar de novo. Use “Novo link” uma vez; depois ele fica fixo.");
+  if (!row || !raw) throw new NoticeError("Este link foi gerado antes de 15/12 e não dá pra mostrar de novo. Use “Novo link” uma vez; depois ele fica fixo.");
   return { url: displayUrl(row.kind, raw) };
 }
 
@@ -112,7 +113,7 @@ export async function getDisplayUrl(id: string): Promise<{ url: string }> {
 export async function rotateTvLink(id: string): Promise<{ id: string; url: string }> {
   const { clinicId } = await requireClinicPermission("tv");
   const old = await prisma.tvDisplay.findFirst({ where: { id, clinicId, revokedAt: null } });
-  if (!old) throw new Error("Link não encontrado — recarregue a página.");
+  if (!old) throw new NoticeError("Link não encontrado — recarregue a página.");
   await prisma.tvDisplay.update({ where: { id }, data: { revokedAt: new Date() } });
   return createTvLink(old.name, old.kind === "TOTEM" || old.kind === "QR" ? old.kind : "TV");
 }
@@ -176,20 +177,20 @@ export async function getTvLogoSetting(): Promise<string | null> {
 export async function startTvLogoUpload(file: { type: string; size: number }): Promise<{ path: string; token: string }> {
   const { clinicId } = await requireClinicPermission("tv");
   const check = checkTvLogoUpload(file);
-  if (!check.ok) throw new Error(check.error);
+  if (!check.ok) throw new NoticeError(check.error);
   const supabase = getSupabaseServerClient();
-  if (!supabase) throw new Error("Armazenamento não configurado.");
+  if (!supabase) throw new NoticeError("Armazenamento não configurado.");
   const ext = file.type.split("/")[1]?.replace("jpeg", "jpg") ?? "png";
   const path = `tv/${clinicId}/logo-${Date.now()}.${ext}`;
   const { data, error } = await supabase.storage.from(WHATSAPP_MEDIA_BUCKET).createSignedUploadUrl(path);
-  if (error || !data) throw new Error("Não deu pra preparar o envio. Tente de novo.");
+  if (error || !data) throw new NoticeError("Não deu pra preparar o envio. Tente de novo.");
   return { path, token: data.token };
 }
 
 /** 2º passo: troca a logo (apaga o arquivo antigo). path = null remove a logo. */
 export async function saveTvLogo(path: string | null): Promise<{ url: string | null }> {
   const { clinicId } = await requireClinicPermission("tv");
-  if (path !== null && (!path.startsWith(`tv/${clinicId}/logo-`) || path.includes(".."))) throw new Error("Arquivo inválido.");
+  if (path !== null && (!path.startsWith(`tv/${clinicId}/logo-`) || path.includes(".."))) throw new NoticeError("Arquivo inválido.");
   const old = await prisma.tvMediaItem.findMany({ where: { clinicId, kind: TV_LOGO_KIND } });
   await prisma.$transaction([
     prisma.tvMediaItem.deleteMany({ where: { clinicId, kind: TV_LOGO_KIND } }),
@@ -268,13 +269,13 @@ export async function addTvMediaLink(input: { kind: "YOUTUBE" | "SPOTIFY"; url: 
   let title = input.title?.trim();
   if (input.kind === "YOUTUBE") {
     const yt = parseYoutubeUrl(input.url);
-    if (!yt) throw new Error("Link do YouTube inválido. (Globoplay e outros streamings não permitem exibição em outro site.)");
+    if (!yt) throw new NoticeError("Link do YouTube inválido. (Globoplay e outros streamings não permitem exibição em outro site.)");
     // Sem nome digitado, usa o título do próprio YouTube pra diferenciar os vídeos na lista.
     if (!title) title = await fetchYoutubeTitle(youtubeOembedUrl(yt));
     source = `https://www.youtube.com/watch?${yt.videoId ? `v=${yt.videoId}` : ""}${yt.videoId && yt.playlistId ? "&" : ""}${yt.playlistId ? `list=${yt.playlistId}` : ""}`;
   } else {
     const sp = parseSpotifyUrl(input.url);
-    if (!sp) throw new Error("Link do Spotify inválido. Use o link de uma playlist, álbum ou faixa.");
+    if (!sp) throw new NoticeError("Link do Spotify inválido. Use o link de uma playlist, álbum ou faixa.");
     source = sp;
     // Uma música de fundo por vez.
     await prisma.tvMediaItem.deleteMany({ where: { clinicId, kind: "SPOTIFY" } });
@@ -303,20 +304,20 @@ async function fetchYoutubeTitle(oembed: string): Promise<string | undefined> {
 export async function startTvMediaUpload(file: { name: string; type: string; size: number }): Promise<{ path: string; token: string; kind: "VIDEO" | "IMAGE" }> {
   const { clinicId } = await requireClinicPermission("tv");
   const check = checkTvUpload(file);
-  if (!check.ok) throw new Error(check.error);
+  if (!check.ok) throw new NoticeError(check.error);
   const supabase = getSupabaseServerClient();
-  if (!supabase) throw new Error("Armazenamento não configurado.");
+  if (!supabase) throw new NoticeError("Armazenamento não configurado.");
   const ext = file.type.split("/")[1]?.replace("jpeg", "jpg") ?? "bin";
   const path = `tv/${clinicId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { data, error } = await supabase.storage.from(WHATSAPP_MEDIA_BUCKET).createSignedUploadUrl(path);
-  if (error || !data) throw new Error("Não deu pra preparar o envio. Tente de novo.");
+  if (error || !data) throw new NoticeError("Não deu pra preparar o envio. Tente de novo.");
   return { path, token: data.token, kind: check.kind };
 }
 
 /** 2º passo: registra o arquivo já enviado. */
 export async function finishTvMediaUpload(input: { path: string; kind: "VIDEO" | "IMAGE"; title: string; durationSec?: number }) {
   const { clinicId } = await requireClinicPermission("tv");
-  if (!input.path.startsWith(`tv/${clinicId}/`) || input.path.includes("..")) throw new Error("Arquivo inválido.");
+  if (!input.path.startsWith(`tv/${clinicId}/`) || input.path.includes("..")) throw new NoticeError("Arquivo inválido.");
   const last = await prisma.tvMediaItem.aggregate({ where: { clinicId }, _max: { position: true } });
   await prisma.tvMediaItem.create({
     data: {
@@ -335,7 +336,7 @@ export async function finishTvMediaUpload(input: { path: string; kind: "VIDEO" |
 export async function updateTvMedia(id: string, patch: { active?: boolean; move?: -1 | 1; durationSec?: number; title?: string }) {
   const { clinicId } = await requireClinicPermission("tv");
   const item = await prisma.tvMediaItem.findFirst({ where: { id, clinicId } });
-  if (!item) throw new Error("Item não encontrado.");
+  if (!item) throw new NoticeError("Item não encontrado.");
   if (patch.move) {
     const all = await prisma.tvMediaItem.findMany({ where: { clinicId, kind: { in: ["YOUTUBE", "VIDEO", "IMAGE"] } }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true } });
     const i = all.findIndex((x) => x.id === id);
@@ -346,7 +347,7 @@ export async function updateTvMedia(id: string, patch: { active?: boolean; move?
     }
   }
   const title = patch.title?.trim().slice(0, 80);
-  if (patch.title !== undefined && !title) throw new Error("O nome não pode ficar vazio.");
+  if (patch.title !== undefined && !title) throw new NoticeError("O nome não pode ficar vazio.");
   if (patch.active !== undefined || patch.durationSec !== undefined || title) {
     await prisma.tvMediaItem.update({
       where: { id },

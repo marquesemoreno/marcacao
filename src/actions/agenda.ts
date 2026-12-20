@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { startSlotOfferForItem } from "@/lib/slot-offer-server";
@@ -56,14 +57,14 @@ async function applyAgendaStatus(
   input: Parameters<typeof setAgendaStatus>[0],
 ): Promise<{ success: true }> {
   if (input.status !== "AUTO" && !(MANUAL_AGENDA_STATUSES as readonly string[]).includes(input.status)) {
-    throw new Error("Status inválido.");
+    throw new NoticeError("Status inválido.");
   }
   if (input.source === "LOCAL") {
     const appt = await prisma.appointment.findFirst({
       where: { id: input.externalId, clinicProcedure: { clinicId } },
       select: { id: true },
     });
-    if (!appt) throw new Error("Agendamento não encontrado.");
+    if (!appt) throw new NoticeError("Agendamento não encontrado.");
   }
   const date = new Date(`${input.date}T00:00:00Z`);
   const markKey = { clinicId_source_externalId: { clinicId, source: input.source, externalId: input.externalId } };
@@ -203,7 +204,7 @@ export async function doctorCallPatient(ref: { source: "BRIDGE" | "LOCAL"; exter
 
 /** Médico encerra (Atendido) ou marca falta. */
 export async function doctorSetStatus(ref: { source: "BRIDGE" | "LOCAL"; externalId: string; status: "COMPLETED" | "NO_SHOW" | "IN_SERVICE" }) {
-  if (!["COMPLETED", "NO_SHOW", "IN_SERVICE"].includes(ref.status)) throw new Error("Status inválido.");
+  if (!["COMPLETED", "NO_SHOW", "IN_SERVICE"].includes(ref.status)) throw new NoticeError("Status inválido.");
   const { me, item } = await myItem(ref);
   return applyAgendaStatus(me.clinicId, me.userId, { source: item.source, externalId: item.externalId, date: item.date, phone: item.phone, status: ref.status });
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClinicManager, requireClinicSession } from "@/lib/session";
@@ -47,18 +48,18 @@ export async function getReturnIntervalSettings() {
 /** days null = volta ao padrão (apaga). */
 export async function saveReturnInterval(input: { kind: "DOCTOR" | "PROCEDURE"; key: string; label: string; days: number | null }) {
   const { clinicId } = await requireClinicManager();
-  if (input.kind !== "DOCTOR" && input.kind !== "PROCEDURE") throw new Error("Tipo inválido.");
+  if (input.kind !== "DOCTOR" && input.kind !== "PROCEDURE") throw new NoticeError("Tipo inválido.");
   const key = input.key.trim().slice(0, 100);
-  if (!key) throw new Error("Item inválido.");
+  if (!key) throw new NoticeError("Item inválido.");
   if (input.kind === "PROCEDURE") {
     const ok = await prisma.clinicProcedure.findFirst({ where: { id: key, clinicId }, select: { id: true } });
-    if (!ok) throw new Error("Procedimento não encontrado.");
+    if (!ok) throw new NoticeError("Procedimento não encontrado.");
   }
   if (input.days === null) {
     await prisma.returnInterval.deleteMany({ where: { clinicId, kind: input.kind, key } });
   } else {
     const invalid = validateReturnDays(input.days);
-    if (invalid) throw new Error(invalid);
+    if (invalid) throw new NoticeError(invalid);
     const label = input.label.trim().slice(0, 120) || key;
     await prisma.returnInterval.upsert({
       where: { clinicId_kind_key: { clinicId, kind: input.kind, key } },

@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { prisma } from "@/lib/prisma";
 import { requireClinicManager, requireClinicSession } from "@/lib/session";
 import { DEFAULT_CLOSING_MESSAGE } from "@/lib/closing-message";
@@ -21,7 +22,7 @@ export async function getClosingMessageSetting() {
 export async function setClosingMessageSetting(input: { enabled: boolean; text: string }) {
   const { clinicId } = await requireClinicManager();
   const text = input.text.trim().slice(0, 1000);
-  if (input.enabled && !text) throw new Error("Escreva a mensagem de despedida.");
+  if (input.enabled && !text) throw new NoticeError("Escreva a mensagem de despedida.");
   await prisma.clinic.update({
     where: { id: clinicId },
     data: { closingMessageEnabled: input.enabled, closingMessageText: text && text !== DEFAULT_CLOSING_MESSAGE ? text : null },

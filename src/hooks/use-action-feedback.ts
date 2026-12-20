@@ -2,6 +2,7 @@
 
 import { useTransition } from "react";
 import { toast } from "sonner";
+import { errorMessage } from "@/lib/error-message";
 
 /**
  * Padroniza feedback visual (loading + toast) em torno de uma Server Action
@@ -25,7 +26,7 @@ export function useActionFeedback() {
         }
         options?.onSuccess?.();
       } catch (error) {
-        toast.error(options?.errorMessage ?? "Não foi possível concluir a ação. Tente novamente.");
+        toast.error(errorMessage(error, options?.errorMessage ?? "Não foi possível concluir a ação. Tente novamente."));
         console.error(error);
       }
     });

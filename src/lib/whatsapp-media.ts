@@ -1,3 +1,4 @@
+import { NoticeError } from "@/lib/notice";
 import "server-only";
 import { getSupabaseServerClient, WHATSAPP_MEDIA_BUCKET } from "@/lib/supabase-server";
 import { checkFileContent, MAX_INCOMING_MEDIA_BYTES, readLimited, storedContentType } from "@/lib/file-content";
@@ -108,7 +109,7 @@ export async function uploadWhatsAppMedia(
   let contentType: string;
   if (options.strict) {
     const check = checkFileContent(mimeType, buffer);
-    if (!check.ok) throw new Error(check.error);
+    if (!check.ok) throw new NoticeError(check.error);
     contentType = check.contentType;
   } else {
     contentType = storedContentType(mimeType, buffer);

@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import React, { useState } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -47,8 +48,8 @@ export function AffiliatePaymentModal({
       await registerAffiliatePaymentAction(affiliateId, parsedAmount, notes);
       toast.success(`Pagamento PIX de ${formatCurrency(parsedAmount)} registrado com sucesso!`);
       onClose();
-    } catch {
-      toast.error("Falha ao registrar pagamento PIX.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Falha ao registrar pagamento PIX."));
     } finally {
       setIsSubmitting(false);
     }

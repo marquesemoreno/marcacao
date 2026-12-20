@@ -1,3 +1,4 @@
+import { NoticeError } from "@/lib/notice";
 import { cache } from "react";
 import { getServerSession } from "next-auth";
 import { headers } from "next/headers";
@@ -64,7 +65,7 @@ export async function getClinicRole(userId: string): Promise<ClinicRole> {
 /** Sessão da clínica com a permissão pedida (tabela em clinic-permissions.ts). */
 export async function requireClinicPermission(permission: ClinicPermission) {
   const session = await clinicSessionBase();
-  if (!can(await getClinicRole(session.userId), permission)) throw new Error("Acesso restrito pela sua função na clínica");
+  if (!can(await getClinicRole(session.userId), permission)) throw new NoticeError("Acesso restrito pela sua função na clínica");
   return session;
 }
 
@@ -72,7 +73,7 @@ export async function requireClinicPermission(permission: ClinicPermission) {
  * saúde, 19/10 — antes qualquer login da clínica via e mudava tudo). */
 export async function requireClinicManager() {
   const session = await requireClinicSession();
-  if (!(await isClinicManager(session.userId))) throw new Error("Acesso restrito à gestão da clínica");
+  if (!(await isClinicManager(session.userId))) throw new NoticeError("Acesso restrito à gestão da clínica");
   return session;
 }
 
@@ -81,7 +82,7 @@ export async function requireClinicManager() {
 export async function assertTwoFactorIfRequired(session: { user: { id: string; role?: string } }) {
   if (!twoFactorRequiredFor(session.user.role, false)) return;
   const user = await loadUser(session.user.id);
-  if (!user || !requiresTwoFactor(user)) throw new Error("Ative a verificação em duas etapas em Minha conta para continuar.");
+  if (!user || !requiresTwoFactor(user)) throw new NoticeError("Ative a verificação em duas etapas em Minha conta para continuar.");
 }
 
 /** Para os layouts do painel: admin ou gestão sem verificação em duas etapas é levado à tela

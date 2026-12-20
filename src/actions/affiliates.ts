@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import type { AffiliateStatus } from "@prisma/client";
 import { cookies } from "next/headers";
@@ -25,7 +26,7 @@ async function generateUniqueAffiliateCode() {
     const existing = await prisma.affiliate.findUnique({ where: { code } });
     if (!existing) return code;
   }
-  throw new Error("Não foi possível gerar um código de marcador único. Tente novamente.");
+  throw new NoticeError("Não foi possível gerar um código de marcador único. Tente novamente.");
 }
 
 /** Cadastro público em /afiliados — sem autenticação, mesmo padrão do PartnerLead. */
@@ -46,7 +47,7 @@ export async function registerAffiliate(input: RegisterAffiliateInput) {
 /** "Login simples" do painel do marcador: WhatsApp + código, sem senha. */
 export async function loginAffiliateAction(input: LoginAffiliateInput) {
   if (!isAffiliatePanelEnabled()) {
-    throw new Error("O painel do marcador está temporariamente indisponível.");
+    throw new NoticeError("O painel do marcador está temporariamente indisponível.");
   }
   const data = loginAffiliateSchema.parse(input);
 
@@ -55,7 +56,7 @@ export async function loginAffiliateAction(input: LoginAffiliateInput) {
   });
 
   if (!affiliate) {
-    throw new Error("WhatsApp ou código de marcador inválido.");
+    throw new NoticeError("WhatsApp ou código de marcador inválido.");
   }
 
   const cookieStore = await cookies();
@@ -211,7 +212,7 @@ export async function updateAffiliateStatusAction(affiliateId: string, status: A
 export async function registerAffiliatePaymentAction(affiliateId: string, amount: number, notes?: string) {
   await requireAdminSession();
   if (amount <= 0) {
-    throw new Error("O valor do repasse PIX deve ser maior que zero.");
+    throw new NoticeError("O valor do repasse PIX deve ser maior que zero.");
   }
 
   await prisma.$transaction([

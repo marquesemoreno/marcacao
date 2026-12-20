@@ -863,8 +863,8 @@ export function ChatCrmApp({ scope, basePath, view, realtimeTopic }: ChatCrmAppP
           },
         });
       }
-    } catch {
-      toast.error("Erro ao enviar mensagem.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao enviar mensagem."));
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
     }
   }

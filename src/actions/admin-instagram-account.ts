@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { decryptToken } from "@/lib/token-crypto";
@@ -28,7 +29,7 @@ export async function saveInstagramAccount(clinicId: string, input: { accessToke
   const existing = await prisma.instagramAccount.findUnique({ where: { clinicId } });
   const previous = existing ? decryptToken(existing.accessToken) : "";
   const accessToken = input.accessToken.trim() || previous;
-  if (!accessToken) throw new Error("Cole o token de acesso da conta do Instagram.");
+  if (!accessToken) throw new NoticeError("Cole o token de acesso da conta do Instagram.");
 
   // Token colado: validade desconhecida até o cron de renovação rodar.
   const { username } = await linkInstagramAccount(clinicId, accessToken, null);

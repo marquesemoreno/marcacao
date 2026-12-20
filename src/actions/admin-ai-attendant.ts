@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdminSession } from "@/lib/session";
@@ -23,7 +24,7 @@ export async function saveAiAttendantConfig(
 
   const instructions = input.instructions.trim();
   if (input.active && !instructions) {
-    throw new Error("Escreva as instruções da clínica antes de ativar o atendente de IA.");
+    throw new NoticeError("Escreva as instruções da clínica antes de ativar o atendente de IA.");
   }
   const assistantName = input.assistantName?.trim() || null;
 

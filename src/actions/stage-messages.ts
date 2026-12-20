@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { profileInclude, profileOf } from "@/lib/contact-profile";
 import { prisma } from "@/lib/prisma";
 import { getClinicSessionOrNull, requireClinicSession } from "@/lib/session";
@@ -19,7 +20,7 @@ export async function listStageMessages(): Promise<Record<StageMessageStage, str
 export async function saveStageMessage(stage: string, rawText: string) {
   const { clinicId } = await requireClinicSession();
   const parsed = normalizeStageMessageTemplate(stage, rawText);
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) throw new NoticeError(parsed.error);
   if (!parsed.text) {
     await prisma.stageMessage.deleteMany({ where: { clinicId, stage: parsed.stage } });
   } else {
@@ -47,7 +48,7 @@ export async function getStageMessageDraft(conversationId: string, stage: string
     prisma.stageMessage.findUnique({ where: { clinicId_stage: { clinicId, stage: parsed.stage } } }),
     prisma.clinic.findUnique({ where: { id: clinicId }, select: { tradeName: true } }),
   ]);
-  if (!conversation || conversation.clinicId !== clinicId) throw new Error("Conversa não encontrada");
+  if (!conversation || conversation.clinicId !== clinicId) throw new NoticeError("Conversa não encontrada");
   return stageMessageText(template?.text, {
     nome: conversation.contact.name,
     medico: profileOf(conversation.contact, clinicId).preferredDoctor,

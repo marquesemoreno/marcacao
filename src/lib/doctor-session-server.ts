@@ -1,3 +1,4 @@
+import { NoticeError } from "@/lib/notice";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { requireClinicPermission } from "@/lib/session";
@@ -26,6 +27,6 @@ export async function myItem(ref: { source: "BRIDGE" | "LOCAL"; externalId: stri
   const me = await requireDoctor();
   const { items } = await getMyPatientsTodayFor(me.clinicId, me.doctorName);
   const item = items.find((i) => i.source === ref.source && i.externalId === ref.externalId);
-  if (!item) throw new Error("Paciente não está na sua agenda de hoje.");
+  if (!item) throw new NoticeError("Paciente não está na sua agenda de hoje.");
   return { me, item };
 }

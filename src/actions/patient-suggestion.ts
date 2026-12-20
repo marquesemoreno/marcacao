@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { profileInclude, profileOf, upsertProfile } from "@/lib/contact-profile";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -10,7 +11,7 @@ async function ownedConversation(conversationId: string, clinicId: string) {
     where: { id: conversationId },
     select: { clinicId: true, contactId: true, contact: { select: profileInclude(clinicId) } },
   });
-  if (!conversation || conversation.clinicId !== clinicId) throw new Error("Conversa não encontrada");
+  if (!conversation || conversation.clinicId !== clinicId) throw new NoticeError("Conversa não encontrada");
   return { ...conversation, contact: profileOf(conversation.contact, clinicId) };
 }
 

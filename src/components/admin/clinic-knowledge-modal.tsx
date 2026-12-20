@@ -103,8 +103,8 @@ export function ClinicKnowledgeModal({ clinicId, clinicName }: { clinicId: strin
     try {
       await toggleClinicKnowledgeEntry(entry.id, !entry.active);
       await loadEntries();
-    } catch {
-      toast.error("Erro ao atualizar.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao atualizar."));
     }
   }
 
@@ -114,8 +114,8 @@ export function ClinicKnowledgeModal({ clinicId, clinicName }: { clinicId: strin
       await deleteClinicKnowledgeEntry(entry.id);
       toast.success("Entrada removida.");
       await loadEntries();
-    } catch {
-      toast.error("Erro ao remover.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao remover."));
     }
   }
 

@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdminSession } from "@/lib/session";
@@ -55,10 +56,10 @@ export async function createBroadcastCampaign(
   const trimmedName = name.trim();
   const trimmedTemplate = messageTemplate.trim();
   if (!trimmedName || !trimmedTemplate) {
-    throw new Error("Preencha o nome da campanha e o texto da mensagem.");
+    throw new NoticeError("Preencha o nome da campanha e o texto da mensagem.");
   }
   if (recipients.length === 0) {
-    throw new Error("A lista de destinatários está vazia — confira o CSV.");
+    throw new NoticeError("A lista de destinatários está vazia — confira o CSV.");
   }
 
   const imageFile = imageFormData?.get("image");
@@ -66,14 +67,14 @@ export async function createBroadcastCampaign(
   let imageMimeType: string | null = null;
   if (imageFile instanceof File && imageFile.size > 0) {
     if (!ALLOWED_IMAGE_MIME_TYPES.includes(imageFile.type)) {
-      throw new Error("Tipo de imagem não suportado. Envie JPEG, PNG, WEBP ou GIF.");
+      throw new NoticeError("Tipo de imagem não suportado. Envie JPEG, PNG, WEBP ou GIF.");
     }
     if (imageFile.size > MAX_IMAGE_SIZE_BYTES) {
-      throw new Error("Imagem muito grande. O limite é 15 MB.");
+      throw new NoticeError("Imagem muito grande. O limite é 15 MB.");
     }
     imageBuffer = Buffer.from(await imageFile.arrayBuffer());
     const content = checkFileContent(imageFile.type, imageBuffer);
-    if (!content.ok) throw new Error(content.error);
+    if (!content.ok) throw new NoticeError(content.error);
     imageMimeType = imageFile.type;
   }
 
@@ -117,7 +118,7 @@ export async function createBroadcastCampaign(
   if (imageBuffer && imageMimeType) {
     const uploaded = await uploadWhatsAppMedia(campaign.id, imageBuffer, imageMimeType, { strict: true });
     if (!uploaded) {
-      throw new Error("Campanha criada, mas não foi possível subir a imagem. Tente editar e reenviar.");
+      throw new NoticeError("Campanha criada, mas não foi possível subir a imagem. Tente editar e reenviar.");
     }
     await prisma.broadcastCampaign.update({
       where: { id: campaign.id },

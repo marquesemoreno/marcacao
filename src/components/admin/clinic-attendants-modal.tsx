@@ -50,8 +50,8 @@ export function ClinicAttendantsModal({ clinicId, clinicName }: { clinicId: stri
       await updateUserClinicRole(attendant.id, next);
       setAttendants((prev) => prev.map((a) => (a.id === attendant.id ? { ...a, clinicRole: next, isManager: next === "GESTAO" } : a)));
       toast.success(`${attendant.name} agora é ${CLINIC_ROLE_LABEL[next]}: ${ROLE_HINT[next]}`);
-    } catch {
-      toast.error("Não foi possível salvar.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível salvar."));
     } finally {
       setSavingAttendantId(null);
     }
@@ -68,8 +68,8 @@ export function ClinicAttendantsModal({ clinicId, clinicName }: { clinicId: stri
           ? `${attendant.name} volta a aparecer para atribuir e transferir conversas.`
           : `${attendant.name} agora é só gerência: não recebe nem aparece para atribuir conversas. As conversas abertas com ela continuam com ela.`
       );
-    } catch {
-      toast.error("Não foi possível salvar.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível salvar."));
     } finally {
       setSavingAttendantId(null);
     }

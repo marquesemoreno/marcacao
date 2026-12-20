@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { errorSummary } from "@/lib/safe-error";
 import { prisma } from "@/lib/prisma";
 import { requireClinicPermission } from "@/lib/session";
@@ -108,7 +109,7 @@ export async function callTicket(input: { ticketId?: string | null; room: string
 
 export async function setTicketStatus(id: string, status: "DONE" | "NO_SHOW" | "CANCELLED" | "WAITING") {
   const { clinicId } = await requireClinicPermission("chamar");
-  if (!["DONE", "NO_SHOW", "CANCELLED", "WAITING"].includes(status)) throw new Error("Status inválido.");
+  if (!["DONE", "NO_SHOW", "CANCELLED", "WAITING"].includes(status)) throw new NoticeError("Status inválido.");
   await finishQueueTicket(clinicId, id, status);
   return { success: true as const };
 }
@@ -124,7 +125,7 @@ export async function getArrivalFence() {
 export async function saveArrivalFence(input: { lat: number | null; lng: number | null; radiusM: number }) {
   const { clinicId } = await requireClinicManager();
   const ok = input.lat === null || (Number.isFinite(input.lat) && Number.isFinite(input.lng) && Math.abs(input.lat) <= 90 && Math.abs(input.lng!) <= 180);
-  if (!ok) throw new Error("Localização inválida.");
+  if (!ok) throw new NoticeError("Localização inválida.");
   const radiusM = Math.min(1000, Math.max(50, Math.round(input.radiusM || 150)));
   await prisma.clinic.update({ where: { id: clinicId }, data: { arrivalLat: input.lat, arrivalLng: input.lat === null ? null : input.lng, arrivalRadiusM: radiusM } });
   return getArrivalFence();
@@ -146,9 +147,9 @@ export async function listQueueServicesAdmin(): Promise<QueueServiceView[]> {
 export async function addQueueService(input: { name: string; letter: string }): Promise<QueueServiceView[]> {
   const { clinicId } = await requireClinicManager();
   const v = normalizeServiceInput(input);
-  if (!v.ok) throw new Error(v.error);
+  if (!v.ok) throw new NoticeError(v.error);
   const taken = await prisma.queueService.findFirst({ where: { clinicId, letter: v.value.letter } });
-  if (taken) throw new Error(`A letra ${v.value.letter} já é de "${taken.name}".`);
+  if (taken) throw new NoticeError(`A letra ${v.value.letter} já é de "${taken.name}".`);
   const count = await prisma.queueService.count({ where: { clinicId } });
   await prisma.queueService.create({ data: { clinicId, ...v.value, position: count } });
   return listQueueServices(clinicId);
@@ -157,7 +158,7 @@ export async function addQueueService(input: { name: string; letter: string }): 
 export async function updateQueueService(id: string, patch: { active?: boolean; name?: string }): Promise<QueueServiceView[]> {
   const { clinicId } = await requireClinicManager();
   const name = patch.name?.trim().replace(/\s+/g, " ").slice(0, 30);
-  if (patch.name !== undefined && !name) throw new Error("Informe o nome do serviço.");
+  if (patch.name !== undefined && !name) throw new NoticeError("Informe o nome do serviço.");
   await prisma.queueService.updateMany({ where: { id, clinicId }, data: { ...(patch.active !== undefined ? { active: patch.active } : {}), ...(name ? { name } : {}) } });
   return listQueueServices(clinicId);
 }

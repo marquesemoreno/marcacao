@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { formatCurrency, formatPhone } from "@/lib/format";
 import { KanbanCardDialog } from "@/components/chat/kanban-card-dialog";
 import { LostReasonModal } from "@/components/chat/lost-reason-modal";
@@ -169,8 +170,8 @@ export const CRMKanban: React.FC<CRMKanbanProps> = ({
     try {
       if (from === 'finalizado') await onReopen(contactId);
       await onMoveStage(contactId, target as FunnelStage);
-    } catch {
-      toast.error('Não foi possível mover. Tente de novo.');
+    } catch (error) {
+      toast.error(errorMessage(error, 'Não foi possível mover. Tente de novo.'));
       return;
     }
     if (!withUndo) return;
@@ -730,8 +731,8 @@ export const CRMKanban: React.FC<CRMKanbanProps> = ({
             await onFinish(finishing.id, resolution);
             toast.success(`${displayName(finishing)} finalizado.`);
             setFinishing(null);
-          } catch {
-            toast.error('Não foi possível finalizar. Tente de novo.');
+          } catch (error) {
+            toast.error(errorMessage(error, 'Não foi possível finalizar. Tente de novo.'));
           }
         }}
       />

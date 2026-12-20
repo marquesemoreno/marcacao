@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { prisma } from "@/lib/prisma";
 import { requireClinicManager, requireClinicSession } from "@/lib/session";
 
@@ -25,7 +26,7 @@ export async function getWelcomeSettings() {
 export async function setWelcomeSettings(input: { welcomeEnabled: boolean; welcomeText: string; addressEnabled: boolean }) {
   const { clinicId } = await requireClinicManager();
   const text = input.welcomeText.trim().slice(0, 1000);
-  if (input.welcomeEnabled && !text) throw new Error("Escreva a mensagem de boas-vindas.");
+  if (input.welcomeEnabled && !text) throw new NoticeError("Escreva a mensagem de boas-vindas.");
   await prisma.clinic.update({
     where: { id: clinicId },
     data: { welcomeMessageEnabled: input.welcomeEnabled, welcomeMessageText: text || null, addressReplyEnabled: input.addressEnabled },

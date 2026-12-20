@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { errorSummary } from "@/lib/safe-error";
 import { normalizeReviewUrl } from "@/lib/nps";
 import { revalidatePath } from "next/cache";
@@ -404,7 +405,7 @@ export async function updateAppointmentStatus(appointmentId: string, status: App
     include: { clinicProcedure: { include: { clinic: true, procedure: true } } },
   });
   if (!appointment || appointment.clinicProcedure.clinicId !== clinicId) {
-    throw new Error("Agendamento não encontrado");
+    throw new NoticeError("Agendamento não encontrado");
   }
 
   const isTargetConfirmedOrCompleted = validStatus === "CONFIRMED" || validStatus === "COMPLETED";
@@ -472,7 +473,7 @@ export async function updateAppointmentDoctor(appointmentId: string, doctorName:
     select: { clinicProcedure: { select: { clinicId: true } } },
   });
   if (!appointment || appointment.clinicProcedure.clinicId !== clinicId) {
-    throw new Error("Agendamento não encontrado");
+    throw new NoticeError("Agendamento não encontrado");
   }
 
   const trimmed = doctorName.trim();
@@ -576,7 +577,7 @@ export async function updateClinicProcedure(clinicProcedureId: string, formData:
 
   const existing = await prisma.clinicProcedure.findUnique({ where: { id: clinicProcedureId } });
   if (!existing || existing.clinicId !== clinicId) {
-    throw new Error("Procedimento não encontrado");
+    throw new NoticeError("Procedimento não encontrado");
   }
 
   await prisma.clinicProcedure.update({
@@ -594,7 +595,7 @@ export async function updateClinicDefaultTicket(formData: FormData) {
   const raw = String(formData.get("defaultTicket") ?? "").replace(",", ".").trim();
   const value = raw === "" ? null : Number(raw);
   if (value !== null && (!Number.isFinite(value) || value < 0 || value > 1_000_000)) {
-    throw new Error("Valor inválido");
+    throw new NoticeError("Valor inválido");
   }
   await prisma.clinic.update({ where: { id: clinicId }, data: { defaultTicket: value } });
   revalidatePath("/clinic/precos");
@@ -633,7 +634,7 @@ export async function addAcquisitionRule(formData: FormData) {
   const keyword = String(formData.get("keyword") ?? "").trim();
   const channel = String(formData.get("channel") ?? "").trim();
   if (keyword.length < 3 || keyword.length > 200 || !channel || channel.length > 60) {
-    throw new Error("Preencha o texto (mín. 3 caracteres) e o canal.");
+    throw new NoticeError("Preencha o texto (mín. 3 caracteres) e o canal.");
   }
   await prisma.acquisitionRule.create({ data: { clinicId, keyword, channel } });
   revalidatePath("/clinic/precos");
@@ -862,7 +863,7 @@ export async function updateClinicGoogleReviewUrl(formData: FormData) {
   const { clinicId } = await requireClinicManager();
   const raw = String(formData.get("googleReviewUrl") ?? "").trim();
   const url = normalizeReviewUrl(raw);
-  if (raw && !url) throw new Error("Link inválido. Cole o link de avaliação do Google (começa com https://).");
+  if (raw && !url) throw new NoticeError("Link inválido. Cole o link de avaliação do Google (começa com https://).");
   await prisma.clinic.update({ where: { id: clinicId }, data: { googleReviewUrl: url } });
   revalidatePath("/clinic/precos");
 }

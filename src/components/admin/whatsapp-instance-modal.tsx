@@ -141,8 +141,8 @@ export function WhatsappInstanceModal({ clinicId, clinicName }: { clinicId: stri
       } else {
         toast.error(result.error);
       }
-    } catch {
-      toast.error("Erro ao gerar QR Code.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao gerar QR Code."));
     } finally {
       setActionLoading(null);
     }
@@ -158,8 +158,8 @@ export function WhatsappInstanceModal({ clinicId, clinicName }: { clinicId: stri
       } else {
         toast.error(result.error);
       }
-    } catch {
-      toast.error("Erro ao testar conexão.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao testar conexão."));
     } finally {
       setActionLoading(null);
     }
@@ -175,8 +175,8 @@ export function WhatsappInstanceModal({ clinicId, clinicName }: { clinicId: stri
       } else {
         toast.error(result.error);
       }
-    } catch {
-      toast.error("Erro ao reiniciar instância.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao reiniciar instância."));
     } finally {
       setActionLoading(null);
     }
@@ -193,8 +193,8 @@ export function WhatsappInstanceModal({ clinicId, clinicName }: { clinicId: stri
       } else {
         toast.warning("Webhook reaplicado, mas sem token: WHATSAPP_WEBHOOK_SECRET não está configurado.");
       }
-    } catch {
-      toast.error("Erro ao reaplicar o webhook.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao reaplicar o webhook."));
     } finally {
       setActionLoading(null);
     }
@@ -212,8 +212,8 @@ export function WhatsappInstanceModal({ clinicId, clinicName }: { clinicId: stri
       } else {
         toast.error(result.error);
       }
-    } catch {
-      toast.error("Erro ao desconectar instância.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao desconectar instância."));
     } finally {
       setActionLoading(null);
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { useState } from "react";
 import { Sparkles, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -47,8 +48,8 @@ export function WelcomeMessageModal({
       onSaved(enabled && text.trim().length > 0, text.trim());
       toast.success(enabled ? "Mensagem de boas-vindas ativada." : "Mensagem de boas-vindas desativada.");
       setOpen(false);
-    } catch {
-      toast.error("Erro ao salvar a mensagem de boas-vindas.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao salvar a mensagem de boas-vindas."));
     } finally {
       setSaving(false);
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { useState } from "react";
 import { Plus, Building2, MapPin, Phone, Percent } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -19,8 +20,8 @@ export function CreateClinicModal() {
       await createClinic(formData);
       toast.success("Clínica cadastrada na rede com sucesso!");
       setOpen(false);
-    } catch {
-      toast.error("Erro ao cadastrar clínica. Verifique os dados inseridos.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao cadastrar clínica. Verifique os dados inseridos."));
     } finally {
       setIsSubmitting(false);
     }

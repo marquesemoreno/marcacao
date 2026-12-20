@@ -137,8 +137,8 @@ function TaskRow({ task, bucket, assignees, onChanged }: { task: TaskView; bucke
         refreshMenuCounts();
         onChanged();
       } else toast.error(r.error ?? "Não foi possível salvar.");
-    } catch {
-      toast.error("Não foi possível salvar.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível salvar."));
     } finally {
       setBusy(false);
       setConfirmDelete(false);

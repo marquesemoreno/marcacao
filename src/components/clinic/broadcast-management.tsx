@@ -434,9 +434,9 @@ export function BroadcastManagement() {
             automated7d: 0,
           }),
         );
-    } catch {
+    } catch (error) {
       setConfirming(null);
-      toast.error("Não foi possível montar a prévia. Tente de novo.");
+      toast.error(errorMessage(error, "Não foi possível montar a prévia. Tente de novo."));
     }
   }
 
@@ -453,8 +453,8 @@ export function BroadcastManagement() {
       toast.success(`“${campaign.name}” iniciada. O envio segue o ritmo seguro, sem precisar ficar na tela.`);
       setConfirming(null);
       await loadCampaigns(true);
-    } catch {
-      toast.error("Não foi possível iniciar a campanha. Tente de novo.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível iniciar a campanha. Tente de novo."));
     } finally {
       setBusyId(null);
     }
@@ -466,8 +466,8 @@ export function BroadcastManagement() {
       await pauseClinicBroadcastCampaign(campaign.id);
       toast.success(`“${campaign.name}” pausada.`);
       await loadCampaigns(true);
-    } catch {
-      toast.error("Não foi possível pausar a campanha. Tente de novo.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível pausar a campanha. Tente de novo."));
     } finally {
       setBusyId(null);
     }
@@ -507,8 +507,8 @@ export function BroadcastManagement() {
         `Cópia aberta em “Nova campanha” com ${copy.recipients.length} destinatário(s).${campaign.hasImage ? ` Anexe ${campaign.attachmentKind === "document" ? "o documento" : "a imagem"} de novo.` : ""}`
       );
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch {
-      toast.error("Não foi possível duplicar.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível duplicar."));
     } finally {
       setBusyId(null);
     }
@@ -528,8 +528,8 @@ export function BroadcastManagement() {
         },
       });
       await loadCampaigns(true);
-    } catch {
-      toast.error("Não foi possível devolver as falhas à fila.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível devolver as falhas à fila."));
     } finally {
       setBusyId(null);
     }
@@ -540,8 +540,8 @@ export function BroadcastManagement() {
       await setClinicCampaignAiFollowUp(c.id, !c.aiFollowUp);
       toast.success(!c.aiFollowUp ? `A Lara vai responder quem responder “${c.name}”.` : `A Lara não responde mais “${c.name}”.`);
       await loadCampaigns(true);
-    } catch {
-      toast.error("Não foi possível salvar. Só a gestão liga ou desliga a Lara.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível salvar. Só a gestão liga ou desliga a Lara."));
     }
   }
 
@@ -559,8 +559,8 @@ export function BroadcastManagement() {
       });
       await loadCampaigns(true);
       return true;
-    } catch {
-      toast.error("Não foi possível salvar.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível salvar."));
       return false;
     }
   }
@@ -619,8 +619,8 @@ export function BroadcastManagement() {
         });
       } else toast.info("Nenhuma campanha estava enviando (avisos de remarcação não são pausados aqui).");
       await loadCampaigns(true);
-    } catch {
-      toast.error("Não foi possível pausar. Tente de novo.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível pausar. Tente de novo."));
     } finally {
       setPausingAll(false);
     }
@@ -1776,9 +1776,9 @@ function CampaignCard({
     setCalls((prev) => prev.map((x) => (x.id === id ? { ...x, called } : x)));
     try {
       await setRecipientCalled(id, called);
-    } catch {
+    } catch (error) {
       setCalls((prev) => prev.map((x) => (x.id === id ? { ...x, called: !called } : x)));
-      toast.error("Não foi possível salvar.");
+      toast.error(errorMessage(error, "Não foi possível salvar."));
     }
   }
   const pendingCalls = calls.filter((x) => !x.called).length;

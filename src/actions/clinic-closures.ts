@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClinicManager } from "@/lib/session";
@@ -22,7 +23,7 @@ export async function listClinicClosures() {
 export async function addClinicClosure(formData: FormData) {
   const { clinicId } = await requireClinicManager();
   const parsed = parseClosureInput({ date: formData.get("date"), label: formData.get("label") }, todayInBahia());
-  if (!parsed.ok) throw new Error(parsed.error);
+  if (!parsed.ok) throw new NoticeError(parsed.error);
   const date = new Date(`${parsed.date}T00:00:00Z`);
   await prisma.clinicClosure.upsert({
     where: { clinicId_date: { clinicId, date } },

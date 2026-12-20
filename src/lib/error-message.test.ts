@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { errorMessage } from "./error-message";
+import { NoticeError } from "./notice";
 
 const FALLBACK = "Não foi possível salvar.";
 
@@ -13,6 +14,14 @@ describe("errorMessage", () => {
     'Server Action "abc123" was not found on the server. \nRead more: https://nextjs.org/docs/messages/failed-to-find-server-action',
   ])("troca o texto técnico do Next pela frase da tela: %s", (text) => {
     expect(errorMessage(new Error(text), FALLBACK)).toBe(FALLBACK);
+  });
+  // Em produção chega ao navegador só o texto do Next e o digest do erro original.
+  const fromServer = (original: Error) => Object.assign(new Error("An error occurred in the Server Components render."), { digest: (original as { digest?: string }).digest ?? "123456" });
+  it("mostra o aviso do servidor que viaja no digest", () => {
+    expect(errorMessage(fromServer(new NoticeError("Só a gestão pode: peça acesso.")), FALLBACK)).toBe("Só a gestão pode: peça acesso.");
+  });
+  it("não revela erro comum do servidor", () => {
+    expect(errorMessage(fromServer(new Error("senha do banco")), FALLBACK)).toBe(FALLBACK);
   });
   it("troca erro de rede e de código do navegador", () => {
     expect(errorMessage(new TypeError("Failed to fetch"), FALLBACK)).toBe(FALLBACK);

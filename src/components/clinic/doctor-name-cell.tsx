@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { useState } from "react";
 import { Pencil, Check, X, Loader2 } from "lucide-react";
 import { updateAppointmentDoctor } from "@/actions/clinic";
@@ -21,8 +22,8 @@ export function DoctorNameCell({ appointmentId, doctorName }: { appointmentId: s
       await updateAppointmentDoctor(appointmentId, value);
       setCurrent(value.trim() || null);
       setIsEditing(false);
-    } catch {
-      toast.error("Erro ao salvar o médico.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao salvar o médico."));
     } finally {
       setIsSaving(false);
     }

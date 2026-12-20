@@ -1,5 +1,6 @@
 "use server";
 
+import { NoticeError } from "@/lib/notice";
 import { revalidatePath } from "next/cache";
 import type { ClinicKnowledgeCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -22,7 +23,7 @@ export async function createClinicKnowledgeEntry(
   const title = input.title.trim();
   const content = input.content.trim();
   if (!title || !content) {
-    throw new Error("Preencha o título e o conteúdo.");
+    throw new NoticeError("Preencha o título e o conteúdo.");
   }
 
   await prisma.clinicKnowledgeEntry.create({
@@ -40,7 +41,7 @@ export async function updateClinicKnowledgeEntry(
   const title = input.title.trim();
   const content = input.content.trim();
   if (!title || !content) {
-    throw new Error("Preencha o título e o conteúdo.");
+    throw new NoticeError("Preencha o título e o conteúdo.");
   }
 
   await prisma.clinicKnowledgeEntry.update({

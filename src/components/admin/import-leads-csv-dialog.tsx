@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import { useState } from "react";
 import { Upload, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -64,8 +65,8 @@ export function ImportLeadsCsvDialog() {
         setRows([]);
         setOpen(false);
       }
-    } catch {
-      toast.error("Não foi possível importar o CSV.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Não foi possível importar o CSV."));
     } finally {
       setImporting(false);
     }

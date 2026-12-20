@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/error-message";
 import type { clinicSetupChecklist } from "@/lib/clinic-setup";
 import { ClinicSetupChecklist } from "@/components/admin/clinic-setup-checklist";
 import { useState } from "react";
@@ -83,9 +84,9 @@ export function ClinicsManagement({ clinics: initialClinics, marketplace = false
     try {
       await toggleClinicActive(clinicId, nextState);
       toast.success(nextState ? "Clínica ativada na rede!" : "Clínica pausada temporariamente.");
-    } catch {
+    } catch (error) {
       setClinics((prev) => prev.map((c) => (c.id === clinicId ? { ...c, active: currentActive } : c)));
-      toast.error("Erro ao alterar status da clínica.");
+      toast.error(errorMessage(error, "Erro ao alterar status da clínica."));
     }
   }
 
@@ -99,9 +100,9 @@ export function ClinicsManagement({ clinics: initialClinics, marketplace = false
           ? "Clínica volta a aparecer no site (busca, home, /clinicas)."
           : "Clínica escondida do site — continua usando o chat/CRM normalmente."
       );
-    } catch {
+    } catch (error) {
       setClinics((prev) => prev.map((c) => (c.id === clinicId ? { ...c, listedInMarketplace: currentlyListed } : c)));
-      toast.error("Erro ao alterar a visibilidade da clínica no marketplace.");
+      toast.error(errorMessage(error, "Erro ao alterar a visibilidade da clínica no marketplace."));
     }
   }
 
@@ -114,8 +115,8 @@ export function ClinicsManagement({ clinics: initialClinics, marketplace = false
       const res = await updateClinicCommission(clinicId, rateToSave);
       setClinics((prev) => prev.map((c) => (c.id === clinicId ? { ...c, commissionRate: rateToSave } : c)));
       toast.success(res.message);
-    } catch {
-      toast.error("Erro ao atualizar taxa de comissão.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Erro ao atualizar taxa de comissão."));
     } finally {
       setSavingId(null);
     }

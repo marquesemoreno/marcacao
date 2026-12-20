@@ -529,7 +529,7 @@ export async function fetchBridgeCampaignPatients(
   filters: { sexo?: "F" | "M"; desde: string }
 ): Promise<{ patients: BridgeCampaignPatient[]; futurePhones: string[] }> {
   const config = await getBridgeConfig(clinicId);
-  if (!config) throw new Error("Esta clínica não tem integração com o sistema hospitalar ativa.");
+  if (!config) throw new NoticeError("Esta clínica não tem integração com o sistema hospitalar ativa.");
   const url = new URL(`${config.apiUrl}/api/pacientes-campanha`);
   url.searchParams.set("desde", filters.desde);
   if (filters.sexo) url.searchParams.set("sexo", filters.sexo);
@@ -538,10 +538,10 @@ export async function fetchBridgeCampaignPatients(
   try {
     response = await fetch(url, { headers: { "x-api-token": config.apiToken }, signal: AbortSignal.timeout(60000), cache: "no-store" });
   } catch {
-    throw new Error("O sistema da clínica não respondeu (bridge fora do ar ou lento). Tente de novo em instantes.");
+    throw new NoticeError("O sistema da clínica não respondeu (fora do ar ou lento). Tente de novo em instantes.");
   }
   if (response.status === 404) {
-    throw new Error("O bridge desta clínica ainda está na versão antiga — atualize o index.js e reinicie o pm2.");
+    throw new NoticeError("A integração com o sistema da clínica precisa ser atualizada. Fale com o suporte.");
   }
   const data = (await response.json().catch(() => null)) as
     | { pacientes?: BridgeCampaignPatient[]; telefonesComMarcacaoFutura?: string[]; error?: string; detalhe?: string }
