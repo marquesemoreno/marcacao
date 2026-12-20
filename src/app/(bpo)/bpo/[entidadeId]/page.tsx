@@ -14,6 +14,7 @@ import { CadastrosTab } from "@/components/clinic/bi/cadastros-tab";
 import { ContasPagarTab } from "@/components/clinic/bi/contas-pagar-tab";
 import { ConciliacaoTab } from "@/components/clinic/bi/conciliacao-tab";
 import { biCard as card } from "@/components/clinic/bi/shared";
+import { RelatorioConsultor } from "@/components/clinic/bi/relatorio-consultor";
 import { TarefasTab } from "@/components/clinic/bi/tarefas-tab";
 import { TravaGestao } from "@/components/clinic/bi/trava-gestao";
 import { getTravaGestao } from "@/actions/fin-trava-gestao";
@@ -38,7 +39,7 @@ export default async function BpoClientPage({
   const trava = await getTravaGestao(entidadeId).catch(() => null);
 
   // Sem fonte de dados (ex.: filial com CNPJ próprio), só os Cadastros fazem sentido.
-  const abas = cliente.temSistema ? ["dre", "cruzamento", "convenios", "precificacao", "balanco", "financeiro", "pagar", "conciliacao", "notas", "fiscal", "cadastros", "tarefas"] : ["pagar", "conciliacao", "balanco", "cadastros", "tarefas"];
+  const abas = cliente.temSistema ? ["dre", "cruzamento", "convenios", "precificacao", "balanco", "financeiro", "pagar", "conciliacao", "notas", "fiscal", "cadastros", "tarefas", "relatorio"] : ["pagar", "conciliacao", "balanco", "cadastros", "tarefas", "relatorio"];
   const aba = sp.aba && abas.includes(sp.aba) ? sp.aba : abas[0];
   const basePath = `/bpo/${cliente.id}`;
   const scope = { entidadeId: cliente.id, basePath };
@@ -54,7 +55,7 @@ export default async function BpoClientPage({
 
   return (
     <div className="space-y-5">
-      <div>
+      <div className="print:hidden">
         <Link href="/bpo" className="text-xs font-medium text-slate-500 hover:underline">
           ← Carteira
         </Link>
@@ -62,11 +63,11 @@ export default async function BpoClientPage({
         {trava && <TravaGestao entidadeId={cliente.id} travada={trava.travada} podeMudar={trava.podeMudar} />}
       </div>
       {!cliente.temSistema && (
-        <section className={card}>
+        <section className={`${card} print:hidden`}>
           <p className="text-sm text-slate-600 dark:text-slate-400">Este cliente ainda não tem fonte de dados lida pelo Conecta. Contas a pagar e cadastros já podem ser feitos.</p>
         </section>
       )}
-      <nav aria-label="Abas do cliente" className="flex flex-wrap gap-1">
+      <nav aria-label="Abas do cliente" className="flex flex-wrap gap-1 print:hidden">
         {cliente.temSistema && (
           <>
             {tab("dre", "DRE")}
@@ -83,9 +84,12 @@ export default async function BpoClientPage({
         {tab("balanco", "Balanço")}
         {tab("cadastros", "Cadastros")}
         {tab("tarefas", "Tarefas")}
+        {tab("relatorio", "Relatório")}
       </nav>
       <Suspense key={`${aba}-${sp.mes ?? ""}-${sp.meses ?? ""}-${sp.abc ?? ""}-${sp.conta ?? ""}`} fallback={<p className="text-sm text-slate-500">Lendo…</p>}>
-        {aba === "tarefas" ? (
+        {aba === "relatorio" ? (
+          <RelatorioConsultor cliente={cliente.nome} month={sp.mes} entidadeId={scope.entidadeId} basePath={basePath} />
+        ) : aba === "tarefas" ? (
           <TarefasTab entidadeId={scope.entidadeId} basePath={basePath} />
         ) : aba === "pagar" ? (
           <ContasPagarTab entidadeId={scope.entidadeId} />

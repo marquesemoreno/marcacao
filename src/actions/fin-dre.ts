@@ -176,6 +176,7 @@ export async function getOwnerDre(month: string, entidadeId?: string, arbitrado 
     dre,
     metas,
     parecer,
+    secoesAnterior: dreAnterior?.secoes ?? null,
     indicadores: { atual: indicadoresDoMes(dre.secoes), anterior: dreAnterior && indicadoresDoMes(dreAnterior.secoes), anteriorMes },
     contas: accountsToClassify(linhas, salvos, chart),
     plano: chart,
