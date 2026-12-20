@@ -21,7 +21,7 @@ export default async function BpoLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <header className="print:hidden sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
+        <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2">
           <div className="flex items-center gap-4">
             <Logo variant="full" size="sm" adaptive />
             <nav aria-label="BPO" className="flex gap-3 text-sm font-medium">
@@ -48,7 +48,7 @@ export default async function BpoLayout({ children }: { children: React.ReactNod
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-6 print:p-0">{children}</main>
     </div>
   );
 }

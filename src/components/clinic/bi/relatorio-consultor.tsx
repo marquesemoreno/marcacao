@@ -13,7 +13,7 @@ export async function RelatorioConsultor({ cliente, month, entidadeId, basePath 
   const r = await getRelatorioConsultor(entidadeId, month);
   const { resultado: res, erp, fechamento: f } = r;
   return (
-    <article className="space-y-5">
+    <article className="space-y-5 print:[zoom:0.75]">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h2 className="text-lg font-semibold">
@@ -72,7 +72,7 @@ export async function RelatorioConsultor({ cliente, month, entidadeId, basePath 
         <Tabela colunas={["Entrou", "Saiu", "Resultado"]}>
           {r.caixa.map((c) => (
             <tr key={c.mes} className={c.mes === r.mes ? "font-semibold" : ""}>
-              <th scope="row" className="py-2 text-left font-[inherit]">{monthLabel(c.mes)}</th>
+              <th scope="row" className={`py-2 text-left ${c.mes === r.mes ? "" : "font-normal"}`}>{monthLabel(c.mes)}</th>
               <td className={num}>{formatBRL(c.entrouCentavos)}</td>
               <td className={num}>{formatBRL(c.saiuCentavos)}</td>
               <td className={`${num} ${tom(c.saldoCentavos)}`}>{formatBRL(c.saldoCentavos)}</td>
