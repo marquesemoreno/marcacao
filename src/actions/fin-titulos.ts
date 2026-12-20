@@ -603,9 +603,10 @@ async function executar(id: string, evento: EventoPagar, extra: { motivo?: strin
   let regra: string | null = null;
   if (evento === "enviar_aprovacao") {
     if (ctx.papel === "GESTOR" && !semEscritorio) return { ok: false, error: "As contas desta empresa são lançadas pelo escritório." };
+    // O histórico do Nibo entra pago sem ninguém aprovar aqui: não torna o fornecedor conhecido.
     const conhecida = titulo.contraparteId
       ? !!(await prisma.finTitulo.findFirst({
-          where: { entidadeId: ctx.entidadeId, contraparteId: titulo.contraparteId, id: { not: id }, etapa: { in: ["APROVADO", "AGENDADO", "PAGO", "CONCILIADO"] } },
+          where: { entidadeId: ctx.entidadeId, contraparteId: titulo.contraparteId, id: { not: id }, etapa: { in: ["APROVADO", "AGENDADO", "PAGO", "CONCILIADO"] }, NOT: { origem: "NIBO", aprovacaoRegra: null } },
           select: { id: true },
         }))
       : false;

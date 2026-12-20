@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Download, Loader2, Upload } from "lucide-react";
 import { conferirImportacaoContas, importarContas } from "@/actions/fin-importar-contas";
-import { conferirImportacaoNibo, importarNibo } from "@/actions/fin-importar-nibo";
+import { conferirImportacaoNibo, importarNibo, salvarBancosNibo, salvarCategoriasNibo } from "@/actions/fin-importar-nibo";
 import { ehNibo } from "@/lib/fin/importar-nibo";
 import { decodificar, lerCsv } from "@/lib/fin/planilha";
-import { CategoriasNibo } from "./categorias-nibo";
+import { formatBRL } from "@/lib/fin/money";
+import { LigacoesNibo } from "./ligacoes-nibo";
 
 const CAB = "descrição;contato;vencimento;valor;conta;documento;emissão;competência";
 const MODELO = {
@@ -22,7 +23,7 @@ const LOTE = 20;
 type Conferencia = Awaited<ReturnType<typeof conferirImportacaoContas>>;
 type ConferenciaNibo = Awaited<ReturnType<typeof conferirImportacaoNibo>>;
 
-/** 3d-2: importar contas em aberto por planilha: escolhe o arquivo, confere, grava em lotes. */
+/** 3d-2: importar contas por planilha (do Nibo, também o histórico já pago): escolhe o arquivo, confere, grava em lotes. */
 export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PAGAR" | "RECEBER"; entidadeId?: string; fechar: () => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -78,7 +79,7 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
       }
       setProgresso(null);
       if (criadas) {
-        const extra = natureza === "PAGAR" ? ` (${aprovadas} já aprovada${aprovadas === 1 ? "" : "s"}, ${criadas - aprovadas} na aprovação)` : "";
+        const extra = nibo?.historico ? `, já ${natureza === "PAGAR" ? "paga" : "recebida"}${criadas === 1 ? "" : "s"}` : natureza === "PAGAR" ? ` (${aprovadas} já aprovada${aprovadas === 1 ? "" : "s"}, ${criadas - aprovadas} na aprovação)` : "";
         toast.success(`${criadas} ${criadas === 1 ? "conta importada" : "contas importadas"}${extra}.`);
       }
       router.refresh();
@@ -97,7 +98,7 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
   return (
     <div className="mt-3 space-y-3 rounded-xl bg-slate-50 p-3 dark:bg-white/5">
       <p className="text-xs text-slate-600 dark:text-slate-400">
-        <b>Do Nibo:</b> envie o Excel de contas em aberto como foi baixado (até 1.000 contas). Contatos e centros de custo que faltam são criados. <b>Outra planilha:</b> uma conta por linha (até 200), em CSV. Obrigatórias: <b>vencimento</b> (dd/mm/aaaa) e <b>valor</b> (1.234,56). A <b>conta</b> é o código do plano (ex.: 4.2.04);
+        <b>Do Nibo:</b> envie o Excel como foi baixado (até 1.000 contas), de contas em aberto ou já {natureza === "PAGAR" ? "pagas" : "recebidas"}. Contatos e centros de custo que faltam são criados. <b>Outra planilha:</b> uma conta por linha (até 200), em CSV. Obrigatórias: <b>vencimento</b> (dd/mm/aaaa) e <b>valor</b> (1.234,56). A <b>conta</b> é o código do plano (ex.: 4.2.04);
         sem ela vale a conta padrão do contato. O <b>contato</b> (nome ou CNPJ/CPF) precisa estar cadastrado. Emissão e competência, se vazias, seguem o vencimento.
         {natureza === "PAGAR" ? " Cada conta passa pela alçada, como a digitada: aprova sozinha ou vai para a gestão aprovar." : " A conta entra como a receber."} Nada é gravado antes de você clicar em Importar.
       </p>
@@ -147,7 +148,41 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
               Serão criados: {nibo.contatosNovos} contato(s) e {nibo.centrosNovos} centro(s) de custo.
             </p>
           )}
-          {nibo && texto && <CategoriasNibo natureza={natureza} entidadeId={entidadeId} conf={nibo} bloqueado={pending} aoSalvar={() => start(() => conferir(texto))} />}
+          {nibo?.historico && texto && (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              <b>Histórico:</b> as contas entram já {natureza === "PAGAR" ? "pagas" : "recebidas"}, com a data real, sem passar por aprovação e sem mexer no saldo do banco. Só entra o que é anterior ao saldo inicial de cada conta bancária; dali em diante vale o extrato.
+            </p>
+          )}
+          {nibo?.historico && texto && (
+            <LigacoesNibo
+              id={`banco-${natureza}`}
+              titulo="Bancos do Nibo"
+              ajuda="Diga qual conta bancária daqui é cada banco. Se faltar alguma, cadastre em Cadastros com o saldo inicial."
+              itens={nibo.bancos.map((b) => ({ ...b, ligada: b.contaBancariaId }))}
+              opcoes={nibo.contasBancarias.map((b) => ({ valor: b.id, rotulo: `${b.apelido} (saldo inicial em ${b.desde.split("-").reverse().join("/")})` }))}
+              bloqueado={pending}
+              salvar={(m) => salvarBancosNibo(m.map((x) => ({ nome: x.nome, contaBancariaId: x.valor })), entidadeId)}
+              aoSalvar={() => start(() => conferir(texto))}
+            />
+          )}
+          {nibo && texto && (
+            <LigacoesNibo
+              id={natureza}
+              titulo="Categorias do Nibo"
+              ajuda={`Confira a conta do plano de cada categoria.${nibo.historico ? " Categoria que já vem do sistema da clínica: deixe sem ligar, para não contar em dobro." : ""}`}
+              itens={nibo.categorias.map((c) => ({ ...c, ligada: c.planoCodigo }))}
+              opcoes={nibo.opcoes.map((o) => ({ valor: o.codigo, rotulo: `${o.codigo} ${o.nome}` }))}
+              bloqueado={pending}
+              salvar={(m) => salvarCategoriasNibo(natureza, m.map((x) => ({ nome: x.nome, planoCodigo: x.valor })), entidadeId)}
+              aoSalvar={() => start(() => conferir(texto))}
+            />
+          )}
+          {nibo && texto && nibo.porMes.length > 0 && (
+            <div className="flex flex-wrap gap-6">
+              <Totais titulo={natureza === "PAGAR" ? "Pago por mês" : "Recebido por mês"} linhas={nibo.porMes} />
+              <Totais titulo="Por conta bancária" linhas={nibo.porBanco} />
+            </div>
+          )}
           {problemas.length > 0 && (
             <div className="max-h-64 overflow-y-auto">
               <table className="w-full text-left text-xs">
@@ -179,5 +214,25 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
         </>
       )}
     </div>
+  );
+}
+
+/** O que vai entrar do histórico, para bater com o relatório do Nibo antes de gravar. */
+function Totais({ titulo, linhas }: { titulo: string; linhas: { nome: string; contas: number; centavos: number }[] }) {
+  return (
+    <table className="text-left text-sm">
+      <caption className="pb-1 text-left text-xs font-semibold text-slate-600 dark:text-slate-400">{titulo}</caption>
+      <tbody className="tabular-nums">
+        {linhas.map((l) => (
+          <tr key={l.nome} className="border-t border-slate-200 dark:border-slate-800">
+            <th scope="row" className="py-1 pr-4 font-normal">{l.nome}</th>
+            <td className="py-1 pr-4 text-right text-slate-500">
+              {l.contas} {l.contas === 1 ? "conta" : "contas"}
+            </td>
+            <td className="py-1 text-right">{formatBRL(l.centavos)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
