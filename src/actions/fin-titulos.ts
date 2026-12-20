@@ -324,6 +324,8 @@ export type TituloInput = {
   repetirAte?: string | null;
   /** 3d-2: conta nova vinda da importação por planilha (origem PLANILHA, "<lote>#<linha>"). */
   planilha?: { lote: string; linha: number } | null;
+  /** Conta nova vinda da exportação do Nibo (origem NIBO): o Id de lá, para reimportar não duplicar. */
+  nibo?: string | null;
 };
 
 /** Cria ou corrige uma conta a pagar (só em rascunho ou rejeitada). Rejeitada volta a rascunho. */
@@ -443,7 +445,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
           await tx.finEvento.create({ data: { entidadeId: ctx.entidadeId, alvo: "TITULO", alvoId: tituloId, evento: "corrigir", de: "REJEITADO", para: "RASCUNHO", papel: ctx.papel, userId: ctx.userId } });
       } else {
         const t = await tx.finTitulo.create({
-          data: { ...dados, entidadeId: ctx.entidadeId, natureza, etapa: etapaInicial, criadoPor: ctx.userId, ...(input.documentoId ? { origem: "DOCUMENTO", origemId: input.documentoId } : input.planilha ? { origem: "PLANILHA", origemId: `${String(input.planilha.lote).slice(0, 40)}#${Number(input.planilha.linha) || 0}` } : {}) },
+          data: { ...dados, entidadeId: ctx.entidadeId, natureza, etapa: etapaInicial, criadoPor: ctx.userId, ...(input.documentoId ? { origem: "DOCUMENTO", origemId: input.documentoId } : input.nibo ? { origem: "NIBO", origemId: String(input.nibo).slice(0, 80) } : input.planilha ? { origem: "PLANILHA", origemId: `${String(input.planilha.lote).slice(0, 40)}#${Number(input.planilha.linha) || 0}` } : {}) },
           select: { id: true },
         });
         tituloId = t.id;
@@ -536,7 +538,7 @@ export async function salvarTitulo(input: TituloInput, entidadeId?: string): Pro
   } catch (e) {
     if (e instanceof Error && e.message === "CONFLITO") return { ok: false, error: "Outra pessoa mudou esta conta agora. Recarregue a tela." };
     if (e instanceof Error && e.message === "DOC_INDISPONIVEL") return { ok: false, error: "Este documento já virou conta ou foi descartado. Recarregue a tela." };
-    if (isUnique(e)) return { ok: false, error: "Este boleto (linha digitável) já foi lançado." };
+    if (isUnique(e)) return { ok: false, error: input.nibo ? "Esta conta do Nibo já foi importada." : "Este boleto (linha digitável) já foi lançado." };
     const m = msgBanco(e);
     if (m) return { ok: false, error: m };
     throw e;

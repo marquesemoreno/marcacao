@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Download, Loader2, Upload } from "lucide-react";
 import { conferirImportacaoContas, importarContas } from "@/actions/fin-importar-contas";
-import { decodificar } from "@/lib/fin/planilha";
+import { conferirImportacaoNibo, importarNibo } from "@/actions/fin-importar-nibo";
+import { ehNibo } from "@/lib/fin/importar-nibo";
+import { decodificar, lerCsv } from "@/lib/fin/planilha";
+import { CategoriasNibo } from "./categorias-nibo";
 
 const CAB = "descrição;contato;vencimento;valor;conta;documento;emissão;competência";
 const MODELO = {
@@ -17,6 +20,7 @@ const btn = "inline-flex h-9 items-center gap-2 rounded-lg border border-slate-3
 const LOTE = 20;
 
 type Conferencia = Awaited<ReturnType<typeof conferirImportacaoContas>>;
+type ConferenciaNibo = Awaited<ReturnType<typeof conferirImportacaoNibo>>;
 
 /** 3d-2: importar contas em aberto por planilha: escolhe o arquivo, confere, grava em lotes. */
 export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PAGAR" | "RECEBER"; entidadeId?: string; fechar: () => void }) {
@@ -24,16 +28,33 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
   const [pending, start] = useTransition();
   const [texto, setTexto] = useState<string | null>(null);
   const [conf, setConf] = useState<Conferencia | null>(null);
+  const [nibo, setNibo] = useState<ConferenciaNibo | null>(null);
   const [progresso, setProgresso] = useState<string | null>(null);
 
   function escolher(file: File | undefined) {
     if (!file) return;
     if (file.size > 2_000_000) return void toast.error("Planilha grande demais (até 2 MB).");
     start(async () => {
-      const t = decodificar(new Uint8Array(await file.arrayBuffer()));
-      setTexto(t);
-      setConf(await conferirImportacaoContas(t, natureza, entidadeId));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let t: string;
+      try {
+        const { ehXlsx, xlsxParaCsv } = await import("@/lib/fin/xlsx");
+        t = ehXlsx(bytes) ? xlsxParaCsv(bytes) : decodificar(bytes);
+      } catch (e) {
+        setConf(null);
+        setNibo(null);
+        return void toast.error(e instanceof Error ? e.message : "Não deu para ler a planilha.");
+      }
+      await conferir(t);
     });
+  }
+
+  async function conferir(t: string) {
+    const doNibo = ehNibo(lerCsv(t)) ? await conferirImportacaoNibo(t, natureza, entidadeId) : null;
+    const r = doNibo ?? (await conferirImportacaoContas(t, natureza, entidadeId));
+    setTexto(t);
+    setNibo(doNibo);
+    setConf({ erro: r.erro, linhas: r.linhas });
   }
 
   function importar() {
@@ -46,7 +67,7 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
       const falhas: { n: number; erro: string }[] = [];
       for (let i = 0; i < novas.length; i += LOTE) {
         setProgresso(`Gravando ${Math.min(i + LOTE, novas.length)} de ${novas.length}…`);
-        const r = await importarContas(texto, natureza, lote, novas.slice(i, i + LOTE), entidadeId);
+        const r = await (nibo ? importarNibo(texto, natureza, novas.slice(i, i + LOTE), entidadeId) : importarContas(texto, natureza, lote, novas.slice(i, i + LOTE), entidadeId));
         if (!r.ok) {
           toast.error(r.error);
           break;
@@ -64,6 +85,7 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
       if (falhas.length) {
         setConf({ erro: null, linhas: falhas.map((f) => ({ n: f.n, status: "ERRO" as const, descricao: conf.linhas.find((l) => l.n === f.n)?.descricao ?? "", motivo: f.erro })) });
         setTexto(null);
+        setNibo(null);
       } else fechar();
     });
   }
@@ -75,7 +97,7 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
   return (
     <div className="mt-3 space-y-3 rounded-xl bg-slate-50 p-3 dark:bg-white/5">
       <p className="text-xs text-slate-600 dark:text-slate-400">
-        Salve a planilha como CSV, uma conta por linha (até 200). Obrigatórias: <b>vencimento</b> (dd/mm/aaaa) e <b>valor</b> (1.234,56). A <b>conta</b> é o código do plano (ex.: 4.2.04);
+        <b>Do Nibo:</b> envie o Excel de contas em aberto como foi baixado (até 1.000 contas). Contatos e centros de custo que faltam são criados. <b>Outra planilha:</b> uma conta por linha (até 200), em CSV. Obrigatórias: <b>vencimento</b> (dd/mm/aaaa) e <b>valor</b> (1.234,56). A <b>conta</b> é o código do plano (ex.: 4.2.04);
         sem ela vale a conta padrão do contato. O <b>contato</b> (nome ou CNPJ/CPF) precisa estar cadastrado. Emissão e competência, se vazias, seguem o vencimento.
         {natureza === "PAGAR" ? " Cada conta passa pela alçada, como a digitada: aprova sozinha ou vai para a gestão aprovar." : " A conta entra como a receber."} Nada é gravado antes de você clicar em Importar.
       </p>
@@ -83,7 +105,7 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
         <input
           id={`importar-contas-${natureza}`}
           type="file"
-          accept=".csv,text/csv"
+          accept=".csv,text/csv,.xls,.xlsx"
           className="sr-only"
           onChange={(e) => {
             escolher(e.target.files?.[0]);
@@ -120,6 +142,12 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
               "Estas linhas não entraram:"
             )}
           </p>
+          {nibo && (nibo.contatosNovos > 0 || nibo.centrosNovos > 0) && (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Serão criados: {nibo.contatosNovos} contato(s) e {nibo.centrosNovos} centro(s) de custo.
+            </p>
+          )}
+          {nibo && texto && <CategoriasNibo natureza={natureza} entidadeId={entidadeId} conf={nibo} bloqueado={pending} aoSalvar={() => start(() => conferir(texto))} />}
           {problemas.length > 0 && (
             <div className="max-h-64 overflow-y-auto">
               <table className="w-full text-left text-xs">
