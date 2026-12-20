@@ -16,6 +16,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/cron/agenda-snapshot",
+      "schedule": "25 * * * *"
+    },
+    {
       "path": "/api/cron/missed-call-recovery",
       "schedule": "* * * * *"
     },

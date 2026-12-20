@@ -26,6 +26,7 @@ const MODELS = [
   "phoneCall",
   "broadcastRecipient",
   "clinicalIndication",
+  "bridgeAgendaSnapshot",
 ] as const;
 
 function fakeTx() {
@@ -49,6 +50,11 @@ describe("deletePatientRelatedData", () => {
   let tx: ReturnType<typeof fakeTx>;
   beforeEach(() => {
     tx = fakeTx();
+  });
+
+  it("descarta a cópia da agenda da clínica (tem nome e telefone)", async () => {
+    await deletePatientRelatedData(tx as never, target);
+    expect(tx.bridgeAgendaSnapshot.deleteMany).toHaveBeenCalledWith({ where: { clinicId: "clinic-a" } });
   });
 
   it("apaga Tarefas e inscrições de automação da conversa", async () => {

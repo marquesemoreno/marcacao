@@ -43,7 +43,11 @@ export async function GET(request: Request) {
   const adSyncLogs = await prisma.adSyncLog.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 90 * 86_400_000) } } });
   // Ligações pelo WhatsApp (missed-call.ts): 1 ano, como a ficha prévia. Só número e horas.
   const phoneCalls = await prisma.phoneCall.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 365 * 86_400_000) } } });
+  // Cópia da agenda da ponte: só serve até o dia da consulta.
+  const todayIso = new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
+  const agendaSnapshots = await prisma.bridgeAgendaSnapshot.deleteMany({ where: { date: { lt: todayIso } } });
   return NextResponse.json({
+    agendaSnapshots: agendaSnapshots.count,
     phoneCalls: phoneCalls.count,
     adClicks: adClicks.count,
     adSyncLogs: adSyncLogs.count,

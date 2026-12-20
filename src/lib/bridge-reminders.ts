@@ -7,6 +7,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { formatToWhatsAppNumber, sendWhatsAppMessage, sendWhatsAppMedia } from "@/lib/whatsapp";
 import { fetchBridgeDailyAgenda } from "@/lib/hospital-bridge";
+import { agendaForReminders } from "@/lib/bridge-agenda-snapshot";
 import { buildBridgeReminderMessage, buildUrolaserLaraReminderMessage, nextReminderTargetDate } from "@/lib/bridge-reminder";
 import { getBaseUrl } from "@/lib/format";
 import { formLinkForReminder } from "@/lib/patient-form-server";
@@ -79,7 +80,7 @@ export async function dispatchBridgeReminders(options?: { clinicId?: string; dat
     const { iso: dateIso, formatted: dateFormatted } =
       explicitDate ??
       nextReminderTargetDate(new Date(), clinic.hospitalIntegration?.skipWeekendReminders ?? false, await getClinicClosedDays(clinic.id));
-    const agendamentos = await fetchBridgeDailyAgenda(clinic.id, dateIso);
+    const agendamentos = await agendaForReminders(clinic.id, dateIso);
 
     for (const item of agendamentos) {
       const already = await prisma.bridgeReminderLog.findUnique({

@@ -30,6 +30,8 @@ export async function deletePatientRelatedData(tx: Prisma.TransactionClient, t: 
   await tx.conversationStageChange.deleteMany({ where: byConversation });
   const bookingRequests = await tx.bookingRequest.deleteMany({ where: byConversation });
   await tx.adClick.deleteMany({ where: byConversation });
+  // Cópia da agenda da ponte: sai a da clínica inteira; o cron de hora em hora refaz.
+  await tx.bridgeAgendaSnapshot.deleteMany({ where: { clinicId: t.clinicId } });
 
   // Ficha, aceite do termo e links guardam telefone E contato: casa por qualquer um.
   const byPhoneOrContact = {

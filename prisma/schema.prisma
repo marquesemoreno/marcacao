@@ -247,34 +247,35 @@ model Clinic {
   createdAt                  DateTime @default(now()) @map("created_at")
   updatedAt                  DateTime @updatedAt @map("updated_at")
 
-  users                User[]
-  clinicProcedures     ClinicProcedure[]
-  conversations        Conversation[]
-  cannedResponses      CannedResponse[]
-  whatsappInstance     WhatsappInstance?
-  chatAutomations      ChatAutomation[]
-  whatsappCloudAccount WhatsappCloudAccount?
-  campaignSpends       CampaignSpend[]
-  contactProfiles      ContactClinicProfile[]
-  hospitalIntegration  HospitalIntegration?
-  aiAttendantConfig    AiAttendantConfig?
-  googlePlace          ClinicGooglePlace?
-  broadcastCampaigns   BroadcastCampaign[]
-  automationRules      AutomationRule[]
-  tagAutomations       TagAutomation[]
-  adAccountConnections AdAccountConnection[]
-  shortLinks           ShortLink[]
-  adSyncLogs           AdSyncLog[]
-  receptionTasks       ReceptionTask[]
-  phoneCalls           PhoneCall[]
-  insuranceSettings    ClinicInsuranceSettings?
-  channelConsents      ChannelConsent[]
-  bridgeReminderLogs   BridgeReminderLog[]
-  knowledgeEntries     ClinicKnowledgeEntry[]
-  acquisitionRules     AcquisitionRule[]
-  instagramAccount     InstagramAccount?
+  users                 User[]
+  clinicProcedures      ClinicProcedure[]
+  conversations         Conversation[]
+  cannedResponses       CannedResponse[]
+  whatsappInstance      WhatsappInstance?
+  chatAutomations       ChatAutomation[]
+  whatsappCloudAccount  WhatsappCloudAccount?
+  campaignSpends        CampaignSpend[]
+  contactProfiles       ContactClinicProfile[]
+  hospitalIntegration   HospitalIntegration?
+  aiAttendantConfig     AiAttendantConfig?
+  googlePlace           ClinicGooglePlace?
+  broadcastCampaigns    BroadcastCampaign[]
+  automationRules       AutomationRule[]
+  tagAutomations        TagAutomation[]
+  adAccountConnections  AdAccountConnection[]
+  shortLinks            ShortLink[]
+  adSyncLogs            AdSyncLog[]
+  receptionTasks        ReceptionTask[]
+  phoneCalls            PhoneCall[]
+  insuranceSettings     ClinicInsuranceSettings?
+  channelConsents       ChannelConsent[]
+  bridgeReminderLogs    BridgeReminderLog[]
+  bridgeAgendaSnapshots BridgeAgendaSnapshot[]
+  knowledgeEntries      ClinicKnowledgeEntry[]
+  acquisitionRules      AcquisitionRule[]
+  instagramAccount      InstagramAccount?
   /// Entidade financeira da clínica (módulo financeiro/BPO), se houver.
-  finEntidade          FinEntidade?
+  finEntidade           FinEntidade?
 
   /// Vaga aberta (cancelou/faltou) é oferecida sozinha pelo WhatsApp à lista de espera.
   autoWaitlistOffer        Boolean         @default(false) @map("auto_waitlist_offer")
@@ -426,6 +427,21 @@ model BridgeReminderLog {
   @@unique([clinicId, bridgeNumero])
   @@index([clinicId, phone])
   @@map("bridge_reminder_logs")
+}
+
+/// Cópia da agenda da ponte (próximos 3 dias), usada pelo lembrete D-1 quando ela está fora
+/// do ar (ver bridge-agenda-snapshot.ts). `date` = AAAA-MM-DD; apagada depois da data.
+model BridgeAgendaSnapshot {
+  clinicId String   @map("clinic_id")
+  date     String
+  /// BridgeDailyAppointment[] — nome, telefone, horário, médico e procedimento.
+  items    Json
+  takenAt  DateTime @map("taken_at")
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@id([clinicId, date])
+  @@map("bridge_agenda_snapshots")
 }
 
 /// Config do atendente de IA da clínica (OpenAI) — uma linha por clínica, editável via
