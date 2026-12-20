@@ -277,21 +277,22 @@ model Clinic {
   finEntidade          FinEntidade?
 
   /// Vaga aberta (cancelou/faltou) é oferecida sozinha pelo WhatsApp à lista de espera.
-  autoWaitlistOffer        Boolean @default(false) @map("auto_waitlist_offer")
+  autoWaitlistOffer        Boolean         @default(false) @map("auto_waitlist_offer")
   /// Marca a conversa com "🚨 Urgência Clínica" quando o paciente relata sintoma grave (gestão liga/desliga).
-  urgencyTagEnabled        Boolean @default(false) @map("urgency_tag_enabled")
+  urgencyTagEnabled        Boolean         @default(false) @map("urgency_tag_enabled")
   /// Fora do expediente, a IA completa o pedido de marcação com o paciente (src/lib/after-hours-booking.ts).
-  afterHoursBookingEnabled Boolean @default(false) @map("after_hours_booking_enabled")
+  afterHoursBookingEnabled Boolean         @default(false) @map("after_hours_booking_enabled")
   /// Nível 1 do 4.1: a IA também adianta o pedido no horário comercial, depois de 5 min sem resposta.
-  bookingAssistEnabled     Boolean @default(false) @map("booking_assist_enabled")
+  bookingAssistEnabled     Boolean         @default(false) @map("booking_assist_enabled")
   /// Ponto da clínica pro QR de chegada no celular (src/lib/geo-fence.ts). Null = sem trava.
-  arrivalLat               Float?  @map("arrival_lat")
-  arrivalLng               Float?  @map("arrival_lng")
-  arrivalRadiusM           Int     @default(150) @map("arrival_radius_m")
+  arrivalLat               Float?          @map("arrival_lat")
+  arrivalLng               Float?          @map("arrival_lng")
+  arrivalRadiusM           Int             @default(150) @map("arrival_radius_m")
+  memorias                 ClinicMemoria[]
+
+  closures ClinicClosure[]
 
   @@map("clinics")
-  memorias ClinicMemoria[]
-  closures ClinicClosure[]
 }
 
 /// Dia em que a clínica não abre além dos feriados nacionais: feriado municipal, ponto
@@ -1989,17 +1990,17 @@ model AdClick {
 /// cron ad-conversions; a Meta recebe pela Conversions API (metaSentAt) e o Google Ads busca
 /// a planilha /api/conversions/google-ads. Só evento + identificador de clique.
 model AdConversion {
-  id         String    @id @default(cuid())
-  adClickId  String    @map("ad_click_id")
-  kind       String
-  occurredAt DateTime  @map("occurred_at")
-  metaSentAt DateTime? @map("meta_sent_at")
-  metaError  String?   @map("meta_error")
+  id           String    @id @default(cuid())
+  adClickId    String    @map("ad_click_id")
+  kind         String
+  occurredAt   DateTime  @map("occurred_at")
+  metaSentAt   DateTime? @map("meta_sent_at")
+  metaError    String?   @map("meta_error")
   /// Enviada ao Google Ads pela API (conta conectada da clínica). A planilha
   /// /api/conversions/google-ads deixa de fora as que já foram por aqui.
   googleSentAt DateTime? @map("google_sent_at")
   googleError  String?   @map("google_error")
-  createdAt  DateTime  @default(now()) @map("created_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
 
   adClick AdClick @relation(fields: [adClickId], references: [id], onDelete: Cascade)
 
@@ -2169,39 +2170,39 @@ model FinEntidade {
   ativo                 Boolean   @default(true)
   createdAt             DateTime  @default(now()) @map("created_at")
 
-  escritorio        FinEscritorio?         @relation(fields: [escritorioId], references: [id])
-  clinic            Clinic?                @relation(fields: [clinicId], references: [id])
-  acessos           FinEntidadeAcesso[]
-  planoContas       FinPlanoConta[]
-  mapeamentos       FinMapeamentoConta[]
-  itensFiscais      FinItemFiscal[]
-  notasFiscais      FinNotaFiscal[]
-  achadosFiscais    FinFiscalAchado[]
-  grupo             FinEntidade?           @relation("FinEntidadeGrupo", fields: [grupoId], references: [id], onDelete: Restrict)
-  filiais           FinEntidade[]          @relation("FinEntidadeGrupo")
-  centrosCusto      FinCentroCusto[]
-  contrapartes      FinContraparte[]
-  contasBancarias   FinContaBancaria[]
-  titulos           FinTitulo[]
-  apropriacoes      FinTituloApropriacao[]
-  rateioModelos     FinRateioModelo[]
-  eventos           FinEvento[]
-  alcada            FinAlcada?
-  documentos        FinDocumento[]
+  escritorio         FinEscritorio?         @relation(fields: [escritorioId], references: [id])
+  clinic             Clinic?                @relation(fields: [clinicId], references: [id])
+  acessos            FinEntidadeAcesso[]
+  planoContas        FinPlanoConta[]
+  mapeamentos        FinMapeamentoConta[]
+  itensFiscais       FinItemFiscal[]
+  notasFiscais       FinNotaFiscal[]
+  achadosFiscais     FinFiscalAchado[]
+  grupo              FinEntidade?           @relation("FinEntidadeGrupo", fields: [grupoId], references: [id], onDelete: Restrict)
+  filiais            FinEntidade[]          @relation("FinEntidadeGrupo")
+  centrosCusto       FinCentroCusto[]
+  contrapartes       FinContraparte[]
+  contasBancarias    FinContaBancaria[]
+  titulos            FinTitulo[]
+  apropriacoes       FinTituloApropriacao[]
+  rateioModelos      FinRateioModelo[]
+  eventos            FinEvento[]
+  alcada             FinAlcada?
+  documentos         FinDocumento[]
   fechamentoArquivos FinFechamentoArquivo[]
   fechamentos        FinFechamentoMensal[]
-  movimentos        FinMovimento[]
-  extratos          FinExtratoImportacao[]
-  extratoLinhas     FinExtratoLinha[]
-  conciliacoes      FinConciliacao[]
-  regrasConciliacao FinRegraConciliacao[]
+  movimentos         FinMovimento[]
+  extratos           FinExtratoImportacao[]
+  extratoLinhas      FinExtratoLinha[]
+  conciliacoes       FinConciliacao[]
+  regrasConciliacao  FinRegraConciliacao[]
   contasObrigatorias FinContaObrigatoria[]
-  metas             FinMeta[]
-  tarefas           FinTarefa[]
-  procedimentos     FinProcedimento[]
-  bens              FinBem[]
-  balancoItens      FinBalancoItem[]
-  travaGestao       FinTravaGestao?
+  metas              FinMeta[]
+  tarefas            FinTarefa[]
+  procedimentos      FinProcedimento[]
+  bens               FinBem[]
+  balancoItens       FinBalancoItem[]
+  travaGestao        FinTravaGestao?
 
   @@index([escritorioId])
   @@index([grupoId])
@@ -2227,32 +2228,32 @@ model FinEntidadeAcesso {
 /// Plano de contas em árvore. entidadeId null = MODELO PADRÃO (copiado para cada entidade).
 /// grupoDre: ver src/lib/fin/chart-of-accounts.ts. TRANSFERENCIA e NAO_OPERACIONAL ficam fora da DRE.
 model FinPlanoConta {
-  id               String  @id @default(cuid())
-  entidadeId       String? @map("entidade_id")
-  paiId            String? @map("pai_id")
+  id               String   @id @default(cuid())
+  entidadeId       String?  @map("entidade_id")
+  paiId            String?  @map("pai_id")
   /// "3.1", "4.2"…
   codigo           String
   nome             String
-  grupoDre         String  @map("grupo_dre")
+  grupoDre         String   @map("grupo_dre")
   /// false = conta sintética (só agrupa).
-  aceitaLancamento Boolean @default(true) @map("aceita_lancamento")
-  origem           String  @default("CONECTA")
-  origemId         String? @map("origem_id")
-  ativo            Boolean @default(true)
+  aceitaLancamento Boolean  @default(true) @map("aceita_lancamento")
+  origem           String   @default("CONECTA")
+  origemId         String?  @map("origem_id")
+  ativo            Boolean  @default(true)
   /// IMPOSTO_SOBRE_RECEITA, RETENCAO_ISS… (§4.9 b): a automação acha a conta pelo papel.
-  papelSistema     String? @map("papel_sistema")
+  papelSistema     String?  @map("papel_sistema")
   /// RECEITA, VARIAVEL, FIXO, FINANCEIRO, TRIBUTO_LUCRO, INVESTIMENTO, FINANCIAMENTO, MOVIMENTACAO
   /// (TIPOS_FLUXO em chart-of-accounts.ts). Só nas folhas.
-  tipoFluxo        String? @map("tipo_fluxo")
+  tipoFluxo        String?  @map("tipo_fluxo")
   /// Minúsculas e sem acento; acham a conta e sugerem a classificação.
   palavrasChave    String[] @default([]) @map("palavras_chave")
 
   /// Restrict: apagar a entidade nunca pode transformar as contas dela em modelo padrão.
-  entidade      FinEntidade?      @relation(fields: [entidadeId], references: [id], onDelete: Restrict)
-  pai           FinPlanoConta?    @relation("FinPlanoContaArvore", fields: [paiId], references: [id])
-  filhas        FinPlanoConta[]   @relation("FinPlanoContaArvore")
-  rateios       FinTituloRateio[]
-  rateioModelos FinRateioModelo[]
+  entidade           FinEntidade?      @relation(fields: [entidadeId], references: [id], onDelete: Restrict)
+  pai                FinPlanoConta?    @relation("FinPlanoContaArvore", fields: [paiId], references: [id])
+  filhas             FinPlanoConta[]   @relation("FinPlanoContaArvore")
+  rateios            FinTituloRateio[]
+  rateioModelos      FinRateioModelo[]
   contrapartesPadrao FinContraparte[]
 
   @@unique([entidadeId, codigo])
@@ -2535,10 +2536,10 @@ model FinCentroCusto {
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
-  entidade FinEntidade       @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
-  pai      FinCentroCusto?   @relation("FinCentroCustoArvore", fields: [paiId], references: [id], onDelete: NoAction)
-  filhos   FinCentroCusto[]  @relation("FinCentroCustoArvore")
-  rateios  FinTituloRateio[]
+  entidade           FinEntidade       @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  pai                FinCentroCusto?   @relation("FinCentroCustoArvore", fields: [paiId], references: [id], onDelete: NoAction)
+  filhos             FinCentroCusto[]  @relation("FinCentroCustoArvore")
+  rateios            FinTituloRateio[]
   contrapartesPadrao FinContraparte[]
 
   @@index([entidadeId])
@@ -2576,8 +2577,8 @@ model FinContraparte {
   entidade     FinEntidade     @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
   contaPadrao  FinPlanoConta?  @relation(fields: [contaPadraoId], references: [id], onDelete: SetNull)
   centroPadrao FinCentroCusto? @relation(fields: [centroPadraoId], references: [id], onDelete: SetNull)
-  titulos      FinTitulo[]       @relation("TituloContraparte")
-  reembolsos   FinTitulo[]       @relation("TituloReembolso")
+  titulos      FinTitulo[]     @relation("TituloContraparte")
+  reembolsos   FinTitulo[]     @relation("TituloReembolso")
 
   @@unique([entidadeId, origem, origemId])
   @@index([entidadeId, documento])
@@ -2586,44 +2587,44 @@ model FinContraparte {
 
 /// Conta bancária, caixa físico, maquininha, aplicação ou cartão de crédito (B1).
 model FinContaBancaria {
-  id                   String    @id @default(cuid())
-  entidadeId           String    @map("entidade_id")
+  id                           String    @id @default(cuid())
+  entidadeId                   String    @map("entidade_id")
   /// CORRENTE | POUPANCA | CAIXA_FISICO | ADQUIRENTE | APLICACAO | CARTAO_CREDITO | ESPERA ("Banco a identificar")
-  tipo                 String
-  bancoCodigo          String?   @map("banco_codigo")
-  agencia              String?
-  conta                String?
-  apelido              String
-  saldoInicialCentavos BigInt    @default(0) @map("saldo_inicial_centavos")
-  saldoInicialData     DateTime  @map("saldo_inicial_data") @db.Date
-  origem               String    @default("CONECTA")
-  origemId             String?   @map("origem_id")
-  ativo                Boolean   @default(true)
+  tipo                         String
+  bancoCodigo                  String?   @map("banco_codigo")
+  agencia                      String?
+  conta                        String?
+  apelido                      String
+  saldoInicialCentavos         BigInt    @default(0) @map("saldo_inicial_centavos")
+  saldoInicialData             DateTime  @map("saldo_inicial_data") @db.Date
+  origem                       String    @default("CONECTA")
+  origemId                     String?   @map("origem_id")
+  ativo                        Boolean   @default(true)
   /// Bloquear saldo (B4b): nada entra, sai ou é desconciliado até esta data (inclusive).
-  bloqueadoAte         DateTime? @map("bloqueado_ate") @db.Date
-  bloqueadoPor         String?   @map("bloqueado_por")
+  bloqueadoAte                 DateTime? @map("bloqueado_ate") @db.Date
+  bloqueadoPor                 String?   @map("bloqueado_por")
   /// Liberação temporária (até 24 h, com motivo) de quem pode desbloquear.
-  liberadoAte          DateTime? @map("liberado_ate")
-  liberadoMotivo       String?   @map("liberado_motivo")
-  liberadoPor          String?   @map("liberado_por")
+  liberadoAte                  DateTime? @map("liberado_ate")
+  liberadoMotivo               String?   @map("liberado_motivo")
+  liberadoPor                  String?   @map("liberado_por")
   /// Cheque especial (só CORRENTE, 1e): limite e taxa mensal em pontos-base (teto 800 = 8% a.m.).
-  chequeEspecialLimiteCentavos BigInt? @map("cheque_especial_limite_centavos")
-  chequeEspecialTaxaBp         Int?    @map("cheque_especial_taxa_bp")
+  chequeEspecialLimiteCentavos BigInt?   @map("cheque_especial_limite_centavos")
+  chequeEspecialTaxaBp         Int?      @map("cheque_especial_taxa_bp")
   /// Cartão de crédito (só CARTAO_CREDITO, 1e): dias 1–28 e a conta corrente que paga a fatura.
-  cartaoFechamentoDia    Int?    @map("cartao_fechamento_dia")
-  cartaoVencimentoDia    Int?    @map("cartao_vencimento_dia")
-  cartaoContaPagamentoId String? @map("cartao_conta_pagamento_id")
-  createdAt            DateTime  @default(now()) @map("created_at")
-  updatedAt            DateTime  @updatedAt @map("updated_at")
+  cartaoFechamentoDia          Int?      @map("cartao_fechamento_dia")
+  cartaoVencimentoDia          Int?      @map("cartao_vencimento_dia")
+  cartaoContaPagamentoId       String?   @map("cartao_conta_pagamento_id")
+  createdAt                    DateTime  @default(now()) @map("created_at")
+  updatedAt                    DateTime  @updatedAt @map("updated_at")
 
-  entidade      FinEntidade            @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
-  cartaoContaPagamento FinContaBancaria?  @relation("CartaoPagoPor", fields: [cartaoContaPagamentoId], references: [id], onDelete: SetNull)
-  cartoesPagos         FinContaBancaria[] @relation("CartaoPagoPor")
+  entidade             FinEntidade            @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
+  cartaoContaPagamento FinContaBancaria?      @relation("CartaoPagoPor", fields: [cartaoContaPagamentoId], references: [id], onDelete: SetNull)
+  cartoesPagos         FinContaBancaria[]     @relation("CartaoPagoPor")
   parcelasCartao       FinParcela[]
-  movimentos    FinMovimento[]
-  extratos      FinExtratoImportacao[]
-  extratoLinhas FinExtratoLinha[]
-  regras        FinRegraConciliacao[]
+  movimentos           FinMovimento[]
+  extratos             FinExtratoImportacao[]
+  extratoLinhas        FinExtratoLinha[]
+  regras               FinRegraConciliacao[]
 
   @@unique([entidadeId, apelido])
   @@map("fin_contas_bancarias")
@@ -2632,36 +2633,36 @@ model FinContaBancaria {
 /// Título a pagar ou a receber (B2). A etapa é a fila de trabalho (workflow.ts); o status é o
 /// dinheiro. Rateio em fin_titulo_rateios; competência mês a mês em fin_titulo_apropriacoes.
 model FinTitulo {
-  id               String    @id @default(cuid())
-  entidadeId       String    @map("entidade_id")
+  id                     String    @id @default(cuid())
+  entidadeId             String    @map("entidade_id")
   /// RECEBER | PAGAR
-  natureza         String
-  contraparteId    String?   @map("contraparte_id")
+  natureza               String
+  contraparteId          String?   @map("contraparte_id")
   /// Reembolsável (2c): sócio ou funcionário que pagou do próprio bolso; o pagamento da conta é o reembolso.
-  reembolsoContraparteId String? @map("reembolso_contraparte_id")
-  descricao        String
-  documentoNumero  String?   @map("documento_numero")
-  dataEmissao      DateTime  @map("data_emissao") @db.Date
+  reembolsoContraparteId String?   @map("reembolso_contraparte_id")
+  descricao              String
+  documentoNumero        String?   @map("documento_numero")
+  dataEmissao            DateTime  @map("data_emissao") @db.Date
   /// Primeiro mês da competência (dia 1).
-  dataCompetencia  DateTime  @map("data_competencia") @db.Date
+  dataCompetencia        DateTime  @map("data_competencia") @db.Date
   /// IPTU = 12 (§4.9 d).
-  apropriacaoMeses Int       @default(1) @map("apropriacao_meses")
-  valorCentavos    BigInt    @map("valor_centavos")
+  apropriacaoMeses       Int       @default(1) @map("apropriacao_meses")
+  valorCentavos          BigInt    @map("valor_centavos")
   /// ABERTO | PARCIAL | QUITADO | CANCELADO
-  status           String    @default("ABERTO")
-  etapa            String    @default("RASCUNHO")
-  aprovadoPor      String?   @map("aprovado_por")
-  aprovadoEm       DateTime? @map("aprovado_em")
+  status                 String    @default("ABERTO")
+  etapa                  String    @default("RASCUNHO")
+  aprovadoPor            String?   @map("aprovado_por")
+  aprovadoEm             DateTime? @map("aprovado_em")
   /// ALCADA | GESTOR | SOCIO_DELEGADO
-  aprovacaoRegra   String?   @map("aprovacao_regra")
-  rejeitadoMotivo  String?   @map("rejeitado_motivo")
-  canceladoMotivo  String?   @map("cancelado_motivo")
-  origem           String    @default("CONECTA")
-  origemId         String?   @map("origem_id")
-  versao           Int       @default(1)
-  criadoPor        String?   @map("criado_por")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  aprovacaoRegra         String?   @map("aprovacao_regra")
+  rejeitadoMotivo        String?   @map("rejeitado_motivo")
+  canceladoMotivo        String?   @map("cancelado_motivo")
+  origem                 String    @default("CONECTA")
+  origemId               String?   @map("origem_id")
+  versao                 Int       @default(1)
+  criadoPor              String?   @map("criado_por")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
 
   entidade    FinEntidade       @relation(fields: [entidadeId], references: [id], onDelete: Cascade)
   contraparte FinContraparte?   @relation("TituloContraparte", fields: [contraparteId], references: [id], onDelete: NoAction)
