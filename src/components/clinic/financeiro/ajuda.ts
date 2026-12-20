@@ -155,6 +155,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
       { nome: "Despesa…", texto: "Saída sem conta lançada: lança a despesa (conta do plano, centro, fornecedor) e já concilia. Dá para marcar “Criar regra” para as próximas iguais." },
       { nome: "Tarifa, Saída avulsa e Entrada avulsa", texto: "Lança a linha como tarifa do banco ou ajuste, com uma descrição, e já concilia." },
       { nome: "Banco a identificar", texto: "Não sabe de quem é? A linha vai para uma conta à parte e a conciliação segue. Lá, depois, ela vira o pagamento ou o recebimento de uma conta, ou um ajuste." },
+      { nome: "Nova transferência", texto: "Passa dinheiro de uma conta própria para outra, como do banco para o caixinha: sai de uma e entra na outra. Em “Últimas transferências”, Estornar desfaz os dois lados." },
       { nome: "Ignorar", texto: "Deixa a linha de fora, com o motivo (ex.: lançada duas vezes pelo banco)." },
       { nome: "Bloquear saldo", texto: "Depois da diferença zero, trava a conta até a data escolhida: nada entra, sai ou é desconciliado até lá." },
       { nome: "Liberar por algumas horas e Desbloquear", texto: "Abre a conta bloqueada por 1 a 24 horas, com motivo no histórico, ou tira o bloqueio." },
@@ -164,6 +165,7 @@ export const AJUDA_FIN: Record<SecaoFin | "aprovar", AjudaPagina> = {
     regras: [
       "A sugestão nunca concilia sozinha: alguém confirma.",
       "Entrada no banco não paga conta a pagar; saída não recebe conta a receber; o valor nunca passa do que falta.",
+      "Transferência entre contas não entra na DRE nem no caixa do mês; a já conciliada só se estorna depois de desfazer a conciliação.",
       "Conta bloqueada não aceita lançamento nem desconciliação até a data do bloqueio.",
     ],
   },

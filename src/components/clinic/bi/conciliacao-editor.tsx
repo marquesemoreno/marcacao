@@ -10,6 +10,7 @@ import { executarRegras } from "@/actions/fin-regras";
 import { formatBRL } from "@/lib/fin/money";
 import { confirmar, pedirTexto } from "@/lib/perguntar";
 import { biCard as card, brDate } from "./shared";
+import { Transferencias } from "./transferencias";
 import { BloqueioSaldo, DespesaDaLinha, RegrasConciliacao } from "./conciliacao-regras";
 
 type Dados = Extract<ConciliacaoData, { ok: true; vazio: false }>;
@@ -124,6 +125,7 @@ export function ConciliacaoEditor({ dados, entidadeId, basePath }: { dados: Dado
       <Prova prova={prova} diaria={dados.diaria} saldoInicial={dados.saldoInicial} />
       <BloqueioSaldo key={dados.contaId} dados={dados} entidadeId={entidadeId} />
       <ContaEspera espera={dados.espera} parcelas={dados.candidatos.parcelas} podeConciliar={dados.podeConciliar} entidadeId={entidadeId} />
+      <Transferencias key={`transf-${dados.contaId}`} dados={dados.transferencias} contaId={dados.contaId} entidadeId={entidadeId} />
 
       <section className={card} aria-labelledby="conc-pendentes">
         <div className="flex flex-wrap items-center justify-between gap-3">

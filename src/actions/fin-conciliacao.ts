@@ -17,6 +17,7 @@ import { serveParaSaida, type DreGroup } from "@/lib/fin/chart-of-accounts";
 import { APELIDO_ESPERA, chaveIdentificacao, pendenciasEspera, TIPO_ESPERA } from "@/lib/fin/conta-espera";
 import type { Tx, Ctx } from "@/lib/fin/conciliacao-nucleo";
 import { planoDe } from "@/lib/fin/plano-entidade";
+import { TIPOS_SEM_TRANSFERENCIA } from "@/lib/fin/transferencia";
 
 /** Baixa e conciliação (B4, ARQUITETURA_BPO_FINANCEIRO.md §4.1, §6.4): pagar contas (em lote, com
  * desconto, juros e multa), estornar, importar o extrato OFX e casar cada linha com o movimento,
@@ -217,7 +218,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
   try {
     const contas = await prisma.finContaBancaria.findMany({
       where: { entidadeId: ctx.entidadeId, ativo: true, tipo: { not: TIPO_ESPERA } },
-      select: { id: true, apelido: true, conta: true, saldoInicialCentavos: true, saldoInicialData: true },
+      select: { id: true, apelido: true, tipo: true, conta: true, saldoInicialCentavos: true, saldoInicialData: true },
       orderBy: { apelido: "asc" },
     });
     // B4b: bloqueio e regras. Antes da migration, a tela segue sem eles.
@@ -292,7 +293,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
     // Movimento estornado e o próprio estorno se anulam: não pedem extrato.
     const neutro = (m: (typeof movs)[number]) => !!m.estorno || !!m.estornoDeId;
     const rotuloMov = (m: (typeof movs)[number]) =>
-      m.parcela ? [m.parcela.titulo.descricao, m.parcela.titulo.contraparte?.nome].filter(Boolean).join(" · ") : `${m.tipo === "TARIFA" ? "Tarifa" : "Avulso"}: ${m.descricao ?? ""}`.trim();
+      m.parcela ? [m.parcela.titulo.descricao, m.parcela.titulo.contraparte?.nome].filter(Boolean).join(" · ") : `${m.tipo === "TARIFA" ? "Tarifa" : m.tipo === "TRANSFERENCIA" ? "Transferência" : "Avulso"}: ${m.descricao ?? ""}`.trim();
     const movAbertos = movs.filter((m) => !neutro(m) && !m.conciliacoes.length);
     const parcelasAbertas = parcelas
       .map((p) => ({
@@ -338,7 +339,7 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
     const movPorId = new Map(movAbertos.map((m) => [m.id, m]));
     const parPorId = new Map(parcelasAbertas.map((p) => [p.id, p]));
 
-    const espera = await esperaDe(ctx.entidadeId);
+    const [espera, transferencias] = await Promise.all([esperaDe(ctx.entidadeId), transferenciasDe(ctx.entidadeId)]);
 
     const baseProva = ultima?.saldoData
       ? {
@@ -394,6 +395,12 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
       b4b: !!b4b,
       bloqueio,
       espera,
+      transferencias: {
+        contas: contas.filter((c) => !TIPOS_SEM_TRANSFERENCIA.includes(c.tipo)).map((c) => ({ id: c.id, apelido: c.apelido })),
+        itens: transferencias,
+        podeLancar: pode(ctx, "APROVADO", "pagar").ok,
+        podeEstornar: pode(ctx, "PAGO", "estornar_pagamento").ok,
+      },
       regras: regras.map((r) => ({
         id: r.id,
         nome: r.nome,
@@ -425,6 +432,36 @@ export async function getConciliacao(contaBancariaId?: string, entidadeId?: stri
     if (isMissingTable(e)) return { ok: false as const, reason: "migration" as const };
     throw e;
   }
+}
+
+/** Últimas transferências entre contas próprias. A entrada aponta a saída (transferenciaParId). */
+async function transferenciasDe(entidadeId: string) {
+  const select = { id: true, dataCaixa: true, valorCentavos: true, descricao: true, transferenciaParId: true, conta: { select: { apelido: true } }, estorno: { select: { id: true } }, conciliacoes: { where: { desfeitaEm: null }, select: { id: true } } } as const;
+  const lados = await prisma.finMovimento.findMany({
+    where: { entidadeId, tipo: "TRANSFERENCIA", transferenciaParId: { not: null }, conta: { tipo: { not: TIPO_ESPERA } } },
+    select,
+    orderBy: [{ dataCaixa: "desc" }, { createdAt: "desc" }],
+    take: 30,
+  });
+  if (!lados.length) return [];
+  const pares = new Map((await prisma.finMovimento.findMany({ where: { entidadeId, id: { in: lados.map((l) => l.transferenciaParId!) } }, select })).map((p) => [p.id, p]));
+  return lados.flatMap((l) => {
+    const par = pares.get(l.transferenciaParId!);
+    if (!par) return [];
+    const [de, para] = l.valorCentavos > BigInt(0) ? [par, l] : [l, par];
+    return [
+      {
+        id: l.id,
+        data: ymd(l.dataCaixa),
+        valorCentavos: Math.abs(Number(l.valorCentavos)),
+        de: de.conta.apelido,
+        para: para.conta.apelido,
+        observacao: l.descricao?.split(": ").slice(1).join(": ") || null,
+        estornada: !!l.estorno,
+        conciliada: l.conciliacoes.length > 0 || par.conciliacoes.length > 0,
+      },
+    ];
+  });
 }
 
 // ───────────── Conciliar ─────────────
