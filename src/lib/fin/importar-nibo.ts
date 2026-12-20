@@ -42,7 +42,8 @@ export type ContaNibo = {
   rateio: { contaId: string; centro: { id: string } | { novo: string } | null; valor: number }[];
   pago?: { data: string; contaBancariaId: string };
 };
-export type LinhaNibo = { n: number; status: "NOVO" | "JA_EXISTE" | "ERRO"; descricao: string; motivo?: string; dados?: ContaNibo };
+/** LIGAR: só falta dizer o banco ou a categoria; não é erro da planilha. */
+export type LinhaNibo = { n: number; status: "NOVO" | "JA_EXISTE" | "LIGAR" | "ERRO"; descricao: string; motivo?: string; dados?: ContaNibo };
 export type CategoriaNibo = { chave: string; nome: string; contas: number };
 
 export const chaveCategoria = (s: string) => chaveColuna(s).slice(0, 180);
@@ -101,7 +102,7 @@ export function conferirNibo(p: Planilha, base: BaseNibo): { erro: string | null
     }
   };
   const ordenar = (mapa: Map<string, CategoriaNibo>) => [...mapa.values()].sort((a, b) => b.contas - a.contas || a.nome.localeCompare(b.nome, "pt-BR"));
-  const lerPagamento = (g: Linha[], competencia: string): { erro: string } | { data: string; contaBancariaId: string } => {
+  const lerPagamento = (g: Linha[], competencia: string): { erro: string; ligar?: true } | { data: string; contaBancariaId: string } => {
     const { "data de pagamento": texto, banco = "" } = g[0].campos;
     if (g.some((l) => l.campos["data de pagamento"] !== texto || (l.campos.banco ?? "") !== banco)) return { erro: "Paga em mais de uma data ou banco: lance à mão." };
     const data = lerData(texto);
@@ -109,7 +110,7 @@ export function conferirNibo(p: Planilha, base: BaseNibo): { erro: string | null
     if (data > base.hoje) return { erro: "Data de pagamento no futuro." };
     if (!chaveCategoria(banco)) return { erro: "Falta o banco do pagamento." };
     const conta = base.bancos.get(chaveCategoria(banco));
-    if (!conta) return { erro: `Ligue o banco “${banco}” a uma conta bancária.` };
+    if (!conta) return { erro: `Ligue o banco “${banco}” a uma conta bancária.`, ligar: true };
     if (data >= conta.desde) return { erro: `${pagar ? "Paga" : "Recebida"} em ${br(data)}: a conta ${conta.apelido} começa no Conecta em ${br(conta.desde)} e dali em diante vale o extrato.` };
     if (conta.bloqueadoAte && data <= conta.bloqueadoAte) return { erro: `A conta ${conta.apelido} está com o saldo bloqueado até ${br(conta.bloqueadoAte)}.` };
     const fechado = [data.slice(0, 7), competencia.slice(0, 7)].find((m) => base.fechados.has(m));
@@ -123,6 +124,7 @@ export function conferirNibo(p: Planilha, base: BaseNibo): { erro: string | null
     const avulso = !nome || AVULSOS.has(chaveColuna(nome));
     const descricao = (v("descricao") || v("detalhamento") || nome || v("categoria")).slice(0, 200);
     const erro = (motivo: string): LinhaNibo => ({ n, status: "ERRO", descricao, motivo });
+    const ligar = (motivo: string): LinhaNibo => ({ n, status: "LIGAR", descricao, motivo });
     contar(categorias, g, "categoria");
     if (historico) contar(bancos, g, "banco");
 
@@ -138,7 +140,7 @@ export function conferirNibo(p: Planilha, base: BaseNibo): { erro: string | null
     if (!dataCompetencia) return erro("Competência inválida.");
     if (!descricao) return erro("Falta a descrição.");
     const pago = historico ? lerPagamento(g, dataCompetencia) : undefined;
-    if (pago && "erro" in pago) return erro(pago.erro);
+    if (pago && "erro" in pago) return pago.ligar ? ligar(pago.erro) : erro(pago.erro);
 
     const rateio = new Map<string, ContaNibo["rateio"][number]>();
     for (const l of g) {
@@ -147,7 +149,7 @@ export function conferirNibo(p: Planilha, base: BaseNibo): { erro: string | null
       const chave = chaveCategoria(l.campos.categoria);
       if (!chave) return erro(`Falta a categoria na linha ${l.n}.`);
       const conta = base.categorias.get(chave);
-      if (!conta) return erro(`Ligue a categoria “${l.campos.categoria}” a uma conta do plano.`);
+      if (!conta) return ligar(`Ligue a categoria “${l.campos.categoria}” a uma conta do plano.`);
       if ("erro" in conta) return erro(conta.erro);
       const nomeCentro = (l.campos["centro de custo"] ?? "").slice(0, 120).trim();
       const centroId = centros.get(chaveColuna(nomeCentro));

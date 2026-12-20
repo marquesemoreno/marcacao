@@ -87,8 +87,8 @@ describe("conferirNibo", () => {
     });
     expect(r.linhas.map((l) => [l.descricao, l.status, l.motivo])).toEqual([
       ["Ana Lima", "ERRO", "A conta 4.2.04 está desativada."],
-      ["x", "ERRO", "Ligue a categoria “Café” a uma conta do plano."],
-      ["y", "ERRO", "Ligue a categoria “café” a uma conta do plano."],
+      ["x", "LIGAR", "Ligue a categoria “Café” a uma conta do plano."],
+      ["y", "LIGAR", "Ligue a categoria “café” a uma conta do plano."],
     ]);
     expect(r.categorias).toEqual([{ chave: "cafe", nome: "Café", contas: 2 }, { chave: "energia", nome: "Energia", contas: 1 }]);
   });
@@ -156,6 +156,7 @@ describe("conferirNibo", () => {
     it("banco sem ligação, sem nome, com saldo bloqueado, data ruim, futura ou dividida é erro com motivo", () => {
       const r = hist([l("1", "12/03/2026", "Caixa"), l("2", "12/03/2026", ""), l("3", "31/02/2026"), l("4", "21/12/2026"), l("5"), l("5", "13/03/2026")], { bancos: new Map([["itau", { ...itau, desde: "2027-01-01" }]]) });
       expect(r.linhas.map((x) => x.motivo)).toEqual([expect.stringMatching(/Ligue o banco “Caixa”/), expect.stringMatching(/banco/), expect.stringMatching(/inválida/), expect.stringMatching(/futuro/), expect.stringMatching(/mais de uma data ou banco/)]);
+      expect(r.linhas.map((x) => x.status)).toEqual(["LIGAR", "ERRO", "ERRO", "ERRO", "ERRO"]);
       expect(hist([l("1")], { bancos: new Map([["itau", { ...itau, bloqueadoAte: "2026-03-12" }]]) }).linhas[0].motivo).toMatch(/bloqueado até 12\/03\/2026/);
     });
 

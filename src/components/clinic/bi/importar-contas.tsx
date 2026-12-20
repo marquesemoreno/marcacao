@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Download, Loader2, Upload } from "lucide-react";
@@ -9,6 +10,7 @@ import { conferirImportacaoNibo, importarNibo, salvarBancosNibo, salvarCategoria
 import { ehNibo } from "@/lib/fin/importar-nibo";
 import { decodificar, lerCsv } from "@/lib/fin/planilha";
 import { formatBRL } from "@/lib/fin/money";
+import { errorMessage } from "@/lib/error-message";
 import { LigacoesNibo } from "./ligacoes-nibo";
 
 const CAB = "descrição;contato;vencimento;valor;conta;documento;emissão;competência";
@@ -16,12 +18,12 @@ const MODELO = {
   PAGAR: `﻿${CAB}\r\nEnergia dezembro;Coelba;10/01/2027;1.234,56;4.2.04;NF 123;15/12/2026;12/2026\r\n`,
   RECEBER: `﻿${CAB}\r\nAluguel de sala janeiro;Dra. Ana Souza;05/01/2027;800,00;1.5;;;\r\n`,
 };
-const TOM = { NOVO: "", JA_EXISTE: "text-slate-500", REPETIDO: "text-slate-500", ERRO: "text-rose-700 dark:text-rose-400" } as const;
+const TOM = { NOVO: "", LIGAR: "text-amber-700 dark:text-amber-400", JA_EXISTE: "text-slate-500", REPETIDO: "text-slate-500", ERRO: "text-rose-700 dark:text-rose-400" } as const;
 const btn = "inline-flex h-9 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold disabled:opacity-40 dark:border-slate-700";
 const LOTE = 20;
 
-type Conferencia = Awaited<ReturnType<typeof conferirImportacaoContas>>;
 type ConferenciaNibo = Awaited<ReturnType<typeof conferirImportacaoNibo>>;
+type Conferencia = { erro: string | null; linhas: { n: number; status: keyof typeof TOM; descricao: string; motivo?: string }[] };
 
 /** 3d-2: importar contas por planilha (do Nibo, também o histórico já pago): escolhe o arquivo, confere, grava em lotes. */
 export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PAGAR" | "RECEBER"; entidadeId?: string; fechar: () => void }) {
@@ -46,7 +48,7 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
         setNibo(null);
         return void toast.error(e instanceof Error ? e.message : "Não deu para ler a planilha.");
       }
-      await conferir(t);
+      await conferir(t).catch((e) => void toast.error(errorMessage(e, "Não deu para conferir a planilha. Tente de novo.")));
     });
   }
 
@@ -65,12 +67,17 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
     start(async () => {
       let criadas = 0;
       let aprovadas = 0;
+      let parou = false;
       const falhas: { n: number; erro: string }[] = [];
       for (let i = 0; i < novas.length; i += LOTE) {
         setProgresso(`Gravando ${Math.min(i + LOTE, novas.length)} de ${novas.length}…`);
-        const r = await (nibo ? importarNibo(texto, natureza, novas.slice(i, i + LOTE), entidadeId) : importarContas(texto, natureza, lote, novas.slice(i, i + LOTE), entidadeId));
+        const r = await (nibo ? importarNibo(texto, natureza, novas.slice(i, i + LOTE), entidadeId) : importarContas(texto, natureza, lote, novas.slice(i, i + LOTE), entidadeId)).catch((e) => ({
+          ok: false as const,
+          error: errorMessage(e, "A conexão caiu no meio da importação."),
+        }));
         if (!r.ok) {
-          toast.error(r.error);
+          parou = true;
+          toast.error(`${r.error} Envie o mesmo arquivo de novo para continuar: o que já entrou não duplica.`, { duration: 15_000 });
           break;
         }
         criadas += r.criadas;
@@ -87,7 +94,8 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
         setConf({ erro: null, linhas: falhas.map((f) => ({ n: f.n, status: "ERRO" as const, descricao: conf.linhas.find((l) => l.n === f.n)?.descricao ?? "", motivo: f.erro })) });
         setTexto(null);
         setNibo(null);
-      } else fechar();
+      } else if (parou) setConf(null);
+      else fechar();
     });
   }
 
@@ -137,6 +145,7 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
                 <b>{novas}</b> {novas === 1 ? "conta entra" : "contas entram"}
                 {conta("JA_EXISTE") > 0 && ` · ${conta("JA_EXISTE")} já lançada(s)`}
                 {conta("REPETIDO") > 0 && ` · ${conta("REPETIDO")} repetida(s) na planilha`}
+                {conta("LIGAR") > 0 && ` · ${conta("LIGAR")} ${conta("LIGAR") === 1 ? "espera" : "esperam"} você ligar banco ou categoria, abaixo`}
                 {conta("ERRO") > 0 && ` · ${conta("ERRO")} com erro`}
               </>
             ) : (
@@ -153,7 +162,12 @@ export function ImportarContas({ natureza, entidadeId, fechar }: { natureza: "PA
               <b>Histórico:</b> as contas entram já {natureza === "PAGAR" ? "pagas" : "recebidas"}, com a data real, sem passar por aprovação e sem mexer no saldo do banco. Só entra o que é anterior ao saldo inicial de cada conta bancária; dali em diante vale o extrato.
             </p>
           )}
-          {nibo?.historico && texto && (
+          {nibo?.historico && texto && nibo.contasBancarias.length === 0 && (
+            <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
+              Esta empresa ainda não tem conta bancária. Cadastre em <Link href="/clinic/financeiro?aba=cadastros" className="underline">Cadastros</Link>, com a data e o saldo inicial, e envie o arquivo de novo.
+            </p>
+          )}
+          {nibo?.historico && texto && nibo.contasBancarias.length > 0 && (
             <LigacoesNibo
               id={`banco-${natureza}`}
               titulo="Bancos do Nibo"

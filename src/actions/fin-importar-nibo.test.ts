@@ -69,7 +69,7 @@ describe("conferir", () => {
     expect(r.linhas.map((l) => [l.n, l.status])).toEqual([
       [2, "NOVO"],
       [3, "NOVO"],
-      [4, "ERRO"],
+      [4, "LIGAR"],
       [5, "JA_EXISTE"],
     ]);
     expect(r.categorias).toEqual([
@@ -168,7 +168,7 @@ describe("histórico já pago", () => {
   it("antes de ligar o banco sugere pelo nome; depois mostra totais por mês e por banco só do que entra", async () => {
     const antes = await conferirImportacaoNibo(HIST, "PAGAR");
     expect(antes).toMatchObject({ historico: true, bancos: [{ chave: "itau", nome: "Itaú", contas: 3, contaBancariaId: null, sugestao: "b-itau" }], contasBancarias: [{ id: "b-itau", apelido: "Itaú", desde: "2026-12-01" }] });
-    expect(antes.linhas.every((l) => l.status === "ERRO")).toBe(true);
+    expect(antes.linhas.every((l) => l.status === "LIGAR")).toBe(true);
     ligar();
     const r = await conferirImportacaoNibo(HIST, "PAGAR");
     expect(r.linhas.map((l) => l.status)).toEqual(["NOVO", "NOVO", "ERRO"]);
