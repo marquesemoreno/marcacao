@@ -2,7 +2,7 @@
  * O estado fica fora do React de propósito: várias telas perguntam de dentro de useTransition, e ali um
  * setState comum só apareceria depois que a ação terminasse — a janela nunca abriria. */
 
-type Base = { titulo: string; texto?: string; /** Botão que confirma: o verbo da ação. */ acao: string; perigo?: boolean };
+type Base = { titulo: string; texto?: string; /** Botão que confirma: o verbo da ação. */ acao: string; /** Só nas telas que também funcionam em inglês. */ cancelar?: string; perigo?: boolean };
 type ComCampo = Base & { /** Rótulo do campo. */ campo: string; dica?: string; inicial?: string; tipo?: "texto" | "codigo" | "numero"; min?: number; max?: number; /** Aceita em branco. */ opcional?: boolean };
 export type Pedido = Base & Partial<ComCampo> & { id: number };
 

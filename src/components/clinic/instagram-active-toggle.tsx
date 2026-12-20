@@ -7,6 +7,7 @@ import { Loader2 } from "lucide-react";
 import { setClinicInstagramActive } from "@/actions/clinic-instagram";
 import type { Lang } from "@/lib/i18n-review";
 import { errorMessage } from "@/lib/error-message";
+import { confirmar } from "@/lib/perguntar";
 
 /** Liga/desliga o Instagram da clínica no Chat sem apagar a conexão. */
 export function InstagramActiveToggle({ active, lang }: { active: boolean; lang: Lang }) {
@@ -19,8 +20,16 @@ export function InstagramActiveToggle({ active, lang }: { active: boolean; lang:
     <button
       type="button"
       disabled={pending}
-      onClick={() => {
-        if (active && !confirm(en ? "Stop receiving and replying to Instagram messages in the inbox?" : "Parar de receber e responder as mensagens do Instagram no Chat?")) return;
+      onClick={async () => {
+        if (
+          active &&
+          !(await confirmar(
+            en
+              ? { titulo: "Turn off Instagram in the inbox?", texto: "The inbox stops receiving and replying to Instagram messages. The connection is kept.", acao: "Turn off", cancelar: "Cancel" }
+              : { titulo: "Desligar o Instagram no Chat?", texto: "O Chat para de receber e responder as mensagens do Instagram. A conexão continua guardada.", acao: "Desligar" },
+          ))
+        )
+          return;
         start(async () => {
           try {
             await setClinicInstagramActive(!active);

@@ -67,7 +67,7 @@ function Conteudo({ p, foco }: { p: Pedido; foco: React.MutableRefObject<HTMLEle
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button ref={ref("cancelar")} type="button" onClick={() => responder(null)} className={cn(botao, "border border-slate-200 text-slate-700 hover:bg-slate-50 focus-visible:ring-slate-400 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-white/5")}>
-          Cancelar
+          {p.cancelar ?? "Cancelar"}
         </button>
         <button ref={ref("confirmar")} type="submit" disabled={!!p.campo && !p.opcional && !texto.trim()} className={cn(botao, "text-white", p.perigo ? "bg-rose-700 hover:bg-rose-800 focus-visible:ring-rose-600" : "bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-600")}>
           {p.acao}

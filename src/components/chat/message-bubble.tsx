@@ -36,6 +36,7 @@ import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, Command
 import { mentionsInvoiceRequest, type InvoiceData } from '@/lib/chat-messages';
 import type { DocumentReviewData } from '@/lib/documents/document-validator';
 import { DocumentReviewCard } from '@/components/chat/document-review-card';
+import { confirmar } from "@/lib/perguntar";
 
 /** Subconjunto rápido de emojis pra reação — mesmo espírito da barra rápida do
  * WhatsApp (não é o picker completo do composer, ver COMPOSER_EMOJIS em inbox-layout.tsx). */
@@ -240,8 +241,8 @@ const HoverActionButtons: React.FC<{
       {onDelete && (
         <button
           type="button"
-          onClick={() => {
-            if (window.confirm('Apagar esta mensagem para todos? O paciente verá "Mensagem apagada".')) onDelete();
+          onClick={async () => {
+            if (await confirmar({ titulo: "Apagar esta mensagem para todos?", texto: 'O paciente verá "Mensagem apagada".', acao: "Apagar", perigo: true })) onDelete();
           }}
           aria-label="Apagar para todos"
           title="Apagar para todos"

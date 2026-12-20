@@ -6,6 +6,7 @@ import { CheckCheck, Check, Clock, Loader2, Send, Trash2, XCircle } from "lucide
 import { clearCloudTestMessages, listCloudInbound, listCloudTestMessages, sendCloudTestText, type CloudAssets } from "@/actions/admin-whatsapp-cloud";
 import { t, type I18nKey, type Lang } from "@/lib/i18n-review";
 import { CloudTabs } from "@/components/admin/cloud-tabs";
+import { confirmar } from "@/lib/perguntar";
 
 type Row = Awaited<ReturnType<typeof listCloudTestMessages>>[number];
 
@@ -54,7 +55,7 @@ export function CloudSendMessage({ assets, lang, base = "/admin/whatsapp" }: { a
   }, [refresh]);
 
   async function clearAll() {
-    if (!clinicId || !window.confirm(tt("send.clearConfirm"))) return;
+    if (!clinicId || !(await confirmar({ titulo: tt("send.clear"), texto: tt("send.clearConfirm"), acao: tt("send.clear"), cancelar: tt("cancel"), perigo: true }))) return;
     const now = Date.now();
     try {
       localStorage.setItem(cutoffKey, String(now));

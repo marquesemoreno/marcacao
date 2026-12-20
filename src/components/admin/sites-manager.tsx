@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { deletePreviewSite, savePreviewSite, writePreviewSiteCopy } from "@/actions/preview-sites";
 import { previewSiteSchema, renderPreviewSite, type PreviewSiteInput } from "@/lib/preview-site";
 import { SITE_DRAFT_KEY } from "@/components/admin/prospecting-panel";
+import { confirmar } from "@/lib/perguntar";
 
 type SiteRow = { id: string; slug: string; nome: string; dados: unknown; updatedAt: string };
 type Item = { titulo: string; desc: string };
@@ -210,8 +211,8 @@ export function SitesManager({ sites }: { sites: SiteRow[] }) {
             variant="ghost"
             disabled={deleting}
             aria-label={`Apagar ${s.nome}`}
-            onClick={() => {
-              if (!confirm(`Apagar o site de ${s.nome}? O link para de funcionar.`)) return;
+            onClick={async () => {
+              if (!(await confirmar({ titulo: `Apagar o site de ${s.nome}?`, texto: "O link para de funcionar.", acao: "Apagar", perigo: true }))) return;
               startDelete(async () => {
                 await deletePreviewSite(s.id);
                 router.refresh();

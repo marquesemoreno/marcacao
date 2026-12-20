@@ -7,6 +7,7 @@ import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteClinicRoom, saveClinicRoom, setDoctorRoomForOccupancy, type RoomView } from "@/actions/occupancy";
 import type { RoomHours, RoomKind } from "@/lib/room-occupancy";
 import { errorMessage } from "@/lib/error-message";
+import { confirmar } from "@/lib/perguntar";
 
 const WEEK = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const input =
@@ -127,7 +128,7 @@ export function RoomsEditor({ rooms, allDoctors, doctorRooms }: { rooms: RoomVie
                 <button
                   type="button"
                   aria-label={`Excluir ${r.name}`}
-                  onClick={() => confirm(`Excluir ${r.name}?`) && run(() => deleteClinicRoom(r.id), "Sala excluída.")}
+                  onClick={async () => (await confirmar({ titulo: `Excluir ${r.name}?`, acao: "Excluir", perigo: true })) && run(() => deleteClinicRoom(r.id), "Sala excluída.")}
                   className="rounded-lg p-2 text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
                 >
                   <Trash2 className="size-4" aria-hidden />

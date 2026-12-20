@@ -23,6 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { confirmar } from "@/lib/perguntar";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- SDK do Facebook carregado em runtime, sem tipos */
 declare global {
@@ -487,7 +488,7 @@ function LiveControls({ row, lang }: { row: CloudAccountRow; lang: Lang }) {
   const tt = (k: Parameters<typeof t>[1]) => t(lang, k);
 
   async function toggle() {
-    if (!a.active && !confirm(tt("live.confirmOn"))) return;
+    if (!a.active && !(await confirmar({ titulo: tt("live.on"), texto: tt("live.confirmOn"), acao: tt("live.on"), cancelar: tt("cancel") }))) return;
     setBusy(true);
     try {
       await setCloudAccountActive(row.clinicId, !a.active);

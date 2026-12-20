@@ -19,6 +19,7 @@ import {
   type AdConnectionView,
 } from "@/actions/ad-accounts";
 import type { AdProvider } from "@/lib/ads/ad-accounts-server";
+import { confirmar } from "@/lib/perguntar";
 
 const card = "glass-surface p-5";
 const primaryButton = "h-9 rounded-full bg-emerald-600 px-4 text-white hover:bg-emerald-700";
@@ -125,8 +126,8 @@ function ConnectedFooter({ c }: { c: AdConnectionView }) {
           size="sm"
           variant="outline"
           disabled={pending}
-          onClick={() => {
-            if (confirm(`Desconectar ${NAME[p]}? As conversões param de ir para essa conta.`)) run(() => disconnectAdAccount(p), "Conta desconectada");
+          onClick={async () => {
+            if (await confirmar({ titulo: `Desconectar ${NAME[p]}?`, texto: "As conversões param de ir para essa conta.", acao: "Desconectar", perigo: true })) run(() => disconnectAdAccount(p), "Conta desconectada");
           }}
         >
           <Unplug className="size-4" /> Desconectar

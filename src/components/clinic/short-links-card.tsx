@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { createShortLink, deleteShortLink, type ShortLinkView } from "@/actions/short-links";
 import { SHORT_LINK_SOURCES } from "@/lib/short-links";
 import { errorMessage } from "@/lib/error-message";
+import { confirmar } from "@/lib/perguntar";
 
 function LinkRow({ link, baseUrl }: { link: ShortLinkView; baseUrl: string }) {
   const [showQr, setShowQr] = useState(false);
@@ -64,8 +65,8 @@ function LinkRow({ link, baseUrl }: { link: ShortLinkView; baseUrl: string }) {
             variant="ghost"
             aria-label={`Apagar o link ${link.label}`}
             disabled={pending}
-            onClick={() => {
-              if (!confirm(`Apagar o link "${link.label}"? Quem tiver o link ou o QR impresso não vai mais conseguir abrir.`)) return;
+            onClick={async () => {
+              if (!(await confirmar({ titulo: `Apagar o link "${link.label}"?`, texto: "Quem tiver o link ou o QR impresso não vai mais conseguir abrir.", acao: "Apagar", perigo: true }))) return;
               start(async () => {
                 try {
                   await deleteShortLink(link.id);

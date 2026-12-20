@@ -87,6 +87,7 @@ const DICT = {
   "send.buttonTip": ["Envia agora pela Cloud API (POST /{phone_number_id}/messages).", "Sends now through the Cloud API (POST /{phone_number_id}/messages)."],
   "send.sent": ["Enviada pela Cloud API.", "Sent through the Cloud API."],
   "send.history": ["Últimos envios", "Recent messages"],
+  cancel: ["Cancelar", "Cancel"],
   "send.clear": ["Apagar mensagens", "Clear messages"],
   "send.clearConfirm": ["Apagar o histórico de envios e esconder as mensagens recebidas até agora? Não apaga nada no WhatsApp.", "Clear the sent history and hide the messages received so far? Nothing is deleted on WhatsApp."],
   "send.cleared": ["Mensagens apagadas.", "Messages cleared."],

@@ -47,14 +47,11 @@ describe("perguntar", () => {
   });
 });
 
-/** Telas que já usam a janela do painel: confirm/prompt/alert do navegador não voltam. */
-const MIGRADAS = ["src/app/(financeiro)", "src/components/clinic/financeiro", "src/components/clinic/bi"];
-const AINDA_NATIVAS = ["rooms-editor.tsx"];
-
-it("Financeiro não usa janela nativa, e toda pergunta é esperada com await", () => {
+/** confirm/prompt/alert do navegador não voltam em tela nenhuma. */
+it("nenhuma tela usa janela nativa, e toda pergunta é esperada com await", () => {
   const arquivos = (p: string): string[] => (statSync(p).isDirectory() ? readdirSync(p).flatMap((f) => arquivos(join(p, f))) : [p]);
-  const erros = MIGRADAS.flatMap(arquivos)
-    .filter((f) => /\.tsx?$/.test(f) && !AINDA_NATIVAS.some((n) => f.endsWith(n)))
+  const erros = arquivos("src")
+    .filter((f) => f.endsWith(".tsx"))
     .flatMap((f) =>
       readFileSync(f, "utf8")
         .split("\n")

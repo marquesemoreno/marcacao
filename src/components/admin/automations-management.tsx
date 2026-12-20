@@ -4,6 +4,7 @@ import { useState } from "react";
 import { MessageSquareText, Trash2 } from "lucide-react";
 import { toggleChatAutomationActive, deleteChatAutomation } from "@/actions/chat-automations";
 import { PageHeader } from "@/components/clinic/page-header";
+import { confirmar } from "@/lib/perguntar";
 import { AutomationModal } from "./automation-modal";
 import { toast } from "sonner";
 
@@ -53,7 +54,7 @@ export function AutomationsManagement({
   }
 
   async function handleDelete(id: string, keyword: string) {
-    if (!window.confirm(`Excluir a automação da palavra-chave "${keyword}"? Essa ação não pode ser desfeita.`)) {
+    if (!(await confirmar({ titulo: `Excluir a automação da palavra-chave "${keyword}"?`, texto: "Não dá para desfazer.", acao: "Excluir", perigo: true }))) {
       return;
     }
     const previous = automations;

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { removerMemoria, salvarMemoria, type MemoriaView } from "@/actions/clinic-memoria";
 import { ROTULO_TIPO, TIPOS_MEMORIA, type NotaMemoria, type TipoMemoria } from "@/lib/clinic-memoria";
+import { confirmar } from "@/lib/perguntar";
 
 type Form = { id?: string; tipo: TipoMemoria; titulo: string; conteudo: string };
 const field =
@@ -30,7 +31,7 @@ export function MemoriaInterna({ dados }: { dados: MemoriaView }) {
     });
   const remover = (n: NotaMemoria) =>
     start(async () => {
-      if (!window.confirm(`Tirar "${n.titulo}" da base interna?`)) return;
+      if (!(await confirmar({ titulo: `Tirar "${n.titulo}" da base interna?`, acao: "Tirar", perigo: true }))) return;
       const r = await removerMemoria(n.id);
       if (!r.ok) return void toast.error(r.error);
       router.refresh();

@@ -15,6 +15,7 @@ import {
   deleteClinicKnowledgeEntry,
 } from "@/actions/admin-clinic-knowledge";
 import { errorMessage } from "@/lib/error-message";
+import { confirmar } from "@/lib/perguntar";
 
 type Entry = Awaited<ReturnType<typeof listClinicKnowledge>>[number];
 
@@ -108,7 +109,7 @@ export function ClinicKnowledgeModal({ clinicId, clinicName }: { clinicId: strin
   }
 
   async function handleDelete(entry: Entry) {
-    if (!confirm(`Apagar "${entry.title}"?`)) return;
+    if (!(await confirmar({ titulo: `Apagar "${entry.title}"?`, texto: "A IA deixa de usar esta entrada nas respostas.", acao: "Apagar", perigo: true }))) return;
     try {
       await deleteClinicKnowledgeEntry(entry.id);
       toast.success("Entrada removida.");
