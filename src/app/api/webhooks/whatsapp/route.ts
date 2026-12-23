@@ -61,7 +61,7 @@ import {
 } from "@/lib/ai-attendant";
 import { AI_REPLY_WAIT_MS, shouldAiReplyAfterWait } from "@/lib/ai-reply-wait";
 import { CLINICAL_CLAIM_LABELS } from "@/lib/clinical-claim-guard";
-import { lateDeliveryHours, lateDeliveryNote } from "@/lib/late-delivery";
+import { delayedSentAt, lateDeliveryHours, lateDeliveryNote } from "@/lib/late-delivery";
 
 type IncomingMedia =
   | { kind: "image" | "document"; mimeType: string; fileName: string; sizeBytes: number; key: Record<string, unknown> }
@@ -887,6 +887,7 @@ async function processWhatsappWebhook(body: Prisma.InputJsonValue, forcedClinicI
         content: failedMediaNotice ?? incoming.text,
         status: "DELIVERED",
         whatsappKeyId: incoming.keyId,
+        createdAt: delayedSentAt(dataPayload?.messageTimestamp, new Date()),
         quotedMessageId: quotedMessage?.id,
         ...(mediaData ?? {}),
       },

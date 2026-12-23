@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LATE_DELIVERY_HOURS, lateDeliveryHours, lateDeliveryNote } from "./late-delivery";
+import { LATE_DELIVERY_HOURS, delayedSentAt, lateDeliveryHours, lateDeliveryNote } from "./late-delivery";
 
 const NOW = new Date("2026-11-30T15:00:00Z");
 const secondsAgo = (s: number) => Math.floor(NOW.getTime() / 1000) - s;
@@ -38,5 +38,18 @@ describe("lateDeliveryNote", () => {
     expect(lateDeliveryNote(14)).toMatch(/14 horas/);
     expect(lateDeliveryNote(50)).toMatch(/2 dias/);
     expect(lateDeliveryNote(14)).toMatch(/nenhuma resposta automática/i);
+  });
+});
+
+describe("delayedSentAt", () => {
+  it("mensagem entregue com atraso guarda a hora em que o paciente enviou (janela de 24 h da Meta)", () => {
+    expect(delayedSentAt(secondsAgo(27 * 3600), NOW)).toEqual(new Date(NOW.getTime() - 27 * 3_600_000));
+    expect(delayedSentAt(String(secondsAgo(3600)), NOW)).toEqual(new Date(NOW.getTime() - 3_600_000));
+  });
+
+  it("chegada normal, sem carimbo ou no futuro: fica a hora do servidor", () => {
+    expect(delayedSentAt(secondsAgo(30), NOW)).toBeUndefined();
+    expect(delayedSentAt(undefined, NOW)).toBeUndefined();
+    expect(delayedSentAt(secondsAgo(-3600), NOW)).toBeUndefined();
   });
 });
